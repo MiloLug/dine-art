@@ -33,16 +33,35 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     `java.library.path` (`dine-0002-jni-args`).
   - A test of ART's embedder API (`art_embedder.h`, `dine-0005-embedder-tag`) also links `-lart`:
     the shim linker that loads the `.so` resolves no libart symbol otherwise.
-  - On the phone Dine's art screen runs seven of them in one VM, reruns included (`dbg smoke art`):
-    0001 to 0004, 0006, 0008 and 0010. A test that runs there takes nothing from the command line
-    (`java.class.path` is "."). JNI code is linked into Dine's dev builds through the superproject's
-    `native/dev/runtimetests` (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` isn't
-    there: it moves the calling thread into another group and sets the VM's default attach group
-    once, which the reruns would see. `dine-0007-native-libs` and `dine-0009-no-dex2oat` are
-    Linux-only too (the superproject's `notes/general-todo.md` TOOL-14).
+  - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
+    which that platform grades against instead: a platform library's own messages are expected
+    output there (`dine-0003-https` on the phone: iOS's trust error that wolfSSL prints). The test
+    adapts; the library isn't changed for it.
 
 Current result (2026-11-15, 851 tests): **586 pass**, 20 expected failures, 245 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 1 needs network).
+
+## On the phone
+
+`corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`) and what
+`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008 and 0010.
+Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
+process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
+(artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
+1, a Dine that's gone a crash). `--network`, `-f`, `--timeout` and `--update-expectations` work as
+on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
+
+- Dine's VM, not dalvikvm's command line: no `[run].vm_args` (it has `-Xint`, `-Xcheck:jni`), no
+  `main_args`, `java.class.path` ".", ART at `[run].log_tags`. A test there takes nothing from the
+  command line, ends its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and
+  ends its output with a newline.
+- JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
+  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` and `dine-0007-native-libs` have JNI
+  code of their own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the
+  superproject's `notes/general-todo.md` TOOL-14).
+- `dine-0003-https`'s `expected-ios-arm64.txt` holds iOS's text about badssl.com's certificates: a
+  renewal there can change it.
+- Dine's art screen runs the same jars by hand, reruns in one VM included.
 
 ## Expectations
 

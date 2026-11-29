@@ -18,5 +18,11 @@ vm_args = ["-Xjnigreflimit:512", "-Xcheck:jni", "-Xint", "-Xusejit:false", "-Xno
 log_tags = "*:f"
 timeout = 120   # seconds per test
 
+[ios]
+# What Dine's dev build bundles and `tools/dine test runtime --ios` runs on the phone, in Dine's own
+# VM (README "On the phone").
+tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-park",
+         "dine-0006-cleanup-domains", "dine-0008-thread-cpu-time", "dine-0010-netif"]
+
 [timeouts]
 # Per-test overrides, seconds. Example: "080-oom-throw" = 300
