@@ -58,7 +58,7 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
   (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` and `dine-0007-native-libs` have JNI
   code of their own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the
-  superproject's `notes/general-todo.md` TOOL-14).
+  superproject's :=general-todo::TOOL-14=:).
 - `dine-0003-https`'s `expected-ios-arm64.txt` holds iOS's text about badssl.com's certificates: a
   renewal there can change it.
 - Dine's art screen runs the same jars by hand, reruns in one VM included.
