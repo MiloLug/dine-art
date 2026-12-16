@@ -51,3 +51,21 @@ which says to "contact these professors \[names, not contact information\] for s
 If art continues to only see a release every year even with "project mainline", keeping up with it might actually
 be less work than implementing and keeping up with changes to the dex format, not speaking about the likely
 performance penalty considering art's maturity.
+
+### License
+
+Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
+ported or moved from upstream art_standalone, which keeps upstream's terms until it is reviewed.
+
+Code by others keeps the license its header or its folder's `NOTICE` or `MODULE_LICENSE_*` file
+states:
+
+- AOSP code and the third-party libraries under `external/`: as their files state;
+- OpenJDK code (`libcore/ojluni/src`, `art/openjdkjvm`, `art/openjdkjvmti`): the GNU GPL version 2
+  with the Classpath exception; the tests under `libcore/ojluni/src/test` are under the GPL
+  version 2 without the exception;
+- wolfssljni (`external/wolfssljni`): the GNU GPL version 2 or later;
+- art_standalone's own files, such as `Makefile` and `art-standalone.pc.in`, and its edits to AOSP
+  files state no license.
+
+A build that links GPL code without the Classpath exception is under the GPL as a whole.
