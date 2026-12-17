@@ -171,6 +171,17 @@ struct ResTable_ref
     uint32_t ident;
 };
 
+// A span of style over a string of a pool: the index of its tag's name in the pool, and the
+// characters it covers, the last included. A string's spans end at one whose name is
+// RES_STRING_POOL_SPAN_END.
+struct ResStringPool_span
+{
+    uint32_t name;
+    uint32_t firstChar, lastChar;
+};
+
+#define RES_STRING_POOL_SPAN_END 0xFFFFFFFFu
+
 // A single key-value entry in a bag.
 struct ResolvedBag_Entry {
   // The key, as described in ResTable_map::name.
@@ -499,6 +510,7 @@ struct AssetManager *AssetManager_new(void);
 void AssetManager_lock(struct AssetManager *asset_manager);
 void AssetManager_unlock(struct AssetManager *asset_manager);
 void AssetManager_setConfiguration(struct AssetManager *asset_manager, const struct ResTable_config *config);
+void AssetManager_getConfiguration(struct AssetManager *asset_manager, struct ResTable_config *out_config);
 bool AssetManager_setApkAssets(struct AssetManager *asset_manager, const struct ApkAssets* apk_assets[], size_t num_assets, bool invalidate_caches, bool filter_incompatible_configs);
 const struct ResStringPool *AssetManager_getStringPoolForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
 const struct ResolvedBag *AssetManager_getBag(struct AssetManager *asset_manager, uint32_t resid);
@@ -514,10 +526,19 @@ uint32_t AssetManager_getResourceName(struct AssetManager *asset_manager, uint32
 struct Theme *AssetManager_newTheme(struct AssetManager *asset_manager);
 struct DynamicRefTable *AssetManager_getDynamicRefTableForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
 
+// the configurations' fields that differ, as ACONFIGURATION_* flags
+int ResTable_config_diff(const struct ResTable_config *config, const struct ResTable_config *other);
+bool ResTable_config_match(const struct ResTable_config *config, const struct ResTable_config *settings);
+bool ResTable_config_isBetterThan(const struct ResTable_config *config, const struct ResTable_config *other, const struct ResTable_config *requested);
+// locale: a BCP 47 language tag, not validated
+void ResTable_config_setBcp47Locale(struct ResTable_config *config, const char *locale);
+
 struct ResStringPool *ResStringPool_new(const void* data, size_t size, bool copyData);
 size_t ResStringPool_getSize(const struct ResStringPool *res_string_pool);
 const char* ResStringPool_string8At(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
 const char16_t* ResStringPool_stringAt(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
+// NULL: the string has no styles
+const struct ResStringPool_span *ResStringPool_styleAt(const struct ResStringPool *res_string_pool, size_t idx);
 int32_t ResStringPool_getErrors(const struct ResStringPool *res_string_pool);
 void ResStringPool_delete(const struct ResStringPool *res_string_pool);
 
@@ -549,15 +570,20 @@ void AssetDir_delete(struct AssetDir *assetDir);
 struct ResXMLTree *ResXMLTree_new2(struct DynamicRefTable* dynamicRefTable);
 struct ResXMLTree *ResXMLTree_new();
 void ResXMLTree_setTo(struct ResXMLTree *tree, const void *data, size_t size, bool copyData);
+int32_t ResXMLTree_getError(const struct ResXMLTree *tree);
 void ResXMLTree_delete(struct ResXMLTree *tree);
 const struct ResStringPool*  ResXMLTree_getStrings(struct ResXMLTree *tree);
 
 struct ResXMLParser *ResXMLParser_new(const struct ResXMLTree *tree);
 void ResXMLParser_restart(struct ResXMLParser *parser);
 enum event_code_t ResXMLParser_next(struct ResXMLParser *parser);
+int32_t ResXMLParser_getTextID(const struct ResXMLParser *parser);
+int32_t ResXMLParser_getElementNamespaceID(const struct ResXMLParser *parser);
 int ResXMLParser_getElementNameID(struct ResXMLParser *parser);
 const struct ResStringPool *ResXMLParser_getStrings(struct ResXMLParser *parser);
 size_t ResXMLParser_getAttributeCount(const struct ResXMLParser *parser);
+// -1: no namespace, -2: idx out of range
+int32_t ResXMLParser_getAttributeNamespaceID(const struct ResXMLParser *parser, size_t idx);
 uint32_t ResXMLParser_getAttributeNameID(const struct ResXMLParser *parser, size_t idx);
 uint32_t ResXMLParser_getAttributeNameResID(const struct ResXMLParser *parser, size_t idx);
 ssize_t ResXMLParser_indexOfAttribute(const struct ResXMLParser *parser, const char16_t* ns, size_t nsLen, const char16_t* attr, size_t attrLen);
@@ -568,6 +594,7 @@ int32_t ResXMLParser_getAttributeData(const struct ResXMLParser *parser, size_t 
 ssize_t ResXMLParser_indexOfID(const struct ResXMLParser *parser);
 ssize_t ResXMLParser_indexOfClass(const struct ResXMLParser *parser);
 ssize_t ResXMLParser_indexOfStyle(const struct ResXMLParser *parser);
+void ResXMLParser_setSourceResourceId(struct ResXMLParser *parser, uint32_t resid);
 uint32_t ResXMLParser_getSourceResId(const struct ResXMLParser *parser);
 void ResXMLParser_getAttributeValue(const struct ResXMLParser *parser, size_t idx, struct Res_value *outValue);
 void ResXMLParser_delete(struct ResXMLParser *parser);

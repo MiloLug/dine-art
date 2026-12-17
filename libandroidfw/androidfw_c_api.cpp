@@ -4,6 +4,9 @@
 #include <androidfw/androidfw_c_api.h>
 #include "include/androidfw/ResourceTypes.h"
 
+static_assert(sizeof(struct ResTable_config) == sizeof(android::ResTable_config));
+static_assert(sizeof(struct ResStringPool_span) == sizeof(android::ResStringPool_span));
+
 /*
  * wrapping-friendly analogue to android::Guarded<GuardedAssetManager2>
  * according to comments in AOSP source, keeping the mutex next to the rest of the class
@@ -47,10 +50,37 @@ extern "C" void AssetManager_unlock(struct AssetManager *asset_manager)
   assetManager->_unlock_mutex();
 }
 
-extern "C" void AssetManager_setConfiguration(struct AssetManager *asset_manager, const ResTable_config *config/*, const char* locale*/)
+extern "C" void AssetManager_setConfiguration(struct AssetManager *asset_manager, const ResTable_config *config)
 {
   GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
   assetManager->SetConfigurations({*reinterpret_cast<const android::ResTable_config *>(config)});
+}
+
+extern "C" void AssetManager_getConfiguration(struct AssetManager *asset_manager, struct ResTable_config *out_config)
+{
+  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
+  *reinterpret_cast<android::ResTable_config *>(out_config) = assetManager->GetConfigurations().front();
+}
+
+extern "C" int ResTable_config_diff(const struct ResTable_config *config, const struct ResTable_config *other)
+{
+  return reinterpret_cast<const android::ResTable_config *>(config)->diff(*reinterpret_cast<const android::ResTable_config *>(other));
+}
+
+extern "C" bool ResTable_config_match(const struct ResTable_config *config, const struct ResTable_config *settings)
+{
+  return reinterpret_cast<const android::ResTable_config *>(config)->match(*reinterpret_cast<const android::ResTable_config *>(settings));
+}
+
+extern "C" bool ResTable_config_isBetterThan(const struct ResTable_config *config, const struct ResTable_config *other, const struct ResTable_config *requested)
+{
+  return reinterpret_cast<const android::ResTable_config *>(config)->isBetterThan(*reinterpret_cast<const android::ResTable_config *>(other),
+                                                                                  reinterpret_cast<const android::ResTable_config *>(requested));
+}
+
+extern "C" void ResTable_config_setBcp47Locale(struct ResTable_config *config, const char *locale)
+{
+  reinterpret_cast<android::ResTable_config *>(config)->setBcp47Locale(locale);
 }
 
 // FIXME filter_incompatible_configs
@@ -321,6 +351,12 @@ extern "C" void ResXMLTree_setTo(struct ResXMLTree *tree, const void *data, size
   treePtr->setTo(data, size, copyData);
 }
 
+extern "C" android::status_t ResXMLTree_getError(const struct ResXMLTree *tree)
+{
+  const android::ResXMLTree *treePtr = reinterpret_cast<const android::ResXMLTree *>(tree);
+  return treePtr->getError();
+}
+
 extern "C" void ResXMLTree_delete(struct ResXMLTree *tree)
 {
   android::ResXMLTree *treePtr = reinterpret_cast<android::ResXMLTree *>(tree);
@@ -351,6 +387,18 @@ extern "C" enum event_code_t ResXMLParser_next(struct ResXMLParser *parser)
   return (enum event_code_t)parserPtr->next();
 }
 
+extern "C" int32_t ResXMLParser_getTextID(const struct ResXMLParser *parser)
+{
+  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
+  return parserPtr->getTextID();
+}
+
+extern "C" int32_t ResXMLParser_getElementNamespaceID(const struct ResXMLParser *parser)
+{
+  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
+  return parserPtr->getElementNamespaceID();
+}
+
 extern "C" int ResXMLParser_getElementNameID(struct ResXMLParser *parser)
 {
   android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
@@ -368,6 +416,12 @@ extern "C" size_t ResXMLParser_getAttributeCount(const struct ResXMLParser *pars
 {
   const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
   return parserPtr->getAttributeCount();
+}
+
+extern "C" int32_t ResXMLParser_getAttributeNamespaceID(const struct ResXMLParser *parser, size_t idx)
+{
+  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
+  return parserPtr->getAttributeNamespaceID(idx);
 }
 
 extern "C" uint32_t ResXMLParser_getAttributeNameID(const struct ResXMLParser *parser, size_t idx)
@@ -410,6 +464,12 @@ extern "C" int32_t ResXMLParser_getAttributeData(const struct ResXMLParser *pars
 {
   const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
   return parserPtr->getAttributeData(idx);
+}
+
+extern "C" void ResXMLParser_setSourceResourceId(struct ResXMLParser *parser, uint32_t resid)
+{
+  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
+  parserPtr->setSourceResourceId(resid);
 }
 
 extern "C" uint32_t ResXMLParser_getSourceResId(const struct ResXMLParser *parser)
@@ -485,6 +545,16 @@ extern "C" const char16_t* ResStringPool_stringAt(const struct ResStringPool *re
 
   *outLen = string.length();
   return string.data();
+}
+
+extern "C" const struct ResStringPool_span *ResStringPool_styleAt(const struct ResStringPool *res_string_pool, size_t idx)
+{
+  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
+  auto ret = stringPool->styleAt(idx);
+  if (!ret.has_value())
+    return NULL;
+
+  return reinterpret_cast<const struct ResStringPool_span *>(ret.value().unsafe_ptr());
 }
 
 extern "C" android::status_t ResStringPool_getErrors(const struct ResStringPool *res_string_pool){
