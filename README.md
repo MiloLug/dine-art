@@ -57,6 +57,9 @@ performance penalty considering art's maturity.
 Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
 ported or moved from upstream art_standalone, which keeps upstream's terms until it is reviewed.
 
+The MIT license also covers Lia Va's edits inside files under another license, OpenJDK's too; the file as a
+whole keeps its license.
+
 Code by others keeps the license its header or its folder's `NOTICE` or `MODULE_LICENSE_*` file
 states:
 
