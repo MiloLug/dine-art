@@ -1,0 +1,2 @@
+ServerSocket.accept, then a read that waits. Darwin has no SO_DOMAIN for accept to ask, and its
+accepted sockets take the listener's O_NONBLOCK over.

@@ -38,13 +38,13 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     output there (`dine-0003-https` on the phone: iOS's trust error that wolfSSL prints). The test
     adapts; the library isn't changed for it.
 
-Current result (2026-11-15, 851 tests): **586 pass**, 20 expected failures, 245 skipped
+Current result (2026-12-24, 852 tests): **587 pass**, 20 expected failures, 245 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 1 needs network).
 
 ## On the phone
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`) and what
-`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008 and 0010.
+`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010 and 0011.
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw

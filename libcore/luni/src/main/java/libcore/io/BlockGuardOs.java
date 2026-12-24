@@ -62,7 +62,8 @@ public class BlockGuardOs extends ForwardingOs {
     @Override public FileDescriptor accept(FileDescriptor fd, SocketAddress peerAddress) throws ErrnoException, SocketException {
         BlockGuard.getThreadPolicy().onNetwork();
         final FileDescriptor acceptFd = os.accept(fd, peerAddress);
-        if (isInetSocket(acceptFd)) {
+        // the listener's kind is the connection's; Darwin's getsockname fails on one the peer reset
+        if (isInetSocket(fd)) {
             tagSocket(acceptFd);
         }
         return acceptFd;
@@ -109,6 +110,9 @@ public class BlockGuardOs extends ForwardingOs {
     }
 
     private static boolean isInetSocket(FileDescriptor fd) throws ErrnoException{
+        if (SO_DOMAIN == 0) { // Darwin has none
+            return Libcore.os.getsockname(fd) instanceof InetSocketAddress;
+        }
         return isInetDomain(Libcore.os.getsockoptInt(fd, SOL_SOCKET, SO_DOMAIN));
     }
 

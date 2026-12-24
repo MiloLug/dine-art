@@ -1014,6 +1014,10 @@ static jobject Linux_accept(JNIEnv* env, jobject, jobject javaFd, jobject javaSo
         close(clientFd);
         return NULL;
     }
+#if defined(__APPLE__)
+    // Darwin's accept passes the listener's O_NONBLOCK on, which PlainSocketImpl sets
+    setBlocking(clientFd, true);
+#endif
     return (clientFd != -1) ? jniCreateFileDescriptor(env, clientFd) : NULL;
 }
 
