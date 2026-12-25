@@ -593,12 +593,12 @@ bool ParsedOptions::DoParse(const RuntimeOptions& options,
                                         bootclasspath_prefix + "/apachehttp-hostdex.jar"   + ':' +
                                         bootclasspath_prefix + "/apache-xml-hostdex.jar"   + ':' +
                                         bootclasspath_prefix + "/bouncycastle-hostdex.jar" + ':' +
+                                        bootclasspath_prefix + "/conscrypt-hostdex.jar"    + ':' +
                                         bootclasspath_prefix + "/core-junit-hostdex.jar"   + ':' +
                                         bootclasspath_prefix + "/core-libart-hostdex.jar"  + ':' +
                                         bootclasspath_prefix + "/hamcrest-hostdex.jar"     + ':' +
                                         bootclasspath_prefix + "/junit-runner-hostdex.jar" + ':' +
-                                        bootclasspath_prefix + "/okhttp-hostdex.jar"       + ':' +
-                                        bootclasspath_prefix + "/wolfssljni-hostdex.jar";
+                                        bootclasspath_prefix + "/okhttp-hostdex.jar";
       free(bootclasspath_prefix);
 
       if(args.Exists(M::BootClassPath_a))

@@ -1,5 +1,7 @@
 example.com 200
 untrusted root threw: true
 wrong host threw: true
+expired threw: true
+self-signed threw: true
 empty keystore threw: true
 https ok

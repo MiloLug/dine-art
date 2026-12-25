@@ -35,16 +35,16 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     the shim linker that loads the `.so` resolves no libart symbol otherwise.
   - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
     which that platform grades against instead: a platform library's own messages are expected
-    output there (`dine-0003-https` on the phone: iOS's trust error that wolfSSL prints). The test
-    adapts; the library isn't changed for it.
+    output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-25, 853 tests): **588 pass**, 20 expected failures, 245 skipped
-(130 jvmti, 100 need libarttest, 14 custom run scripts, 1 needs network).
+Current result (2026-12-25, 858 tests): **592 pass**, 20 expected failures, 246 skipped
+(130 jvmti, 100 need libarttest, 14 custom run scripts, 2 need network).
 
 ## On the phone
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`) and what
-`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010 and 0011.
+`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011, 0013 to
+0015 and 0017 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
@@ -59,9 +59,8 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` and `dine-0007-native-libs` have JNI
   code of their own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the
   superproject's :=general-todo::TOOL-14=:).
+- `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.
-- `dine-0003-https`'s `expected-ios-arm64.txt` holds iOS's text about badssl.com's certificates: a
-  renewal there can change it.
 - Dine's art screen runs the same jars by hand, reruns in one VM included.
 
 ## Expectations

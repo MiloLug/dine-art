@@ -67,6 +67,9 @@ void Runtime::InitPlatformSignalHandlers() {
 #if defined(__APPLE__)
   // HandleUnexpectedSignalLinux ends in exit(EXIT_FAILURE) off Linux, which would replace the iOS
   // crash report and the debugger's stop with a silent exit.
+  // Darwin gives a write's SIGPIPE to any thread that doesn't block it, UIKit's too, so
+  // BlockSignals isn't enough.
+  signal(SIGPIPE, SIG_IGN);
 #else
   constexpr bool kIsASAN =
 #ifdef ADDRESS_SANITIZER

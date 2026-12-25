@@ -152,8 +152,9 @@ public final class Address {
       return equal(this.proxy, that.proxy)
           && this.uriHost.equals(that.uriHost)
           && this.uriPort == that.uriPort
-          && equal(this.sslSocketFactory, that.sslSocketFactory)
-          && equal(this.hostnameVerifier, that.hostnameVerifier)
+          // The same objects: an app's equals() could hand its connection to another app.
+          && this.sslSocketFactory == that.sslSocketFactory
+          && this.hostnameVerifier == that.hostnameVerifier
           && equal(this.certificatePinner, that.certificatePinner)
           && equal(this.authenticator, that.authenticator)
           && equal(this.protocols, that.protocols)

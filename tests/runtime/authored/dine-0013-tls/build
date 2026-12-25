@@ -1,0 +1,6 @@
+#!/bin/bash
+# okhttp's and Conscrypt's classes, beside libcore's
+set -e
+lib=$(dirname "$DINE_CORE_JAR")
+export JAVAC_ARGS="-Xbootclasspath/a:$lib/okhttp_classes.jar:$lib/conscrypt_classes.jar"
+./default-build "$@"

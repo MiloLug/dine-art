@@ -1,9 +1,0 @@
-example.com 200
-{
-    NSLocalizedDescription = "\U201cBadSSL Untrusted Root Certificate Authority\U201d certificate is not trusted";
-    NSUnderlyingError = "Error Domain=NSOSStatusErrorDomain Code=-67843 \"Certificate 0 \U201c*.badssl.com\U201d has errors: Extended key usage does not match certificate usage;Certificate 1 \U201cBadSSL Untrusted Root Certificate Authority\U201d has errors: Root is not trusted;\" UserInfo={NSLocalizedDescription=Certificate 0 \U201c*.badssl.com\U201d has errors: Extended key usage does not match certificate usage;Certificate 1 \U201cBadSSL Untrusted Root Certificate Authority\U201d has errors: Root is not trusted;}";
-}
-untrusted root threw: true
-wrong host threw: true
-empty keystore threw: true
-https ok

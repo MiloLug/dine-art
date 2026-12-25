@@ -15,6 +15,10 @@ public class Main {
         System.out.println("untrusted root threw: " + untrusted);
         boolean wrongHost = rejects("https://wrong.host.badssl.com/", null);
         System.out.println("wrong host threw: " + wrongHost);
+        boolean expired = rejects("https://expired.badssl.com/", null);
+        System.out.println("expired threw: " + expired);
+        boolean selfSigned = rejects("https://self-signed.badssl.com/", null);
+        System.out.println("self-signed threw: " + selfSigned);
 
         // an app's own keystore gets none of the platform's roots
         KeyStore empty = KeyStore.getInstance(KeyStore.getDefaultType());
@@ -28,7 +32,8 @@ public class Main {
         System.out.println("empty keystore threw: " + emptyStore);
 
         // the one line a run on the phone is graded on
-        System.out.println(status == 200 && untrusted && wrongHost && emptyStore ? "https ok" : "https failed");
+        System.out.println(status == 200 && untrusted && wrongHost && expired && selfSigned && emptyStore
+                ? "https ok" : "https failed");
     }
 
     static int get(String url, SSLContext context) throws IOException {
@@ -47,14 +52,19 @@ public class Main {
 
     /* Whether TLS refused the server. Rejection messages differ between trust paths, so only that is
      * printed. Any other IOException (no route, a timeout) says nothing about the certificate and
-     * ends the test; after a refusal okhttp tries the host's next address and throws what that one
+     * ends the test after three attempts; after a refusal okhttp tries the host's next address and throws what that one
      * gave, so the hosts here have one address each. */
     static boolean rejects(String url, SSLContext context) throws IOException {
-        try {
-            get(url, context);
-            return false;
-        } catch (SSLException e) {
-            return true;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                get(url, context);
+                return false;
+            } catch (SSLException e) {
+                return true;
+            } catch (IOException e) {
+                // the test's servers drop a connection now and then
+                if (attempt == 3) throw e;
+            }
         }
     }
 }

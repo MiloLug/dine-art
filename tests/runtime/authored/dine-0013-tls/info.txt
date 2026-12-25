@@ -1,0 +1,2 @@
+TLS connections to servers of the test itself: HttpsURLConnection, raw sockets, engines, okhttp's HTTP/2. Trust comes
+from an app's own KeyStore; dine-0015-trust covers the platform's. No network.

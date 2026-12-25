@@ -1,0 +1,24 @@
+provider AndroidOpenSSL
+provider HarmonyJSSE
+provider BC
+provider CertPathProvider
+SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+HmacSHA256 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+AES/GCM/NoPadding GCM true attack at dawn
+changed text refused
+AES/CBC/PKCS5Padding AES true attack at dawn
+AES/CTR/NoPadding AES true attack at dawn
+SHA256withECDSA good true, other text false
+SHA256withRSA good true, other text false
+SHA256withRSA/PSS good true, other text false
+RSA/ECB/PKCS1Padding attack at dawn
+RSA/ECB/OAEPWithSHA-256AndMGF1Padding attack at dawn
+ECDH agrees: true
+BKS attack at dawn, wrong password refused
+default type BKS
+random differs: true
+KEM []
+KDF []
+Hpke []
+TrustManagerFactory [PKIX]
+KeyManagerFactory [PKIX]

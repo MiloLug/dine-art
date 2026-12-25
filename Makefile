@@ -36,12 +36,12 @@ natives_dir := $(dex_dir)/natives
 __RPATH_BIN := '$$ORIGIN/../$(____LIBDIR)/$(art_dir):$$ORIGIN/../$(____LIBDIR)/$(natives_dir)'
 __RPATH_LIB := '$$ORIGIN'
 
-boot_jars := apache-xml apachehttp bouncycastle core-libart core-oj okhttp wolfssljni
+boot_jars := apache-xml apachehttp bouncycastle conscrypt core-libart core-oj okhttp
 test_boot_jars := core-junit hamcrest junit-runner
-# dine-atl compiles against their undexed classes.
-classes_jars := core-all core-junit junit-runner
+# dine-atl and tests compile against their undexed classes.
+classes_jars := conscrypt core-all core-junit junit-runner okhttp
 
-jni_libs := libjavacore libnativehelper libopenjdk libopenjdkjvm libwolfssljni
+jni_libs := libjavacore libjavacrypto libnativehelper libopenjdk libopenjdkjvm
 runtime_libs := libandroidfw libart libartbase libartpalette libbacktrace libbase libcutils \
   libdexfile liblog libnativebridge libprofile libsigchain libutils libziparchive
 linux_runtime_libs := libart-compiler libart-dexlayout libunwind

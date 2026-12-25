@@ -1,0 +1,2 @@
+The security providers: their order, the algorithms the platform's own code asks for, parameters of AES ciphers, and
+the ones left out, which must be absent instead of failing late.

@@ -1,0 +1,84 @@
+PKIX before init: illegal state
+PKIX with parameters: invalid parameter
+PKIX gives the platform's: true, one of its own each time: true
+PKIX over a KeyStore: TrustManagerImpl
+X509 before init: illegal state
+X509 with parameters: invalid parameter
+X509 gives the platform's: true, one of its own each time: true
+X509 over a KeyStore: TrustManagerImpl
+app's store, good chain: up to the root true
+two arguments: accepted
+client: accepted
+client as a server: rejected
+no intermediate: rejected
+expired: rejected
+self-signed: rejected
+other root: rejected
+root with the trusted one's name: rejected
+signed by a leaf: rejected
+empty KeyStore: rejected
+  null chain: illegal argument
+  empty chain: illegal argument
+  null type: illegal argument
+  empty type: illegal argument
+  empty client chain: illegal argument
+  null certificate accepted: false
+identification of host.test: accepted
+identification of wrong.test: rejected
+identification of no host accepted: false
+platform, chain of a foreign root: rejected
+with the root: rejected
+the root alone: rejected
+client: rejected
+  null chain: illegal argument
+  empty chain: illegal argument
+  null type: illegal argument
+  empty type: illegal argument
+  empty client chain: illegal argument
+  null certificate accepted: false
+accepted issuers: true
+app's own AndroidCAStore: rejected
+platform beside it: rejected, its root is an accepted issuer: false
+AndroidCAStore as documented: true
+  null chain: illegal argument
+  empty chain: illegal argument
+  null type: illegal argument
+  empty type: illegal argument
+  empty client chain: illegal argument
+  null certificate accepted: false
+  a null further on: refused
+two arguments: evaluated
+client: evaluated
+OCSP and SCT data: evaluated
+issuers: 0
+null engine: refused
+null engine, client: refused
+null socket: evaluated
+plain socket: evaluated
+socket outside a handshake: refused
+engine outside a handshake: refused
+engine outside a handshake, client: refused
+host 'host.test': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
+host null: argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host '': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host '.': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
+host '...': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
+host 'host.test<0>': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
+host '<0>': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
+host '<d800>host.test': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
+host 'b<fc>cher.test': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
+host '127.0.0.1': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
+name of a refused ECH, bad: refused
+name of a refused ECH, host bad: evaluated
+no refused ECH: refused
+answer: accepted
+answer: rejected
+answer: rejected
+answer: rejected
+answer: rejected
+answer: rejected
+answer: rejected
+transparency demanded, app's store: rejected; for another host: accepted; client: accepted
+SecTrust: refused; for another host: evaluated; engine: refused; client: evaluated
+demanded no more: evaluated
+done

@@ -1,0 +1,23 @@
+good: 2 roots, 2 issuers, accepted, up to the root true
+broken entries first: 2 roots, 2 issuers, accepted, up to the root true
+the root's own entry broken: 1 roots, 1 issuers, rejected
+twice the same: 1 roots, 1 issuers, accepted, up to the root true
+without its end: 0 roots, 0 issuers, rejected
+no certificate: 0 roots, 0 issuers, rejected
+empty: 0 roots, 0 issuers, rejected
+a folder: 0 roots, 0 issuers, rejected
+missing: 0 roots, 0 issuers, rejected
+missing, then good: 2 roots, 2 issuers, accepted, up to the root true
+without the root, then good: 1 roots, 1 issuers, rejected
+empty, then good: 0 roots, 0 issuers, rejected
+the exception names the path: true
+anchor: true, of an intermediate: null
+issuer: true, of a leaf: []
+same name, other key: anchor null, issuers []
+a certificate that lies: issuers [], anchor null
+alias: true, back: true, date: true, same name: system:1, unknown: null null false
+the host has roots: true
+they are the accepted issuers: true
+one of them is trusted
+they are the accepted issuers: true
+one of them is trusted

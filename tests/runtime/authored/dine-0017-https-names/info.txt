@@ -1,0 +1,2 @@
+The platform's trust manager and the forms a host can have: names, addresses, dots, letters outside ASCII. The
+certificate is 1.1.1.1's, which has names, a wildcard and addresses. Needs the network.

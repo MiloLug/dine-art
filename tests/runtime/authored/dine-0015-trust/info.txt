@@ -1,0 +1,2 @@
+Who is trusted, asked of the trust managers directly: the platform's and one over an app's KeyStore. Certificates of the
+test only, so the platform's trust manager accepts none here; dine-0003-https has one that it accepts. No network.

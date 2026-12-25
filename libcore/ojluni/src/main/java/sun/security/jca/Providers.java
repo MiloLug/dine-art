@@ -58,8 +58,8 @@ public class Providers {
         // removeInvalid is specified to try initializing all configured providers
         // and removing those that aren't instantiable. This has the side effect
         // of eagerly initializing all providers.
-        providerList = providerList.removeInvalid();
         final int numConfiguredProviders = providerList.size();
+        providerList = providerList.removeInvalid();
         if (numConfiguredProviders != providerList.size()) {
             throw new AssertionError("Unable to configure default providers");
         }
@@ -101,9 +101,9 @@ public class Providers {
         // by EC itself. So it's still safe to be listed here.
         "sun.security.ec.SunEC",
         */
+        "com.android.org.conscrypt.OpenSSLProvider",
         "com.android.org.bouncycastle.jce.provider.BouncyCastleProvider",
-        "org.apache.harmony.security.provider.crypto.CryptoProvider", // we need SecureRandom
-        "com.wolfssl.provider.jsse.WolfSSLProvider",
+        "com.android.org.conscrypt.JSSEProvider",
         // END Android-changed: Use Conscrypt and BC, not the sun.security providers.
         BACKUP_PROVIDER_CLASSNAME,
     };

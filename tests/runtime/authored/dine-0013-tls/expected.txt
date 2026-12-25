@@ -1,0 +1,76 @@
+default trust with another app's lax provider: SSLHandshakeException from the trust check
+trusted: 200 TLSv1.3
+wrong host: SSLPeerUnverifiedException
+empty keystore: SSLHandshakeException from the trust check
+connections after a refusal: 1
+expired: SSLHandshakeException from the trust check
+self-signed: SSLHandshakeException from the trust check
+host in the common name only: SSLPeerUnverifiedException
+forged intermediate: rejected
+then its leaf alone: rejected
+expired, with another app's lax path validator: rejected
+own verifier for all: refused
+own verifier in the default trust manager: refused
+TLSv1.2 lax trust manager: answered
+another one in its context: SSLHandshakeException from the trust check
+TLSv1.3 lax trust manager: answered
+another one in its context: SSLHandshakeException from the trust check
+over the pooled connection of a factory equal to all: SSLHandshakeException from the trust check
+trust check throws CertificateException: SSLHandshakeException, closed SSL_NULL_WITH_NULL_NULL
+trust check throws Error: Error, closed SSL_NULL_WITH_NULL_NULL
+trust check throws StackOverflowError: StackOverflowError, closed SSL_NULL_WITH_NULL_NULL
+engine refused by Error, inbound closed: SSL_NULL_WITH_NULL_NULL
+engine refused by Error, outbound closed: SSL_NULL_WITH_NULL_NULL
+client of [TLSv1.3]: TLSv1.3
+client of [TLSv1.2]: TLSv1.2
+client of [TLSv1, TLSv1.1, TLSv1.2]: TLSv1.2
+client of [TLSv1, TLSv1.1]: SSLHandshakeException: No enabled protocols; SSLv3, TLSv1 and TLSv1.1 are no longer supported and were filtered from the list
+client of [TLSv1]: SSLHandshakeException: No enabled protocols; SSLv3, TLSv1 and TLSv1.1 are no longer supported and were filtered from the list
+context TLSv1: 200 TLSv1.2
+context TLSv1.1: 200 TLSv1.2
+context TLSv1.2: 200 TLSv1.2
+context TLSv1.3: 200 TLSv1.3
+context TLS: 200 TLSv1.3
+okhttp with old versions only: UnknownServiceException
+server of TLSv1.2: 200 TLSv1.2
+server of TLSv1.3: 200 TLSv1.3
+TLSv1.2 checks for two connections: 1
+TLSv1.2 checks for two connections after another init: 1
+TLSv1.2 checks of a trust manager without the host: 2
+TLSv1.2 identification null: 1 check
+TLSv1.2 then HTTPS: SSLHandshakeException from the trust check
+TLSv1.2 identification LDAPS: 1 check
+TLSv1.2 then HTTPS: SSLHandshakeException from the trust check
+TLSv1.2 identification HTTPS after the handshake: 1 check
+TLSv1.2 then HTTPS: SSLHandshakeException from the trust check
+TLSv1.3 checks for two connections: 1
+TLSv1.3 checks for two connections after another init: 1
+TLSv1.3 checks of a trust manager without the host: 2
+TLSv1.3 identification null: 1 check
+TLSv1.3 then HTTPS: SSLHandshakeException from the trust check
+TLSv1.3 identification LDAPS: 1 check
+TLSv1.3 then HTTPS: SSLHandshakeException from the trust check
+TLSv1.3 identification HTTPS after the handshake: 1 check
+TLSv1.3 then HTTPS: SSLHandshakeException from the trust check
+identified: answered
+no host: SSLHandshakeException from the trust check
+another app's lax default verifier: SSLHandshakeException from the trust check
+kiosk.test asked as kiosk.test: answered
+kiosk.test asked as KIOSK.test: answered
+kiosk.test asked as a.kiosk.test: SSLHandshakeException from the trust check
+verifier: true false
+closed during a read: java.net.SocketException: Socket closed
+closed during a TLS read: java.net.SocketException: Socket closed
+socket protocol: b
+the first message fits one packet: true
+engine protocols: c c
+HTTP/1.1 only server: http/1.1 200 TLSv1.2
+HTTP/2 server: h2 200 frames
+HttpsURLConnection there: 200 TLSv1.3
+no client certificate: refused
+untrusted client certificate: refused
+client certificate: 200 TLSv1.3
+server saw: CN=Dine test client
+transparency demanded: SSLHandshakeException from the trust check
+app's own org.conscrypt: the app's
+done

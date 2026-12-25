@@ -1,2 +1,2 @@
-HTTPS through HttpsURLConnection and wolfJSSE: a trusted host loads, an untrusted root, a wrong
-host name and an app's empty keystore are rejected. Needs the network.
+HTTPS through HttpsURLConnection and the platform's trust manager: a trusted host loads; an untrusted root, a wrong
+host name, an expired and a self-signed certificate and an app's empty keystore are rejected. Needs the network.
