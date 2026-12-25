@@ -204,8 +204,8 @@ bool OatFileAssistant::IsUpToDate() {
 }
 
 std::unique_ptr<OatFile> OatFileAssistant::GetBestOatFile() {
-  // Never an oat file, as in OatFileManager::OpenDexFilesFromOat: dine-art runs no compiled code
-  // and no dex2oat, and an old dalvik cache may still hold oat files.
+  // Never an oat file, as in OatFileManager::OpenDexFilesFromOat: dine-art runs no ahead-of-time
+  // compiled code and no dex2oat, and an old dalvik cache may still hold oat files.
   return nullptr;
 }
 

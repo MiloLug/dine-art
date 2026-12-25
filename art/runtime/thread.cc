@@ -819,6 +819,9 @@ void Thread::InstallImplicitProtection() {
   VLOG(threads) << "Need to map in stack for thread at " << std::hex <<
       static_cast<void*>(pregion);
 
+  // The kernel maps the stack by its own pages, which can be smaller than kPageSize: a larger step
+  // leaves the lowest ones unmapped.
+  static constexpr size_t kTouchStep = 4 * KB;
   struct RecurseDownStack {
     // This function has an intentionally large stack size.
 #pragma GCC diagnostic push
@@ -836,11 +839,11 @@ void Thread::InstallImplicitProtection() {
 #else
           1u;
 #endif
-      volatile char space[kPageSize - (kAsanMultiplier * 256)];
+      volatile char space[kTouchStep - (kAsanMultiplier * 256)];
       char sink ATTRIBUTE_UNUSED = space[zero];  // NOLINT
       // Remove tag from the pointer. Nop in non-hwasan builds.
       uintptr_t addr = reinterpret_cast<uintptr_t>(__hwasan_tag_pointer(space, 0));
-      if (addr >= target + kPageSize) {
+      if (addr >= target + kTouchStep) {
         Touch(target);
       }
       zero *= 2;  // Try to avoid tail recursion.

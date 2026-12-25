@@ -1364,7 +1364,9 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
                        use_generational_cc,
                        runtime_options.GetOrDefault(Opt::HSpaceCompactForOOMMinIntervalsMs),
                        runtime_options.Exists(Opt::DumpRegionInfoBeforeGC),
-                       runtime_options.Exists(Opt::DumpRegionInfoAfterGC));
+                       runtime_options.Exists(Opt::DumpRegionInfoAfterGC),
+                       /* absolute_references= */
+                       runtime_options.GetOrDefault(Opt::UseJitCompilation));
 
   if (!heap_->HasBootImageSpace() && !allow_dex_file_fallback_) {
     LOG(ERROR) << "Dex file fallback disabled, cannot continue without image.";
@@ -1448,8 +1450,11 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
   BlockSignals();
   InitPlatformSignalHandlers();
 
-  // Implicit null and stack-overflow checks stay off: they exist for compiled code, which never
-  // runs, and the interpreter checks both explicitly.
+  // Compiled code relies on the implicit checks; the interpreter checks both explicitly.
+  if (runtime_options.GetOrDefault(Opt::UseJitCompilation)) {
+    implicit_null_checks_ = true;
+    implicit_so_checks_ = true;
+  }
 
   if (!no_sig_chain_) {
     // Dex2Oat's Runtime does not need the signal chain or the fault handler.

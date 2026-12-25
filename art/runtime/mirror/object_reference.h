@@ -32,9 +32,9 @@ class Object;
 // extra platform specific padding.
 #define MANAGED PACKED(4)
 
-// A heap reference is the object's 32-bit offset from the begin of the heap reservation, which
-// Heap sets before the first allocation. The reservation's first page is never mapped, so no
-// object has offset 0, which is null.
+// A heap reference is the object's 32-bit offset from this base, which Heap sets before the first
+// allocation: the begin of the heap reservation, or 0 with the JIT. The reservation's first page is
+// never mapped, so no object has offset 0, which is null.
 inline uintptr_t gHeapReferenceBase = 0;
 
 template<bool kPoisonReferences, class MirrorType>

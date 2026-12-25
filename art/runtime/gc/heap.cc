@@ -150,6 +150,8 @@ static constexpr bool kUsePartialTlabs = true;
 // allocate with relaxed ergonomics for that long.
 static constexpr size_t kPostForkMaxHeapDurationMS = 2000;
 
+static uint8_t* const kPreferredLow4GBHeapBegin = reinterpret_cast<uint8_t*>(256 * MB);
+
 static inline bool CareAboutPauseTimes() {
   return Runtime::Current()->InJankPerceptibleProcessState();
 }
@@ -185,7 +187,8 @@ Heap::Heap(size_t initial_size,
            bool use_generational_cc,
            uint64_t min_interval_homogeneous_space_compaction_by_oom,
            bool dump_region_info_before_gc,
-           bool dump_region_info_after_gc)
+           bool dump_region_info_after_gc,
+           bool absolute_references)
     : non_moving_space_(nullptr),
       rosalloc_space_(nullptr),
       dlmalloc_space_(nullptr),
@@ -333,9 +336,10 @@ Heap::Heap(size_t initial_size,
     separate_non_moving_space = false;
   }
 
-  // No boot image: it is a heap snapshot holding absolute references, and nothing compiled ever
-  // runs. Every space that holds objects is carved from one reservation whose begin is the base of
-  // all heap references (mirror::gHeapReferenceBase), so it may sit anywhere, above 4 GB too.
+  // No boot image: it is a heap snapshot holding absolute references. Every space that holds objects
+  // is carved from one reservation. Its begin is the base of all heap references
+  // (mirror::gHeapReferenceBase), so it may sit anywhere, above 4 GB too; only the JIT's code, which
+  // takes a reference for the object's address, needs it below 4 GB and the base 0.
   CHECK(foreground_collector_type_ != kCollectorTypeCC &&
         foreground_collector_type_ != kCollectorTypeGSS)
       << "CC and GSS map spaces outside the heap reservation";
@@ -355,13 +359,29 @@ Heap::Heap(size_t initial_size,
   // References are 32-bit offsets.
   CHECK_LE(reservation_size, 4 * GB) << "Heap reservation too large; lower -Xmx";
   std::string error_str;
-  MemMap heap_reservation = MemMap::MapAnonymous("heap reservation",
-                                                 reservation_size,
-                                                 PROT_NONE,
-                                                 /* low_4gb= */ false,
-                                                 &error_str);
+  MemMap heap_reservation;
+  if (absolute_references) {
+    // Without an address the kernel searches only 1 GB on x86-64 (MAP_32BIT).
+    heap_reservation = MemMap::MapAnonymous("heap reservation",
+                                            kPreferredLow4GBHeapBegin,
+                                            reservation_size,
+                                            PROT_NONE,
+                                            /* low_4gb= */ true,
+                                            /* reuse= */ false,
+                                            /* reservation= */ nullptr,
+                                            &error_str);
+  }
+  if (!heap_reservation.IsValid()) {
+    heap_reservation = MemMap::MapAnonymous("heap reservation",
+                                            reservation_size,
+                                            PROT_NONE,
+                                            /* low_4gb= */ absolute_references,
+                                            &error_str);
+  }
   CHECK(heap_reservation.IsValid()) << error_str;
-  mirror::gHeapReferenceBase = reinterpret_cast<uintptr_t>(heap_reservation.Begin());
+  uint8_t* const heap_reservation_begin = heap_reservation.Begin();
+  mirror::gHeapReferenceBase =
+      absolute_references ? 0u : reinterpret_cast<uintptr_t>(heap_reservation_begin);
   VLOG(heap) << "Heap reservation " << static_cast<const void*>(heap_reservation.Begin()) << "-"
              << static_cast<const void*>(heap_reservation.End());
   null_page_ = heap_reservation.TakeReservedMemory(kPageSize);
@@ -499,8 +519,7 @@ Heap::Heap(size_t initial_size,
     RemoveSpace(main_space_backup_.get());
   }
   // Allocate the card table. It covers the whole heap reservation, so it never needs resizing.
-  card_table_.reset(accounting::CardTable::Create(
-      reinterpret_cast<uint8_t*>(mirror::gHeapReferenceBase), reservation_size));
+  card_table_.reset(accounting::CardTable::Create(heap_reservation_begin, reservation_size));
   CHECK(card_table_.get() != nullptr) << "Failed to create card table";
   if (foreground_collector_type_ == kCollectorTypeCC && kUseTableLookupReadBarrier) {
     rb_table_.reset(new accounting::ReadBarrierTable());
