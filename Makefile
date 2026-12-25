@@ -129,7 +129,7 @@ install:
 # our stable C API for libandroidfw, used by ATL
 	install -Dt $(____INSTALL_INCLUDEDIR)/androidfw $(____TOPDIR)/libandroidfw/include/androidfw/androidfw_c_api.h
 # the NDK headers ATL's libandroid implements, and what they include
-	install -m644 -Dt $(____INSTALL_INCLUDEDIR)/android $(addprefix $(____TOPDIR)/libandroidfw/include/android/,asset_manager.h asset_manager_jni.h configuration.h looper.h sensor.h trace.h)
+	install -m644 -Dt $(____INSTALL_INCLUDEDIR)/android $(addprefix $(____TOPDIR)/libandroidfw/include/android/,asset_manager.h asset_manager_jni.h bitmap.h configuration.h input.h keycodes.h looper.h sensor.h trace.h)
 	install -m644 -Dt $(____INSTALL_INCLUDEDIR)/android-base $(____TOPDIR)/libbase/include/android-base/off64_t.h
 # the embedder C API (thread tags), used by ATL
 	install -m644 -Dt $(____INSTALL_INCLUDEDIR) $(____TOPDIR)/art/runtime/art_embedder.h
