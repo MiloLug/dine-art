@@ -29,4 +29,5 @@ tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-
          "dine-0019-timezone"]
 
 [timeouts]
-# Per-test overrides, seconds. Example: "080-oom-throw" = 300
+# Per-test overrides, seconds.
+"175-alloc-big-bignums" = 300 # over 60 s alone, 94 s beside six others
