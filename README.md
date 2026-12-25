@@ -1,58 +1,112 @@
-### dependencies
+# dine-art
 
-debian based distros:
-`sudo apt install default-jdk python-is-python3 meson libegl-dev pkg-config libbsd-dev libunwind-dev libelf-dev valgrind libicu-dev libssl-dev libexpat1-dev zip liblz4-dev liblzma-dev libcap-dev`
-BoringSSL's static libraries and headers belong into `[prefix]/boringssl/{lib,include}`, built from the commit that
-`external/conscrypt/README.dine.md` names.
+ART, Android's runtime, and libcore, its Java class library, built without the rest of Android: for x86-64
+Linux with glibc and for arm64 iOS. It has a makefile of its own and carries the parts of AOSP that ART needs.
 
-### compile
+dine-art is a part of the dine superproject, whose goal is to run Android apps on an iPhone. It is checked out
+there as the submodule `dine-art/`, and built and tested from there with `tools/dine`. The runtime runs the
+bytecode; the `android.*` framework is in the sibling fork `dine-atl`. If you found this repo alone, get the
+superproject first: two libraries that the build links come from there. Links that start with `../` lead into
+it:
 
-`make` or `make ____LIBDIR=[XXX]` for custom install location (the other variables are at the top of the Makefile)
-`ARCH=x86` may be needed to build for 32-bit x86, since the automatic architecture detection uses `uname`
+- [`../README.md`](../README.md): layout, all commands, the debug server.
+- [`../docs/first-run.md`](../docs/first-run.md): packages and setup on a new PC; section 8 is the Linux
+  build.
+- [`../notes/art-findings.md`](../notes/art-findings.md): how ART is configured for iOS, and why.
+- [`../notes/decisions.md`](../notes/decisions.md): which Android versions the parts come from, and other
+  choices.
+- [`../notes/bug-tracker.md`](../notes/bug-tracker.md): open defects.
 
-after compilation, the output is in `out/host/linux-x86/`; `out/host/linux-x86/{gen,obj}` can and should be discarded, as it only contains intermediates  
-aarch64 build currently also places the build output in `out/host/linux-x86/`;
+It is a fork of [art_standalone](https://gitlab.com/android_translation_layer/art_standalone), the ART of the
+Linux project android_translation_layer.
 
-### install
+## What is in it
 
-`make install` or `make ____PREFIX=[XXX] ____LIBDIR=[XXX] install` (see above)
+ART is Android 10's (`android-security-10.0.0_r75`); libcore is older, from Android 8.1 and 9. On iOS an app
+may not make code at run time, so there ART only interprets.
 
-after installation, it should be possible to execute dalvikvm as such: `[ANDROID_DATA=/tmp/dalvik-data] dalvikvm[64] --help`, resp. `[ANDROID_DATA=/tmp/dalvik-data] dalvikvm[64] -cp path-to-dex class-that-implements-a-main-method`
+| Folder | Has |
+|---|---|
+| `art/` | the runtime, its compiler and tools (`dalvikvm`, `dex2oat`) |
+| `libcore/` | the Java class library and its native code |
+| `external/` | libraries that libcore and ART use: Conscrypt, Bouncy Castle, OkHttp, ICU, fdlibm, libunwind, JUnit and others |
+| `libandroidfw/` | the parser of APK resources, with a C API for dine-atl (`androidfw_c_api.h`) |
+| `libbase/`, `libnativehelper/`, `libziparchive/`, `incfs/`, `system/core/` | Android's base libraries, among them liblog |
+| `adb/` | `adbd`, which has a make target of its own |
+| `bionic/` | the allocator dlmalloc, from Android's C library |
+| `bionic_translation/` | only the header of the shim linker's `dl` functions, `linker/dlfcn.h`; the library comes from a build of its own ("Build") |
+| `prebuilts/` | files that the build uses as they are |
+| `build/` | AOSP's make-based build system |
+| `tests/runtime/` | the runtime suite: which tests run, our own tests, the expected results |
 
-### other stuff in this repo
+`art/runtime/art_embedder.h` is the C interface for a program that has the VM inside: dine-atl and the app
+Dine use it. [`external/conscrypt/README.dine.md`](external/conscrypt/README.dine.md) is about TLS.
 
-While not technically part of art, because of using the same build system and depending on some of
-the same libraries, we also have `libandroidfw` and `adbd` in this repo. `libandroidfw` is built
-and installed by default, while `adbd` can be built with `make adbd` and installed with `make install_adbd`.
+`external/icu` is ICU4J 58.2 with time zone data 2026f;
+[`external/icu/README.dine.md`](external/icu/README.dine.md) has its source and the steps of an update. Time
+zones come from this data alone: no tzdata file is built, installed or read.
 
-### history
+## Build
 
-This was created by frankenstaining art (and dependencies) onto the dalvik branch. Most shoehorned stuff was taken from the `android-6.0.1_r46` tag.  
-Some things (notably art and libcore) have been updated since, `git log <directory>` is your friend.  
-There are also many patches that were not part of the dalvik branch, making this nicer to use
-(like having a default bootclasspath instead of having to specify it)
+In the superproject's root:
 
-Only self-hosted builds are supported (though the build system wasn't completely cleaned of target rules).
+```sh
+tools/dine linux build art      # Linux, with gcc; installs to out/linux/prefix
+tools/dine ios build-art        # iOS, with clang; static archives in out/ios
+```
 
-UPDATE: `bionic_translation` is now a separate repo; `meson install` it before building this (TODO: make `libdl_bio` an optional dependency)  
+Both build inside this folder, in `out/`, which grows to about 2 GB. The Linux build links BoringSSL, which
+the `art` stage builds first, and `bionic_translation`, which is a stage of its own:
+`tools/dine linux build bionic` comes before it. The iOS build takes the Java classes from the Linux one, so
+Linux comes first.
 
-NOTE: most of the .git folders that should be present in the subdirs were removed in order to make this repository several gigabytes leaner that it would be with them included.  
-also, it really fucks with git if you leave them in  
-this shouldn't be *that* much of an inconvenience, and is far from the most notable issue with being a downstream of a random subset of AOSP repositories.
+What the Linux build installs under the prefix:
 
-### alternatives
+| Path | Is |
+|---|---|
+| `bin/dalvikvm`, `bin/dex2oat` | a VM for the command line; the compiler |
+| `lib/art/` | the runtime's libraries |
+| `lib/java/dex/art/` | the class library as dex, for the VM; its native libraries in `natives/` |
+| `lib/java/*_classes.jar` | the same as class files, for `javac` |
+| `include/`, `lib/pkgconfig/art-standalone.pc` | what dine-atl builds against |
 
-In theory, it would be nice to not be dependent on things that are a massive PITA to fix up for use outside AOSP.  
-There was some work done on running dex files on GraalVM with Truffle, but sadly this was never completed
-or even released publicly. The information that it even exists comes from a publicly avaliable dissertation
-paper: https://studentnet.cs.manchester.ac.uk/resources/library/thesis_abstracts/MSc16/FullText/Salim-Salim-diss.pdf,
-which says to "contact these professors \[names, not contact information\] for source code access"
+### Make by itself
 
-If art continues to only see a release every year even with "project mainline", keeping up with it might actually
-be less work than implementing and keeping up with changes to the dex format, not speaking about the likely
-performance penalty considering art's maturity.
+`tools/dine` calls `make` here with these variables:
 
-### License
+| Variable | Is |
+|---|---|
+| `____PREFIX` | the prefix to install to, `/usr/local` by default |
+| `____LIBDIR` | the folder for libraries under the prefix: `lib`. Without it the makefile takes the distribution's: `lib`, `lib64` or `lib/<triplet>` |
+| `____TARGET` | `ios` for the iOS build; empty for Linux |
+| `____IOS_SDK`, `____IOS_MIN` | the SDK's path and the oldest iOS version |
+
+The makefile also takes `____BINDIR` and `____INCLUDEDIR`, the folders for programs and headers under the
+prefix. Their defaults are `bin` and `include`.
+
+`____art_all` is the default target, `install` copies the result; for iOS they are `____art_ios_all` and
+`install-ios`. The scripts with the full command lines are `tools/libexec/build-linux-stack.sh` and
+`tools/libexec/build-ios-art.sh` in the superproject.
+
+**After a change of compiler flags in an `.mk` file, delete the module's intermediates:** make doesn't notice
+it. They are the module's folders under `out/host/*/obj` and `out/host/*/gen`; the second has generated
+headers such as `asm_defines.h`.
+
+## Test
+
+In the superproject's root:
+
+```sh
+tools/dine test runtime                 # AOSP's run-tests and our own, on Linux
+tools/dine test runtime -f '^00[0-9]-'  # some of them
+tools/dine test runtime --ios           # on an iPhone
+```
+
+The first run downloads AOSP's tests. [`tests/runtime/README.md`](tests/runtime/README.md) says what is in the
+suite and how its results are graded. dine-atl's suites run on this ART too, so run them after a change that
+an app may notice.
+
+## License
 
 Code written by Lia Va for this fork is under the MIT license (`LICENSE-MIT.txt`), except code
 ported or moved from upstream art_standalone, which keeps upstream's terms until it is reviewed.
@@ -64,9 +118,10 @@ Code by others keeps the license its header or its folder's `NOTICE` or `MODULE_
 states:
 
 - AOSP code and the third-party libraries under `external/`: as their files state;
+- the time zone data in `external/icu/`: the Unicode License V3 (`external/icu/LICENSE.icu-data`);
 - OpenJDK code (`libcore/ojluni/src`, `art/openjdkjvm`, `art/openjdkjvmti`): the GNU GPL version 2
-  with the Classpath exception; the tests under `libcore/ojluni/src/test` are under the GPL
-  version 2 without the exception;
+  with the Classpath exception; most tests under `libcore/ojluni/src/test` are under the GPL
+  version 2 without the exception, as each header states;
 - art_standalone's edits to AOSP files state no license.
 
 A build that links GPL code without the Classpath exception is under the GPL as a whole.
