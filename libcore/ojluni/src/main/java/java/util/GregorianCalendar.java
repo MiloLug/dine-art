@@ -2890,6 +2890,15 @@ public class GregorianCalendar extends Calendar {
         int zoneOffset = 0;
         int dstOffset = 0;
 
+        // Dine-added: the ballpark figure below misses where the raw offset isn't today's.
+        if (tzMask == 0 && zone instanceof ZoneInfo) {
+            if (zoneOffsets == null) {
+                zoneOffsets = new int[2];
+            }
+            return utcTimeInMillis
+                    - ((ZoneInfo) zone).getOffsetsByWallTime(utcTimeInMillis, zoneOffsets);
+        }
+
         // If either of the ZONE_OFFSET or DST_OFFSET fields are not set then get the information
         // from the TimeZone.
         if (tzMask != (ZONE_OFFSET_MASK|DST_OFFSET_MASK)) {

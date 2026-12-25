@@ -1,0 +1,79 @@
+option: Asia/Tokyo 540
+start: Europe/Kiev 120
+TZ=America/New_York: America/New_York -300
+TZ=:Asia/Kolkata: Asia/Kolkata 330
+TZ=posix/Europe/Madrid: Europe/Madrid 60
+TZ=:right/Europe/Madrid: Europe/Madrid 60
+TZ=: UTC 0
+TZ=:: UTC 0
+TZ=UTC: UTC 0
+TZ=GMT: GMT 0
+TZ=GMT+0: GMT+0 0
+  android.icu has GMT+0, java.time GMT
+TZ=EST5EDT: EST5EDT -300
+TZ=/usr/share/zoneinfo/Europe/Kiev: Europe/Kiev 120
+TZ=:/usr/share/zoneinfo//posix/Asia/Tokyo: Asia/Tokyo 540
+TZ=DIR/links/link1: Europe/Kiev 120
+TZ=:DIR/links/link3: Europe/Kiev 120
+log: Unknown host time zone "XYZ-5:45", using its present offset: GMT+05:45
+TZ=XYZ-5:45: GMT+05:45 345
+log: Unknown host time zone "<-03>3", using its present offset: GMT-03:00
+TZ=<-03>3: GMT-03:00 -180
+log: Unknown host time zone "XXX3YYY2,J1/0,J365/25", using its present offset: GMT-02:00
+TZ=XXX3YYY2,J1/0,J365/25: GMT-02:00 -120
+log: Unknown host time zone "GMT+5", using its present offset: GMT-05:00
+TZ=GMT+5: GMT-05:00 -300
+log: Unknown host time zone "ABC0:14:44", using its present offset: GMT-00:14
+TZ=ABC0:14:44: GMT-00:14 -14
+log: Unknown host time zone "XYZ-20", using its present offset: GMT
+TZ=XYZ-20: GMT 0
+log: Unknown host time zone "XYZ0", using its present offset: GMT
+TZ=XYZ0: GMT 0
+TZ=XYZ-5:45: GMT+05:45 345
+log: Unknown host time zone "Mars/Olympus", using its present offset: GMT
+TZ=Mars/Olympus: GMT 0
+log: Unknown host time zone "europe/madrid", using its present offset: GMT
+TZ=europe/madrid: GMT 0
+log: Unknown host time zone "Etc/Unknown", using its present offset: GMT
+TZ=Etc/Unknown: GMT 0
+log: Unknown host time zone "DIR/own", using its present offset: GMT-09:30
+TZ=:DIR/own: GMT-09:30 -570
+log: Unknown host time zone "DIR/ownlink", using its present offset: GMT-09:30
+TZ=DIR/ownlink: GMT-09:30 -570
+log: Unknown host time zone "DIR/loop1", using its present offset: GMT
+TZ=DIR/loop1: GMT 0
+log: Unknown host time zone "DIR/missing", using its present offset: GMT
+TZ=DIR/missing: GMT 0
+persist.sys.timezone=Europe/Kiev: Europe/Kiev 120
+persist.sys.timezone= Europe/Madrid : Europe/Madrid 60
+persist.sys.timezone=GMT+05:30: GMT+05:30 330
+persist.sys.timezone=GMT+3: GMT+03:00 180
+log: Unknown host time zone "GMT+23:00", using its present offset: GMT+05:45
+persist.sys.timezone=GMT+23:00: GMT+05:45 345
+log: Unknown host time zone "Mars/Olympus2", using its present offset: GMT+05:45
+persist.sys.timezone=Mars/Olympus2: GMT+05:45 345
+persist.sys.timezone=: GMT+05:45 345
+user.timezone: GMT+05:45 345
+getter: Asia/Kolkata 330
+log: Unknown host time zone "Mars/Olympus3", using its present offset: GMT+05:45
+getter, unknown: GMT+05:45 345
+getter, null: Europe/Kiev 120
+reset during a lookup: Europe/Madrid, then Europe/Madrid
+reset during android.icu's: Europe/Madrid, then Europe/Madrid
+reset in each lookup: Asia/Kolkata
+kept: Europe/Madrid
+TZ=Eur\377
+log: Unknown host time zone "Eur\xff", using its present offset: GMT
+  zone: GMT 0
+TZ=/\377/zoneinfo/Europe/Kiev
+log: Unknown host time zone "/\xff/zoneinfo/Europe/Kiev", using its present offset: GMT
+  zone: GMT 0
+TZ=$PWD/own\377
+log: Unknown host time zone "DIR/own\xff", using its present offset: GMT-09:30
+  zone: GMT-09:30 -570
+link bytes1
+log: Unknown host time zone "/foo/zoneinfo/\xff", using its present offset: GMT
+  zone: GMT 0
+link bytes2
+log: Unknown host time zone "/\xff/zoneinfo/Europe/Kiev", using its present offset: GMT
+  zone: GMT 0

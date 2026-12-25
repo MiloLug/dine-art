@@ -28,6 +28,7 @@ package sun.util.calendar;
 
 import java.util.Locale;
 import java.util.TimeZone;
+import libcore.util.ZoneInfo;
 
 /**
  * The <code>AbstractCalendar</code> class provides a framework for
@@ -123,15 +124,14 @@ public abstract class AbstractCalendar extends CalendarSystem {
         TimeZone zi = date.getZone();
         if (zi != null) {
             int[] offsets = new int[2];
-            // BEGIN Android-changed: Android doesn't have sun.util.calendar.ZoneInfo.
-            // if (zi instanceof ZoneInfo) {
-            //    zoneOffset = ((ZoneInfo)zi).getOffsets(millis, offsets);
-            // } else {
+            // Dine-changed: use libcore.util.ZoneInfo.
+            if (zi instanceof ZoneInfo) {
+                zoneOffset = ((ZoneInfo)zi).getOffsetsByUtcTime(millis, offsets);
+            } else {
                 zoneOffset = zi.getOffset(millis);
                 offsets[0] = zi.getRawOffset();
                 offsets[1] = zoneOffset - offsets[0];
-            // }
-            // END Android-changed: Android doesn't have sun.util.calendar.ZoneInfo.
+            }
 
             // We need to calculate the given millis and time zone
             // offset separately for java.util.GregorianCalendar
@@ -204,12 +204,13 @@ public abstract class AbstractCalendar extends CalendarSystem {
                 // 2) 5:00pm during DST is intrepreted as 5:00pm DT
                 // 3) 1:30am during ending-DST transition is interpreted
                 //    as 1:30am DT/0:30am ST (before transition)
-                // Android-changed: Android doesn't have sun.util.calendar.ZoneInfo.
-                // if (zi instanceof ZoneInfo) {
-                //     zoneOffset = ((ZoneInfo)zi).getOffsetsByWall(ms, offsets);
-                // } else {
+                // Dine-changed: use libcore.util.ZoneInfo. As on Android, 2:30am
+                // is DT and 1:30am is ST.
+                if (zi instanceof ZoneInfo) {
+                    zoneOffset = ((ZoneInfo)zi).getLaterOffsetsByWallTime(ms, offsets);
+                } else {
                     zoneOffset = zi.getOffset(ms - zi.getRawOffset());
-                // }
+                }
             }
         }
         ms -= zoneOffset;

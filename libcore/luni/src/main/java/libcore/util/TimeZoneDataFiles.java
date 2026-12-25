@@ -17,7 +17,7 @@
 package libcore.util;
 
 /**
- * Utility methods associated with finding updateable time zone data files.
+ * Where ICU looks for data files before its own.
  */
 public final class TimeZoneDataFiles {
 
@@ -25,31 +25,6 @@ public final class TimeZoneDataFiles {
     private static final String ANDROID_DATA_ENV = "ANDROID_DATA";
 
     private TimeZoneDataFiles() {}
-
-    /**
-     * Returns two time zone file paths for the specified file name in an array in the order they
-     * should be tried. See {@link #generateIcuDataPath()} for ICU files instead.
-     * <ul>
-     * <li>[0] - the location of the file in the /data partition (may not exist).</li>
-     * <li>[1] - the location of the file in the /system partition (should exist).</li>
-     * </ul>
-     */
-    // VisibleForTesting
-    public static String[] getTimeZoneFilePaths(String fileName) {
-        return new String[] {
-                getDataTimeZoneFile(fileName),
-                getSystemTimeZoneFile(fileName)
-        };
-    }
-
-    private static String getDataTimeZoneFile(String fileName) {
-        return System.getenv(ANDROID_DATA_ENV) + "/misc/zoneinfo/current/" + fileName;
-    }
-
-    // VisibleForTesting
-    public static String getSystemTimeZoneFile(String fileName) {
-        return System.getenv(ANDROID_ROOT_ENV) + "/usr/share/zoneinfo/" + fileName;
-    }
 
     public static String generateIcuDataPath() {
         StringBuilder icuDataPathBuilder = new StringBuilder();

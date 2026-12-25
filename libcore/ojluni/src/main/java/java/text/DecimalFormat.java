@@ -1623,6 +1623,8 @@ public class DecimalFormat extends NumberFormat {
         setMinimumFractionDigits(minimumFractionDigits);
         setMaximumFractionDigits(maximumFractionDigits);
         setParseBigDecimal(fields.get("parseBigDecimal", false));
+        // Dine-added: NumberFormat read this one, but ICU's format has to know it too.
+        icuDecimalFormat.setParseIntegerOnly(super.isParseIntegerOnly());
 
         if (fields.get("serialVersionOnStream", 0) < 3) {
             setMaximumIntegerDigits(super.getMaximumIntegerDigits());

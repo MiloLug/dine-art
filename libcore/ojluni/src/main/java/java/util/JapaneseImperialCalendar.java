@@ -27,6 +27,7 @@ package java.util;
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import libcore.util.ZoneInfo;
 import sun.util.locale.provider.CalendarDataUtility;
 import sun.util.calendar.BaseCalendar;
 import sun.util.calendar.CalendarDate;
@@ -1574,14 +1575,14 @@ class JapaneseImperialCalendar extends Calendar {
             zoneOffsets = new int[2];
         }
         if (tzMask != (ZONE_OFFSET_MASK|DST_OFFSET_MASK)) {
-            // Android-changed: Android doesn't have sun.util.calendar.ZoneInfo.
-            // if (tz instanceof ZoneInfo) {
-            //     zoneOffset = ((ZoneInfo)tz).getOffsets(time, zoneOffsets);
-            // } else {
+            // Dine-changed: use libcore.util.ZoneInfo.
+            if (tz instanceof ZoneInfo) {
+                zoneOffset = ((ZoneInfo)tz).getOffsetsByUtcTime(time, zoneOffsets);
+            } else {
                 zoneOffset = tz.getOffset(time);
                 zoneOffsets[0] = tz.getRawOffset();
                 zoneOffsets[1] = zoneOffset - zoneOffsets[0];
-            // }
+            }
         }
         if (tzMask != 0) {
             if (isFieldSet(tzMask, ZONE_OFFSET)) {
@@ -1915,12 +1916,13 @@ class JapaneseImperialCalendar extends Calendar {
         }
         int tzMask = fieldMask & (ZONE_OFFSET_MASK|DST_OFFSET_MASK);
         if (tzMask != (ZONE_OFFSET_MASK|DST_OFFSET_MASK)) {
-            // Android-changed: Android doesn't have sun.util.calendar.ZoneInfo.
-            // if (zone instanceof ZoneInfo) {
-            //     ((ZoneInfo)zone).getOffsetsByWall(millis, zoneOffsets);
-            // } else {
+            // Dine-changed: use libcore.util.ZoneInfo. As on Android, a skipped time
+            // has the offset after the change.
+            if (zone instanceof ZoneInfo) {
+                ((ZoneInfo)zone).getLaterOffsetsByWallTime(millis, zoneOffsets);
+            } else {
                 zone.getOffsets(millis - zone.getRawOffset(), zoneOffsets);
-            // }
+            }
         }
         if (tzMask != 0) {
             if (isFieldSet(tzMask, ZONE_OFFSET)) {

@@ -39,15 +39,13 @@
 
 package java.util;
 
-import org.apache.harmony.luni.internal.util.TimezoneGetter;
 import android.icu.text.TimeZoneNames;
-import java.io.IOException;
 import java.io.Serializable;
 import java.time.ZoneId;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import libcore.io.IoUtils;
-import libcore.util.ZoneInfoDB;
+import libcore.util.HostTimeZone;
+import libcore.util.ZoneInfo;
 
 /**
  * <code>TimeZone</code> represents a time zone offset, and also figures out daylight
@@ -159,7 +157,9 @@ abstract public class TimeZone implements Serializable, Cloneable {
     // Android-changed: Use a preload holder to allow compile-time initialization of TimeZone and
     // dependents.
     private static class NoImagePreloadHolder {
-        public static final Pattern CUSTOM_ZONE_ID_PATTERN = Pattern.compile("^GMT[-+](\\d{1,2})(:?(\\d\\d))?$");
+        // Dine-changed: only ASCII digits, as documented; \d takes any script's.
+        public static final Pattern CUSTOM_ZONE_ID_PATTERN =
+                Pattern.compile("^GMT[-+]([0-9]{1,2})(:?([0-9][0-9]))?$");
     }
 
     // Proclaim serialization compatibility with JDK 1.1
@@ -555,8 +555,9 @@ abstract public class TimeZone implements Serializable, Cloneable {
      * @return the specified <code>TimeZone</code>, or the GMT zone if the given ID
      * cannot be understood.
      */
-    // Android-changed: param s/ID/id; use ZoneInfoDB instead of ZoneInfo class.
-    public static synchronized TimeZone getTimeZone(String id) {
+    // Android-changed: param s/ID/id; use libcore's ZoneInfo class.
+    // Dine-changed: not synchronized, since ICU has locks of its own.
+    public static TimeZone getTimeZone(String id) {
         if (id == null) {
             throw new NullPointerException("id == null");
         }
@@ -571,12 +572,8 @@ abstract public class TimeZone implements Serializable, Cloneable {
             }
         }
 
-        // In the database?
-        TimeZone zone = null;
-        try {
-            zone = ZoneInfoDB.getInstance().makeTimeZone(id);
-        } catch (IOException ignored) {
-        }
+        // Dine-changed: the zones of ICU4J's data.
+        TimeZone zone = ZoneInfo.forId(id);
 
         // Custom time zone?
         if (zone == null && id.length() > 3 && id.startsWith("GMT")) {
@@ -663,29 +660,21 @@ abstract public class TimeZone implements Serializable, Cloneable {
      * both have GMT-07:00, but differ in daylight saving behavior.
      * @see #getRawOffset()
      */
-    public static synchronized String[] getAvailableIDs(int rawOffset) {
-        return ZoneInfoDB.getInstance().getAvailableIDs(rawOffset);
+    // Dine-changed: the zones of ICU4J's data; not synchronized.
+    public static String[] getAvailableIDs(int rawOffset) {
+        return android.icu.util.TimeZone.getAvailableIDs(rawOffset);
     }
 
     /**
      * Gets all the available IDs supported.
      * @return an array of IDs.
      */
-    public static synchronized String[] getAvailableIDs() {
-        return ZoneInfoDB.getInstance().getAvailableIDs();
+    // Dine-changed: the zones of ICU4J's data; not synchronized.
+    public static String[] getAvailableIDs() {
+        return android.icu.util.TimeZone.getAvailableIDs();
     }
 
-    /**
-     * Gets the platform defined TimeZone ID.
-     **/
-    private static native String getSystemTimeZoneID(String javaHome,
-                                                     String country);
-
-    /**
-     * Gets the custom time zone ID based on the GMT offset of the
-     * platform. (e.g., "GMT+08:00")
-     */
-    private static native String getSystemGMTOffsetID();
+    // Dine-removed: getSystemTimeZoneID and getSystemGMTOffsetID, natives that nothing defines.
 
     /**
      * Gets the default <code>TimeZone</code> for this host.
@@ -702,26 +691,27 @@ abstract public class TimeZone implements Serializable, Cloneable {
      * Returns the reference to the default TimeZone object. This
      * method doesn't create a clone.
      */
-    static synchronized TimeZone getDefaultRef() {
-        if (defaultTimeZone == null) {
-            TimezoneGetter tzGetter = TimezoneGetter.getInstance();
-            String zoneName = (tzGetter != null) ? tzGetter.getId() : null;
-            if (zoneName != null) {
-                zoneName = zoneName.trim();
+    // Dine-changed: HostTimeZone finds the zone, without this monitor since it calls ICU.
+    static TimeZone getDefaultRef() {
+        TimeZone zone = defaultTimeZone;
+        for (int lookups = 0; zone == null; lookups++) {
+            int changes;
+            synchronized (TimeZone.class) {
+                changes = defaultChanges;
             }
-            if (zoneName == null || zoneName.isEmpty()) {
-                try {
-                    // On the host, we can find the configured timezone here.
-                    zoneName = IoUtils.readFileAsString("/etc/timezone");
-                } catch (IOException ex) {
-                    // "vogar --mode device" can end up here.
-                    // TODO: give libcore access to Android system properties and read "persist.sys.timezone".
-                    zoneName = "GMT";
+            TimeZone hostZone = HostTimeZone.find();
+            synchronized (TimeZone.class) {
+                if (defaultTimeZone == null && changes == defaultChanges) {
+                    defaultTimeZone = hostZone;
                 }
+                zone = defaultTimeZone;
             }
-            defaultTimeZone = TimeZone.getTimeZone(zoneName);
+            // A TimezoneGetter may call setDefault(null) each time.
+            if (zone == null && lookups == MAX_REPEATED_LOOKUPS) {
+                return hostZone;
+            }
         }
-        return defaultTimeZone;
+        return zone;
     }
 
     /**
@@ -742,6 +732,7 @@ abstract public class TimeZone implements Serializable, Cloneable {
                     ("user.timezone", "write"));
         }
         defaultTimeZone = timeZone != null ? (TimeZone) timeZone.clone() : null;
+        defaultChanges++; // Dine-added
         // Android-changed: notify ICU4J of changed default TimeZone.
         android.icu.util.TimeZone.clearCachedDefault();
     }
@@ -793,4 +784,7 @@ abstract public class TimeZone implements Serializable, Cloneable {
      */
     private String           ID;
     private static volatile TimeZone defaultTimeZone;
+    // Dine-added: the calls of setDefault, which make a host lookup that began before them void.
+    private static int defaultChanges;
+    private static final int MAX_REPEATED_LOOKUPS = 3;
 }

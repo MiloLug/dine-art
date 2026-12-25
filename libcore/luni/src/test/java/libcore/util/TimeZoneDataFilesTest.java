@@ -23,18 +23,6 @@ import static org.junit.Assert.assertTrue;
 
 public class TimeZoneDataFilesTest {
 
-    @Test
-    public void getTimeZoneFilePaths() {
-        String[] paths = TimeZoneDataFiles.getTimeZoneFilePaths("foo");
-        assertEquals(2, paths.length);
-
-        assertTrue(paths[0].contains("/misc/zoneinfo/current/"));
-        assertTrue(paths[0].endsWith("foo"));
-
-        assertTrue(paths[1].contains("/usr/share/zoneinfo/"));
-        assertTrue(paths[1].endsWith("foo"));
-    }
-
     // http://b/34867424
     @Test
     public void generateIcuDataPath_includesTimeZoneOverride() {

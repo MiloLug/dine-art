@@ -1,0 +1,3 @@
+The default zone from the host: the VM option persist.sys.timezone in this VM, then TZ in each form, the property
+again and a TimezoneGetter in a second VM without the option, and values that aren't UTF-8 in VMs with -Xcheck:jni. Unknown ids give the offset of localtime_r and one
+line in the log. The files under /etc aren't covered.

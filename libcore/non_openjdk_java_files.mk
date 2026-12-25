@@ -249,7 +249,6 @@ non_openjdk_java_files := \
   luni/src/main/java/libcore/io/AsynchronousCloseMonitor.java \
   luni/src/main/java/libcore/io/ClassPathURLStreamHandler.java \
   luni/src/main/java/libcore/io/BlockGuardOs.java \
-  luni/src/main/java/libcore/io/BufferIterator.java \
   luni/src/main/java/libcore/io/DropBox.java \
   luni/src/main/java/libcore/io/EventLogger.java \
   luni/src/main/java/libcore/io/ForwardingOs.java \
@@ -259,8 +258,6 @@ non_openjdk_java_files := \
   luni/src/main/java/libcore/io/Libcore.java \
   luni/src/main/java/libcore/io/Linux.java \
   luni/src/main/java/libcore/io/Memory.java \
-  luni/src/main/java/libcore/io/MemoryMappedFile.java \
-  luni/src/main/java/libcore/io/NioBufferIterator.java \
   luni/src/main/java/libcore/io/Os.java \
   luni/src/main/java/libcore/io/SizeOf.java \
   luni/src/main/java/libcore/io/Streams.java \
@@ -294,9 +291,8 @@ non_openjdk_java_files := \
   luni/src/main/java/libcore/util/RecoverySystem.java \
   luni/src/main/java/libcore/util/SneakyThrow.java \
   luni/src/main/java/libcore/util/TimeZoneDataFiles.java \
-  luni/src/main/java/libcore/util/TimeZoneFinder.java \
+  luni/src/main/java/libcore/util/HostTimeZone.java \
   luni/src/main/java/libcore/util/ZoneInfo.java \
-  luni/src/main/java/libcore/util/ZoneInfoDB.java \
   luni/src/main/java/libcore/util/HexEncoding.java \
   dalvik/src/main/java/org/apache/harmony/dalvik/NativeTestTarget.java \
   dalvik/src/main/java/org/apache/harmony/dalvik/ddmc/Chunk.java \

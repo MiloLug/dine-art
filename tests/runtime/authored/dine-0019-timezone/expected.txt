@@ -1,0 +1,23 @@
+America/New_York -300 -240dst -300 -240dst raw -300 savings 60 uses observes
+Europe/Madrid 60 120dst 60 120dst raw 60 savings 60 uses observes
+Asia/Kolkata 330 330 330 330 raw 330 savings 0
+Europe/Kyiv 120 180dst 120 180dst raw 120 savings 60 uses observes
+Europe/Kiev 120 180dst 120 180dst raw 120 savings 60 uses observes
+America/Mexico_City -360 -360 -360 -360 raw -360 savings 0
+Europe/Moscow 180 180 180 180 raw 180 savings 0
+Australia/Lord_Howe 660dst 630 660dst 630 raw 630 savings 30 uses observes
+GMT 0 0 0 0 raw 0 savings 0
+UTC 0 0 0 0 raw 0 savings 0
+offsets: ok
+Moscow in 2012: ok
+custom and unknown ids: ok
+available ids: ok
+all ids: ok
+transitions: ok
+extremes: ok
+mutable zones: ok
+equality: ok
+serialization: ok
+Android's streams: ok
+default zone: ok
+names: ok

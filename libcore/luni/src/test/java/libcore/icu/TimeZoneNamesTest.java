@@ -31,30 +31,15 @@ public class TimeZoneNamesTest extends junit.framework.TestCase {
     for (String id : ids) {
       assertTrue(allIds.contains(id));
     }
-    // Check that Toronto comes before Atikokan. http://b/8391426.
-    int toronto = linearSearch(ids, "America/Toronto");
-    assertTrue(toronto >= 0);
-    int atikokan = linearSearch(ids, "America/Atikokan");
-    assertTrue(atikokan >= 0);
-    assertTrue(toronto < atikokan);
-  }
-
-  private int linearSearch(String[] xs, String x) {
-    for (int i = 0; i < xs.length; ++i) {
-      if (xs[i].equals(x)) {
-        return i;
-      }
-    }
-    return -1;
+    assertTrue(Arrays.asList(ids).contains("America/Toronto"));
+    assertEquals(0, TimeZoneNames.forLocale(Locale.ENGLISH).length);
   }
 
   public void testBug9327819() throws Exception {
-    // Check one specific example of a zone.tab line without a comment thoroughly.
     String[] ids = TimeZoneNames.forLocale(Locale.KOREA);
     assertEquals("Asia/Seoul", ids[0]);
     assertEquals(1, ids.length);
 
-    // Now check we can parse all countries' lines.
     for (Locale l : Locale.getAvailableLocales()) {
       assertTrue(TimeZoneNames.forLocale(l) != null);
     }

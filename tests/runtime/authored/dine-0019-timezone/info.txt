@@ -1,0 +1,3 @@
+java.util's time zones come from ICU4J's data: ids, offsets, the calendar and date format on them, equality,
+serialization (also what Android wrote), names. Every id is compared with android.icu and java.time. Only explicit zones, so the
+output doesn't depend on the host; dine-0020-host-zone has the default zone.
