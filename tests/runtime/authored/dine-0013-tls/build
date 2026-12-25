@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # okhttp's and Conscrypt's classes, beside libcore's
 set -e
 lib=$(dirname "$DINE_CORE_JAR")

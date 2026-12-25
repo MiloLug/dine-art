@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 // Natives for Main, built as a Linux .so and into the iOS app (JNI_OnLoad renamed to
 // JNI_OnLoad_dinejniargs). RegisterNatives keeps Java_Main_* symbols out of the shared iOS binary.
 

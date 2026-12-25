@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Writes src/Certs.java: a root, its leaves and their keys, good for a hundred years. Usage: make-certs.sh
 set -euo pipefail
 out="$(cd "$(dirname "$0")" && pwd)/src/Certs.java"

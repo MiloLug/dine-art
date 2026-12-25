@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import android.system.Os;
 
 import com.android.org.conscrypt.SecTrustManager;

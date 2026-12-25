@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Runtime test corpus: AOSP ART run-tests (art/test/NNN-name), plus our own under authored/.
 # Read by the dine superproject's tests/harness; see README.md.
 

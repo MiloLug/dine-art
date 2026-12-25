@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 // Natives for Main and Second, found by their Java_* names: the lookup is what the test checks.
 
 #include <jni.h>

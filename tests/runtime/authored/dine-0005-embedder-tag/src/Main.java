@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 public class Main {
     interface Body {
         long run() throws Exception;

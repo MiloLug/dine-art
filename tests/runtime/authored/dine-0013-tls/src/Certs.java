@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // make-certs.sh writes this file
 final class Certs {
     static final String ROOT =

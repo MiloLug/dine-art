@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* C API for an embedder that runs several apps in one VM: an app is an opaque tag in its
  * ThreadGroup's embedderTag, which ART copies to every thread that starts in or attaches to it. */
 #ifndef ART_EMBEDDER_H

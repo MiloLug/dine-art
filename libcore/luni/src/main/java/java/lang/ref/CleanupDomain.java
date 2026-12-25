@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package java.lang.ref;
 
 import javax.net.ssl.HostnameVerifier;

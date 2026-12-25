@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import java.io.IOException;
 import java.lang.ref.CleanupDomain;
 import java.lang.ref.WeakReference;

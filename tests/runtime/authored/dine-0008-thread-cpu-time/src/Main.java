@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import dalvik.system.VMDebug;
 
 public class Main {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import android.net.ssl.SSLSockets;
 
 import com.android.okhttp.ConnectionPool;

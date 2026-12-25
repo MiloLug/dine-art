@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import com.android.org.conscrypt.HostRootStore;
 import com.android.org.conscrypt.TrustManagerImpl;
 import com.android.org.conscrypt.TrustedCertificateKeyStoreSpi;

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # The harness links build files into the run dir; the fake must not resolve that link, or its
 # marker lands in the build dir and outlives the run.
 set -e

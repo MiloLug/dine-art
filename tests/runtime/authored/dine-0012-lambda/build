@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # d8 leaves invoke-custom in only when it doesn't desugar.
 set -e
 export USE_DESUGAR=false

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 // Natives for Main. RegisterNatives keeps Java_Main_* symbols out of a shared binary.
 
 #include <jni.h>

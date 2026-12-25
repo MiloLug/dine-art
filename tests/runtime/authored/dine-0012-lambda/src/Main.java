@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import dalvik.system.PathClassLoader;
 import java.io.IOException;
 import java.io.Serializable;

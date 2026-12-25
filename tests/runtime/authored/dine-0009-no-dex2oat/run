@@ -1,2 +1,3 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 exec ${RUN} "$@" --runtime-option -Xcompiler:${DEX_LOCATION}/fake-dex2oat
