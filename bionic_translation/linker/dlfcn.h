@@ -1,32 +1,33 @@
-#pragma once
+// SPDX-License-Identifier: MIT
+#ifndef BIONIC_TRANSLATION_LINKER_DLFCN_H_
+#define BIONIC_TRANSLATION_LINKER_DLFCN_H_
 
-#if defined(__APPLE__)
-/* iOS has no bionic linker in the process: JNI libraries go through the system one. */
+// RTLD_NOW has one value in Android's 64-bit ABI, glibc and Apple's libc.
 #include <dlfcn.h>
+
+#ifdef __APPLE__
+
 #define bionic_dlopen dlopen
-#define bionic_dlerror dlerror
 #define bionic_dlsym dlsym
 #define bionic_dlclose dlclose
-#else
+#define bionic_dlerror dlerror
 
-#define RTLD_LAZY	  0x00001 /* Lazy function call binding.  */
-#define RTLD_NOW	  0x00002 /* Immediate function call binding.  */
-#define RTLD_BINDING_MASK 0x3	  /* Mask of binding time value.  */
-#define RTLD_NOLOAD	  0x00004 /* Do not load the object.  */
-#define RTLD_DEEPBIND	  0x00008 /* Use deep binding.  */
+#else
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void dl_parse_library_path(const char *path, char *delim);
-void *bionic_dlopen(const char *filename, int flag);
-const char *bionic_dlerror(void);
-void *bionic_dlsym(void *handle, const char *symbol);
-int bionic_dlclose(void *handle);
+// libdl_bio's loader for Android's libraries: dlopen(3), dlsym(3), dlclose(3) and dlerror(3).
+void* bionic_dlopen(const char* filename, int flags);
+void* bionic_dlsym(void* handle, const char* symbol);
+int bionic_dlclose(void* handle);
+const char* bionic_dlerror(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif  // __APPLE__
+
+#endif  // BIONIC_TRANSLATION_LINKER_DLFCN_H_
