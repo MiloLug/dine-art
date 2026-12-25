@@ -26,9 +26,8 @@
 package java.lang.invoke;
 
 /*
- * Android desugars lambdas at build time, so upstream this class is a stub. art_standalone dexes
- * libcore (and apps may ship code) with invoke-custom left in, so implement it at runtime on top of
- * java.lang.reflect.Proxy; see LambdaProxy.
+ * AOSP's class is a stub, since d8 desugars lambdas. Apps may ship dex code that holds an invoke-custom:
+ * its call sites come from LambdaProxy.makeCallSite.
  */
 public class LambdaMetafactory {
 
@@ -54,7 +53,7 @@ public class LambdaMetafactory {
                                           Object... args)
             throws LambdaConversionException {
         // args: samMethodType, implMethod, instantiatedMethodType, flags, [markerCount, markers...],
-        // [bridgeCount, bridges...]; bridges need no handling as dispatch is by method name
+        // [bridgeCount, bridges...]
         MethodHandle implMethod = (MethodHandle) args[1];
         int flags = (Integer) args[3];
         int argIndex = 4;
