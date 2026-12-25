@@ -108,19 +108,5 @@ an app may notice.
 
 ## License
 
-Code that Lia Va wrote for this fork, or that was written for it in clean rooms, is under the MIT license
-(`LICENSE-MIT.txt`). It also covers Lia Va's edits inside files under another license, OpenJDK's too; the file as a
-whole keeps its license. A file that is wholly ours says so in its first lines: `SPDX-License-Identifier: MIT`.
-Nobody with legal training has reviewed this.
-
-Code by others keeps the license its header or its folder's `NOTICE` or `MODULE_LICENSE_*` file
-states:
-
-- AOSP code and the third-party libraries under `external/`: as their files state;
-- the time zone data in `external/icu/`: the Unicode License V3 (`external/icu/LICENSE.icu-data`);
-- OpenJDK code (`libcore/ojluni/src`, `art/openjdkjvm`, `art/openjdkjvmti`): the GNU GPL version 2
-  with the Classpath exception; most tests under `libcore/ojluni/src/test` are under the GPL
-  version 2 without the exception, as each header states;
-- art_standalone's edits to AOSP and OpenJDK files, and the build files it added, state no license.
-
-A build that links GPL code without the Classpath exception is under the GPL as a whole.
+Code by others keeps the license its header or its folder's `NOTICE` or `MODULE_LICENSE_*` file states. What Lia Va wrote for this fork, or
+what was written for it in clean rooms, is under the MIT license. [`licensing/README.md`](licensing/README.md) says what is what.
