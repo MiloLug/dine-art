@@ -1,0 +1,79 @@
+-- implementations
+4
+receiver s
+Main made
+ok
+[] true
+3
+2
+bound private
+[1, two]
+<5>
+Sub of Main sub
+null receiver: NullPointerException
+-- captures
+true -1 21474836480 a -300 s0 70000 2.25 1.5 null!
+false -2 21474836481 b -301 s1 70001 3.25 2.5 null!
+2 three 1 four
+2 three 5 1 four
+2 three 5 6 7.0 1 four
+2 three 5 6 7.0 eight 1 four
+14
+-- conversions
+7
+1099511627777 1099511627775
+-3 4.0
+Integer 6, Integer 7
+[x] false
+[] true
+3 7
+2.5 1125899906842624
+-32768 -128 Q 1.5
+1 17179869184 3.5 four true -6
+Integer 8, Integer 9
+wrong argument: ClassCastException
+wrong result: ClassCastException
+null to unbox: NullPointerException
+-- constructors
+int 1 -2 3.0 4
+5 class java.lang.Object
+1
+constructor argument: ClassCastException
+-- a method that returns its interface
+true true null
+-- default methods
+4 sides, default(3 sides), p default(3 sides)5 sidestrue, static 9 sides
+true true false
+4 sides, named 3 sides
+C x 0
+C x 1
+C y 0
+D x
+D x by default 1
+D y
+D y by default 2
+6, 6, Bottom, not Top
+Top plain, Top
+30
+[aaa, ccc, bb, a]
+narrow! erased!
+covariant covariant
+-- markers
+false
+true marked true
+false true
+-- identity
+true false false
+true true
+-- exceptions
+unchecked: itself
+error: itself
+declared: itself
+undeclared: arrives
+-- bad call sites
+other parameters: LambdaConversionException, has a cause: true
+no interface: LambdaConversionException, has a cause: true
+-- loaders
+plugin 1 plugin 2 true plugin 1 plugin 2 true 
+true
+collected: true

@@ -1,0 +1,3 @@
+Lambdas and method references from invoke-custom (java.lang.invoke.LambdaProxy): the dex is built
+without desugaring. Every kind of implementation, captures, conversions, default methods, markers,
+exceptions, call sites that can't be made, and a class loader that goes once its lambdas do.

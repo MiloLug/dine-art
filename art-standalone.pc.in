@@ -1,10 +1,10 @@
-prefix=@prefix@
-exec_prefix=${prefix}
-libdir=${prefix}/@libdir@
-includedir=${prefix}/@includedir@
+# SPDX-License-Identifier: MIT
+prefix=@PREFIX@
+libdir=${prefix}/@LIBDIR@
+includedir=${prefix}/@INCLUDEDIR@
 
 Name: art-standalone
-Description: Android ART runtime (standalone build, minimal ATL deps)
-Version: @version@
+Description: The Android Runtime with its core libraries and libandroidfw
+Version: @VERSION@
 Libs: -L${libdir}/art -lart -lnativebridge -landroidfw
-Cflags: -I${includedir} -I${includedir}/androidfw
+Cflags: -I${includedir}

@@ -7,7 +7,7 @@ The libwolfssl needs to be installed from source with the --enable-jni configura
 
 ### compile
 
-`make` or `make ____LIBDIR=[XXX]` for custom install location (see Makefile for documentation on other options which you might want to override)
+`make` or `make ____LIBDIR=[XXX]` for custom install location (the other variables are at the top of the Makefile)
 `ARCH=x86` may be needed to build for 32-bit x86, since the automatic architecture detection uses `uname`
 
 after compilation, the output is in `out/host/linux-x86/`; `out/host/linux-x86/{gen,obj}` can and should be discarded, as it only contains intermediates  
@@ -68,7 +68,6 @@ states:
   with the Classpath exception; the tests under `libcore/ojluni/src/test` are under the GPL
   version 2 without the exception;
 - wolfssljni (`external/wolfssljni`): the GNU GPL version 2 or later;
-- art_standalone's own files, such as `Makefile` and `art-standalone.pc.in`, and its edits to AOSP
-  files state no license.
+- art_standalone's edits to AOSP files state no license.
 
 A build that links GPL code without the Classpath exception is under the GPL as a whole.

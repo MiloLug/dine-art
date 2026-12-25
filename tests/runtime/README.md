@@ -38,7 +38,7 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     output there (`dine-0003-https` on the phone: iOS's trust error that wolfSSL prints). The test
     adapts; the library isn't changed for it.
 
-Current result (2026-12-24, 852 tests): **587 pass**, 20 expected failures, 245 skipped
+Current result (2026-12-25, 853 tests): **588 pass**, 20 expected failures, 245 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 1 needs network).
 
 ## On the phone
@@ -59,6 +59,7 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` and `dine-0007-native-libs` have JNI
   code of their own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the
   superproject's :=general-todo::TOOL-14=:).
+- `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.
 - `dine-0003-https`'s `expected-ios-arm64.txt` holds iOS's text about badssl.com's certificates: a
   renewal there can change it.
 - Dine's art screen runs the same jars by hand, reruns in one VM included.

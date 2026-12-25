@@ -782,12 +782,17 @@ public class Proxy implements java.io.Serializable {
 
     /**
      * Fills {@code proxiedMethods} with the methods of {@code interfaces} and
-     * the interfaces they extend. May contain duplicates.
+     * the interfaces they extend. May contain duplicates. Private and static
+     * ones can't be called on a proxy, and may clash with those of a parent.
      */
     private static void getMethodsRecursive(Class<?>[] interfaces, List<Method> methods) {
         for (Class<?> i : interfaces) {
             getMethodsRecursive(i.getInterfaces(), methods);
-            Collections.addAll(methods, i.getDeclaredMethods());
+            for (Method method : i.getDeclaredMethods()) {
+                if ((method.getModifiers() & (Modifier.PRIVATE | Modifier.STATIC)) == 0) {
+                    methods.add(method);
+                }
+            }
         }
     }
 

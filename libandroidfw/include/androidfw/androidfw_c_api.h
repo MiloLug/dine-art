@@ -1,12 +1,32 @@
-#ifndef __ANDROIDFW_C_API_H
-#define __ANDROIDFW_C_API_H
+/*
+ * Copyright (C) 2005 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * The structs, enums and constants are ported from ResourceTypes.h, AssetManager2.h, Asset.h and
+ * misc.h in this folder. The functions are ours: SPDX-License-Identifier: MIT.
+ */
 
-#include <stdint.h>
+#ifndef ANDROIDFW_ANDROIDFW_C_API_H
+#define ANDROIDFW_ANDROIDFW_C_API_H
+
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <sys/types.h>
 
 #ifdef __APPLE__
-// Apple's libc has no C <uchar.h> and no off64_t (off_t is 64-bit)
+// Apple's C has neither <uchar.h> nor off64_t.
 #ifndef __cplusplus
 typedef uint_least16_t char16_t;
 #endif
@@ -19,19 +39,17 @@ typedef off_t off64_t;
 extern "C" {
 #endif
 
-#define Res_MAKEINTERNAL(entry) (0x01000000 | (entry&0xFFFF))
-
-struct AssetManager;
-struct ResTable;
-struct ResStringPool;
-struct Theme;
+struct ApkAssets;
 struct Asset;
 struct AssetDir;
-struct ResXMLTree;
-struct ResXMLParser;
-struct ResolvedBag;
+struct AssetManager;
 struct DynamicRefTable;
+struct ResStringPool;
+struct ResXMLParser;
+struct ResXMLTree;
+struct Theme;
 
+// An index into the manager's ApkAssets. -1 is the invalid one.
 typedef int32_t ApkAssetsCookie;
 
 // Type of the data value.
@@ -91,52 +109,6 @@ enum {
     TYPE_LAST_INT = 0x1f
 };
 
-// Structure of complex data values (TYPE_UNIT and TYPE_FRACTION)
-enum {
-    // Where the unit type information is.  This gives us 16 possible
-    // types, as defined below.
-    COMPLEX_UNIT_SHIFT = 0,
-    COMPLEX_UNIT_MASK = 0xf,
-
-    // TYPE_DIMENSION: Value is raw pixels.
-    COMPLEX_UNIT_PX = 0,
-    // TYPE_DIMENSION: Value is Device Independent Pixels.
-    COMPLEX_UNIT_DIP = 1,
-    // TYPE_DIMENSION: Value is a Scaled device independent Pixels.
-    COMPLEX_UNIT_SP = 2,
-    // TYPE_DIMENSION: Value is in points.
-    COMPLEX_UNIT_PT = 3,
-    // TYPE_DIMENSION: Value is in inches.
-    COMPLEX_UNIT_IN = 4,
-    // TYPE_DIMENSION: Value is in millimeters.
-    COMPLEX_UNIT_MM = 5,
-
-    // TYPE_FRACTION: A basic fraction of the overall size.
-    COMPLEX_UNIT_FRACTION = 0,
-    // TYPE_FRACTION: A fraction of the parent size.
-    COMPLEX_UNIT_FRACTION_PARENT = 1,
-
-    // Where the radix information is, telling where the decimal place
-    // appears in the mantissa.  This give us 4 possible fixed point
-    // representations as defined below.
-    COMPLEX_RADIX_SHIFT = 4,
-    COMPLEX_RADIX_MASK = 0x3,
-
-    // The mantissa is an integral number -- i.e., 0xnnnnnn.0
-    COMPLEX_RADIX_23p0 = 0,
-    // The mantissa magnitude is 16 bits -- i.e, 0xnnnn.nn
-    COMPLEX_RADIX_16p7 = 1,
-    // The mantissa magnitude is 8 bits -- i.e, 0xnn.nnnn
-    COMPLEX_RADIX_8p15 = 2,
-    // The mantissa magnitude is 0 bits -- i.e, 0x0.nnnnnn
-    COMPLEX_RADIX_0p23 = 3,
-
-    // Where the actual value is.  This gives us 23 bits of
-    // precision.  The top bit is the sign.
-    COMPLEX_MANTISSA_SHIFT = 8,
-    COMPLEX_MANTISSA_MASK = 0xffffff
-};
-
 // Possible data values for TYPE_NULL.
 enum {
     // The value is not defined.
@@ -145,6 +117,10 @@ enum {
     DATA_NULL_EMPTY = 1
 };
 
+/**
+ * Representation of a value in a resource, supplying type
+ * information.
+ */
 struct Res_value
 {
     // Number of bytes in this structure.
@@ -152,6 +128,8 @@ struct Res_value
 
     // Always set to 0.
     uint8_t res0;
+
+    // One of the TYPE_ constants.
     uint8_t dataType;
 
     // The data for this item, as interpreted according to dataType.
@@ -159,24 +137,17 @@ struct Res_value
 };
 
 /**
- *  This is a reference to a unique entry (a ResTable_entry structure)
- *  in a resource table.  The value is structured as: 0xpptteeee,
- *  where pp is the package index, tt is the type index in that
- *  package, and eeee is the entry index in that type.  The package
- *  and type values start at 1 for the first item, to help catch cases
- *  where they have not been supplied.
+ * This structure defines a span of style information associated with
+ * a string in the pool.
  */
-struct ResTable_ref
-{
-    uint32_t ident;
-};
-
-// A span of style over a string of a pool: the index of its tag's name in the pool, and the
-// characters it covers, the last included. A string's spans end at one whose name is
-// RES_STRING_POOL_SPAN_END.
 struct ResStringPool_span
 {
+    // This is the name of the span -- that is, the name of the XML
+    // tag that defined it, as an index into the pool. RES_STRING_POOL_SPAN_END
+    // indicates the end of an array of spans.
     uint32_t name;
+
+    // The range of characters in the string that this span applies to.
     uint32_t firstChar, lastChar;
 };
 
@@ -212,94 +183,6 @@ struct ResolvedBag {
   // The array of entries for this bag. An empty array is a neat trick to force alignment
   // of the Entry structs that follow this structure and avoids a bunch of casts.
   struct ResolvedBag_Entry entries[0];
-};
-
-// Special values for 'name' when defining attribute resources.
-enum {
-    // This entry holds the attribute's type code.
-    ATTR_TYPE = Res_MAKEINTERNAL(0),
-
-    // For integral attributes, this is the minimum value it can hold.
-    ATTR_MIN = Res_MAKEINTERNAL(1),
-
-    // For integral attributes, this is the maximum value it can hold.
-    ATTR_MAX = Res_MAKEINTERNAL(2),
-
-    // Localization of this resource is can be encouraged or required with
-    // an aapt flag if this is set
-    ATTR_L10N = Res_MAKEINTERNAL(3),
-
-    // for plural support, see android.content.res.PluralRules#attrForQuantity(int)
-    ATTR_OTHER = Res_MAKEINTERNAL(4),
-    ATTR_ZERO = Res_MAKEINTERNAL(5),
-    ATTR_ONE = Res_MAKEINTERNAL(6),
-    ATTR_TWO = Res_MAKEINTERNAL(7),
-    ATTR_FEW = Res_MAKEINTERNAL(8),
-    ATTR_MANY = Res_MAKEINTERNAL(9)
-};
-
-// Bit mask of allowed types, for use with ATTR_TYPE.
-enum {
-    // No type has been defined for this attribute, use generic
-    // type handling.  The low 16 bits are for types that can be
-    // handled generically; the upper 16 require additional information
-    // in the bag so can not be handled generically for TYPE_ANY.
-    ATTR_TYPE_ANY = 0x0000FFFF,
-
-    // Attribute holds a references to another resource.
-    ATTR_TYPE_REFERENCE = 1<<0,
-
-    // Attribute holds a generic string.
-    ATTR_TYPE_STRING = 1<<1,
-
-    // Attribute holds an integer value.  ATTR_MIN and ATTR_MIN can
-    // optionally specify a constrained range of possible integer values.
-    ATTR_TYPE_INTEGER = 1<<2,
-
-    // Attribute holds a boolean integer.
-    ATTR_TYPE_BOOLEAN = 1<<3,
-
-    // Attribute holds a color value.
-    ATTR_TYPE_COLOR = 1<<4,
-
-    // Attribute holds a floating point value.
-    ATTR_TYPE_FLOAT = 1<<5,
-
-    // Attribute holds a dimension value, such as "20px".
-    ATTR_TYPE_DIMENSION = 1<<6,
-
-    // Attribute holds a fraction value, such as "20%".
-    ATTR_TYPE_FRACTION = 1<<7,
-
-    // Attribute holds an enumeration.  The enumeration values are
-    // supplied as additional entries in the map.
-    ATTR_TYPE_ENUM = 1<<16,
-
-    // Attribute holds a bitmaks of flags.  The flag bit values are
-    // supplied as additional entries in the map.
-    ATTR_TYPE_FLAGS = 1<<17
-};
-
-// Enum of localization modes, for use with ATTR_L10N.
-enum {
-    L10N_NOT_REQUIRED = 0,
-    L10N_SUGGESTED    = 1
-};
-
-enum {
-    SCREENWIDTH_ANY = 0
-};
-
-enum {
-    SCREENHEIGHT_ANY = 0
-};
-
-enum {
-    SDKVERSION_ANY = 0
-};
-
-enum {
-    MINORVERSION_ANY = 0
 };
 
 /**
@@ -447,9 +330,10 @@ struct ResTable_config
     // The value of BCP 47 Unicode extension for key 'nu' (numbering system).
     // Varies in length from 3 to 8 chars. Zero-filled value.
     char localeNumberingSystem[8];
-
 };
 
+// The strings belong to the package and are not terminated. Utf8 strings are preferred, and only if
+// they are unavailable are the Utf16 variants populated.
 struct resource_name
 {
     const char* package;
@@ -464,6 +348,7 @@ struct resource_name
     size_t entry_len;
 };
 
+/* used when opening an asset */
 enum AccessMode {
     ACCESS_UNKNOWN = 0,
 
@@ -493,7 +378,7 @@ enum event_code_t {
 
 enum file_type {
     FILE_TYPE_UNKNOWN,
-    FILE_TYPE_NONEXISTENT,
+    FILE_TYPE_NONEXISTENT,       // i.e. ENOENT
     FILE_TYPE_REGULAR,
     FILE_TYPE_DIRECTORY,
     FILE_TYPE_CHARDEV,
@@ -503,58 +388,67 @@ enum file_type {
     FILE_TYPE_SOCKET,
 };
 
+// Packages live as long as the process. NULL: the path holds no readable package.
 const struct ApkAssets *ApkAssets_load(const char *path, bool system);
 const struct ApkAssets *ApkAssets_loadDir(const char *path);
 
+// A manager lives as long as the process. Its functions and those of its themes don't lock it: a
+// caller that shares it holds the lock, which isn't recursive.
 struct AssetManager *AssetManager_new(void);
 void AssetManager_lock(struct AssetManager *asset_manager);
 void AssetManager_unlock(struct AssetManager *asset_manager);
 void AssetManager_setConfiguration(struct AssetManager *asset_manager, const struct ResTable_config *config);
 void AssetManager_getConfiguration(struct AssetManager *asset_manager, struct ResTable_config *out_config);
-bool AssetManager_setApkAssets(struct AssetManager *asset_manager, const struct ApkAssets* apk_assets[], size_t num_assets, bool invalidate_caches, bool filter_incompatible_configs);
-const struct ResStringPool *AssetManager_getStringPoolForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
-const struct ResolvedBag *AssetManager_getBag(struct AssetManager *asset_manager, uint32_t resid);
-ApkAssetsCookie AssetManager_getResource(struct AssetManager *asset_manager, uint32_t resid,
-                                                    bool may_be_bag, uint16_t density_override,
-                                                    struct Res_value *out_value, struct ResTable_config *out_selected_config,
-                                                    uint32_t *out_flags);
-ApkAssetsCookie AssetManager_resolveReference(struct AssetManager *asset_manager, ApkAssetsCookie cookie,
-                                                         struct Res_value *in_out_value, struct ResTable_config* in_out_selected_config,
-                                                         uint32_t *in_out_flags, uint32_t *out_last_reference);
-uint32_t AssetManager_getResourceId(struct AssetManager *asset_manager, const char *name, const char *type, const char *package);
-uint32_t AssetManager_getResourceName(struct AssetManager *asset_manager, uint32_t resid, struct resource_name* outName);
-struct Theme *AssetManager_newTheme(struct AssetManager *asset_manager);
-struct DynamicRefTable *AssetManager_getDynamicRefTableForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
+// filter_incompatible_configs is ignored.
+bool AssetManager_setApkAssets(struct AssetManager *asset_manager, const struct ApkAssets *apk_assets[], size_t num_assets, bool invalidate_caches, bool filter_incompatible_configs);
 
-// the configurations' fields that differ, as ACONFIGURATION_* flags
+const struct ResStringPool *AssetManager_getStringPoolForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
+// Valid until the next change of the manager.
+const struct ResolvedBag *AssetManager_getBag(struct AssetManager *asset_manager, uint32_t resid);
+// These two leave the outputs alone when they return the invalid cookie.
+ApkAssetsCookie AssetManager_getResource(struct AssetManager *asset_manager, uint32_t resid,
+                                         bool may_be_bag, uint16_t density_override,
+                                         struct Res_value *out_value, struct ResTable_config *out_selected_config,
+                                         uint32_t *out_flags);
+// Writes out_last_reference only when it followed a reference.
+ApkAssetsCookie AssetManager_resolveReference(struct AssetManager *asset_manager, ApkAssetsCookie cookie,
+                                              struct Res_value *in_out_value, struct ResTable_config *in_out_selected_config,
+                                              uint32_t *in_out_flags, uint32_t *out_last_reference);
+// 0 for an unknown name. type and package stand in for what the name lacks.
+uint32_t AssetManager_getResourceId(struct AssetManager *asset_manager, const char *name, const char *type, const char *package);
+// Returns whether the id is known.
+uint32_t AssetManager_getResourceName(struct AssetManager *asset_manager, uint32_t resid, struct resource_name *outName);
+struct Theme *AssetManager_newTheme(struct AssetManager *asset_manager);
+// For one call of ResXMLTree_new2, which takes it. NULL when the package has no table.
+struct DynamicRefTable *AssetManager_getDynamicRefTableForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie);
+// filename counts from the root of the package, dirName from its assets folder.
+struct Asset *AssetManager_openNonAsset(struct AssetManager *asset_manager, const char *filename, enum AccessMode mode);
+struct AssetDir *AssetManager_openDir(struct AssetManager *asset_manager, const char *dirName);
+// Ends with NULL. The caller frees each string and the array with free().
+char **AssetManager_getLocales(struct AssetManager *asset_manager, bool exclude_system, bool merge_equivalent_languages);
+
 int ResTable_config_diff(const struct ResTable_config *config, const struct ResTable_config *other);
 bool ResTable_config_match(const struct ResTable_config *config, const struct ResTable_config *settings);
 bool ResTable_config_isBetterThan(const struct ResTable_config *config, const struct ResTable_config *other, const struct ResTable_config *requested);
-// locale: a BCP 47 language tag, not validated
 void ResTable_config_setBcp47Locale(struct ResTable_config *config, const char *locale);
 
-struct ResStringPool *ResStringPool_new(const void* data, size_t size, bool copyData);
+struct ResStringPool *ResStringPool_new(const void *data, size_t size, bool copyData);
 size_t ResStringPool_getSize(const struct ResStringPool *res_string_pool);
-const char* ResStringPool_string8At(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
-const char16_t* ResStringPool_stringAt(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
-// NULL: the string has no styles
+// NULL without a length: no such string, or, for string8At, a UTF-16 pool.
+const char *ResStringPool_string8At(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
+const char16_t *ResStringPool_stringAt(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen);
 const struct ResStringPool_span *ResStringPool_styleAt(const struct ResStringPool *res_string_pool, size_t idx);
 int32_t ResStringPool_getErrors(const struct ResStringPool *res_string_pool);
 void ResStringPool_delete(const struct ResStringPool *res_string_pool);
 
 void Theme_delete(struct Theme *theme);
 void Theme_applyStyle(struct Theme *theme, uint32_t style, bool force);
+// Leaves the outputs alone when it returns the invalid cookie.
 ApkAssetsCookie Theme_getAttribute(const struct Theme *theme, uint32_t resID, struct Res_value *outValue, uint32_t *outTypeSpecFlags);
-ssize_t Theme_resolveAttributeReference(const struct Theme *theme, ApkAssetsCookie cookie,
-                                                   struct Res_value* in_out_value, struct ResTable_config* in_out_selected_config,
-                                                   uint32_t* in_out_type_spec_flags, uint32_t* out_last_ref);
 void Theme_setTo(struct Theme *theme, const struct Theme *other);
 
-struct Asset *AssetManager_openNonAsset(struct AssetManager *asset_manager, const char* filename, enum AccessMode mode);
-struct AssetDir *AssetManager_openDir(struct AssetManager *asset_manager, const char* dirName);
-char **AssetManager_getLocales(struct AssetManager *asset_manager, bool exclude_system, bool merge_equivalent_languages);
-
-int Asset_openFileDescriptor(struct Asset *asset, off64_t* outStart, off64_t* outLength);
+// The new descriptor is the caller's. -1: the asset has none, for example since it is compressed.
+int Asset_openFileDescriptor(struct Asset *asset, off64_t *outStart, off64_t *outLength);
 const void *Asset_getBuffer(struct Asset *asset, bool wordAligned);
 int Asset_read(struct Asset *asset, void *buf, size_t count);
 off64_t Asset_seek(struct Asset *asset, off_t offset, int whence);
@@ -567,26 +461,26 @@ enum file_type AssetDir_getFileType(struct AssetDir *assetDir, int index);
 const char *AssetDir_getFileName(struct AssetDir *assetDir, int index);
 void AssetDir_delete(struct AssetDir *assetDir);
 
-struct ResXMLTree *ResXMLTree_new2(struct DynamicRefTable* dynamicRefTable);
-struct ResXMLTree *ResXMLTree_new();
+struct ResXMLTree *ResXMLTree_new2(struct DynamicRefTable *dynamicRefTable);
+struct ResXMLTree *ResXMLTree_new(void);
+// Without copyData the tree borrows the data.
 void ResXMLTree_setTo(struct ResXMLTree *tree, const void *data, size_t size, bool copyData);
 int32_t ResXMLTree_getError(const struct ResXMLTree *tree);
 void ResXMLTree_delete(struct ResXMLTree *tree);
-const struct ResStringPool*  ResXMLTree_getStrings(struct ResXMLTree *tree);
+const struct ResStringPool *ResXMLTree_getStrings(struct ResXMLTree *tree);
 
+// The tree must outlive its parsers.
 struct ResXMLParser *ResXMLParser_new(const struct ResXMLTree *tree);
 void ResXMLParser_restart(struct ResXMLParser *parser);
 enum event_code_t ResXMLParser_next(struct ResXMLParser *parser);
 int32_t ResXMLParser_getTextID(const struct ResXMLParser *parser);
 int32_t ResXMLParser_getElementNamespaceID(const struct ResXMLParser *parser);
 int ResXMLParser_getElementNameID(struct ResXMLParser *parser);
-const struct ResStringPool *ResXMLParser_getStrings(struct ResXMLParser *parser);
 size_t ResXMLParser_getAttributeCount(const struct ResXMLParser *parser);
-// -1: no namespace, -2: idx out of range
 int32_t ResXMLParser_getAttributeNamespaceID(const struct ResXMLParser *parser, size_t idx);
 uint32_t ResXMLParser_getAttributeNameID(const struct ResXMLParser *parser, size_t idx);
 uint32_t ResXMLParser_getAttributeNameResID(const struct ResXMLParser *parser, size_t idx);
-ssize_t ResXMLParser_indexOfAttribute(const struct ResXMLParser *parser, const char16_t* ns, size_t nsLen, const char16_t* attr, size_t attrLen);
+ssize_t ResXMLParser_indexOfAttribute(const struct ResXMLParser *parser, const char16_t *ns, size_t nsLen, const char16_t *attr, size_t attrLen);
 int32_t ResXMLParser_getAttributeValueStringID(const struct ResXMLParser *parser, size_t idx);
 uint32_t ResXMLParser_getLineNumber(const struct ResXMLParser *parser);
 int32_t ResXMLParser_getAttributeDataType(const struct ResXMLParser *parser, size_t idx);
@@ -599,15 +493,15 @@ uint32_t ResXMLParser_getSourceResId(const struct ResXMLParser *parser);
 void ResXMLParser_getAttributeValue(const struct ResXMLParser *parser, size_t idx, struct Res_value *outValue);
 void ResXMLParser_delete(struct ResXMLParser *parser);
 
-bool ResolveAttrs(struct Theme* theme, uint32_t def_style_attr, uint32_t def_style_res, uint32_t* src_values, size_t src_values_length, uint32_t* attrs, size_t attrs_length, uint32_t* out_values, uint32_t* out_indices);
-void ApplyStyle(struct Theme* theme, struct ResXMLParser* xml_parser, uint32_t def_style_attr,
-                uint32_t def_style_resid, const uint32_t* attrs, size_t attrs_length,
-                uint32_t* out_values, uint32_t* out_indices);
-bool RetrieveAttributes(struct AssetManager* asset_manager, struct ResXMLParser *xml_parser, uint32_t *attrs, size_t attrs_length, uint32_t *out_values, uint32_t *out_indices);
+// See AttributeResolution.h for the layout of the outputs. The bool is whether the library succeeded.
+bool ResolveAttrs(struct Theme *theme, uint32_t def_style_attr, uint32_t def_style_res, uint32_t *src_values, size_t src_values_length, uint32_t *attrs, size_t attrs_length, uint32_t *out_values, uint32_t *out_indices);
+void ApplyStyle(struct Theme *theme, struct ResXMLParser *xml_parser, uint32_t def_style_attr,
+                uint32_t def_style_resid, const uint32_t *attrs, size_t attrs_length,
+                uint32_t *out_values, uint32_t *out_indices);
+bool RetrieveAttributes(struct AssetManager *asset_manager, struct ResXMLParser *xml_parser, uint32_t *attrs, size_t attrs_length, uint32_t *out_values, uint32_t *out_indices);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* __ANDROIDFW_C_API_H */
-
+#endif  // ANDROIDFW_ANDROIDFW_C_API_H

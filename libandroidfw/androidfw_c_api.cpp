@@ -1,602 +1,601 @@
+// SPDX-License-Identifier: MIT
+
+#include "androidfw/androidfw_c_api.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include <android-base/logging.h>
+#include <androidfw/ApkAssets.h>
+#include <androidfw/Asset.h>
+#include <androidfw/AssetDir.h>
 #include <androidfw/AssetManager2.h>
+#include <androidfw/AssetsProvider.h>
 #include <androidfw/AttributeResolution.h>
 #include <androidfw/ResourceTypes.h>
-#include <androidfw/androidfw_c_api.h>
-#include "include/androidfw/ResourceTypes.h"
+#include <androidfw/misc.h>
 
-static_assert(sizeof(struct ResTable_config) == sizeof(android::ResTable_config));
-static_assert(sizeof(struct ResStringPool_span) == sizeof(android::ResStringPool_span));
-
-/*
- * wrapping-friendly analogue to android::Guarded<GuardedAssetManager2>
- * according to comments in AOSP source, keeping the mutex next to the rest of the class
- * improves cache locality.
- */
-class GuardedAssetManager2 : public android::AssetManager2 {
-  std::mutex _mutex;
-
- public:
-  void _lock_mutex() { _mutex.lock(); }
-  void _unlock_mutex() { _mutex.unlock(); }
+// The handles that need more than the library's object. Every other one is a cast pointer to it.
+struct AssetManager {
+  std::mutex mutex;
+  android::AssetManager2 impl;
 };
 
-extern "C" const struct ApkAssets *ApkAssets_load(const char *path, bool system)
-{
-  const android::ApkAssets *apkAssets = android::ApkAssets::Load(path, system).release();
-  return reinterpret_cast<const struct ApkAssets *>(apkAssets);
+struct DynamicRefTable {
+  std::shared_ptr<const android::DynamicRefTable> impl;
+};
+
+namespace {
+
+// Pointers to these go through without a copy.
+#define SAME_SIZE(c_type, cxx_type) static_assert(sizeof(c_type) == sizeof(cxx_type) && \
+                                                  alignof(c_type) == alignof(cxx_type))
+#define SAME_FIELD(c_type, c_field, cxx_type, cxx_field) \
+  static_assert(offsetof(c_type, c_field) == offsetof(cxx_type, cxx_field) && \
+                sizeof(c_type::c_field) == sizeof(cxx_type::cxx_field))
+
+SAME_SIZE(Res_value, android::Res_value);
+SAME_FIELD(Res_value, size, android::Res_value, size);
+SAME_FIELD(Res_value, res0, android::Res_value, res0);
+SAME_FIELD(Res_value, dataType, android::Res_value, dataType);
+SAME_FIELD(Res_value, data, android::Res_value, data);
+
+SAME_SIZE(ResStringPool_span, android::ResStringPool_span);
+SAME_FIELD(ResStringPool_span, name, android::ResStringPool_span, name);
+SAME_FIELD(ResStringPool_span, firstChar, android::ResStringPool_span, firstChar);
+SAME_FIELD(ResStringPool_span, lastChar, android::ResStringPool_span, lastChar);
+static_assert(RES_STRING_POOL_SPAN_END == android::ResStringPool_span::END);
+
+SAME_SIZE(ResolvedBag_Entry, android::ResolvedBag::Entry);
+#define SAME_ENTRY_FIELD(field) \
+  SAME_FIELD(ResolvedBag_Entry, field, android::ResolvedBag::Entry, field)
+SAME_ENTRY_FIELD(key);
+SAME_ENTRY_FIELD(value);
+SAME_ENTRY_FIELD(style);
+SAME_ENTRY_FIELD(cookie);
+SAME_ENTRY_FIELD(key_pool);
+SAME_ENTRY_FIELD(type_pool);
+
+SAME_SIZE(ResolvedBag, android::ResolvedBag);
+SAME_FIELD(ResolvedBag, type_spec_flags, android::ResolvedBag, type_spec_flags);
+SAME_FIELD(ResolvedBag, entry_count, android::ResolvedBag, entry_count);
+SAME_FIELD(ResolvedBag, entries, android::ResolvedBag, entries);
+
+SAME_SIZE(ResTable_config, android::ResTable_config);
+#define SAME_CONFIG_FIELD(field) SAME_FIELD(ResTable_config, field, android::ResTable_config, field)
+SAME_CONFIG_FIELD(size);
+SAME_CONFIG_FIELD(mcc);
+SAME_CONFIG_FIELD(mnc);
+SAME_CONFIG_FIELD(imsi);
+SAME_CONFIG_FIELD(language);
+SAME_CONFIG_FIELD(country);
+SAME_CONFIG_FIELD(locale);
+SAME_CONFIG_FIELD(orientation);
+SAME_CONFIG_FIELD(touchscreen);
+SAME_CONFIG_FIELD(density);
+SAME_CONFIG_FIELD(screenType);
+SAME_CONFIG_FIELD(keyboard);
+SAME_CONFIG_FIELD(navigation);
+SAME_CONFIG_FIELD(inputFlags);
+SAME_FIELD(ResTable_config, inputPad0, android::ResTable_config, inputFieldPad0);
+SAME_CONFIG_FIELD(screenWidth);
+SAME_CONFIG_FIELD(screenHeight);
+SAME_CONFIG_FIELD(screenSize);
+SAME_CONFIG_FIELD(sdkVersion);
+SAME_CONFIG_FIELD(minorVersion);
+SAME_CONFIG_FIELD(version);
+SAME_CONFIG_FIELD(screenLayout);
+SAME_CONFIG_FIELD(uiMode);
+SAME_CONFIG_FIELD(smallestScreenWidthDp);
+SAME_CONFIG_FIELD(screenConfig);
+SAME_CONFIG_FIELD(screenWidthDp);
+SAME_CONFIG_FIELD(screenHeightDp);
+SAME_CONFIG_FIELD(screenSizeDp);
+SAME_CONFIG_FIELD(localeScript);
+SAME_CONFIG_FIELD(localeVariant);
+SAME_CONFIG_FIELD(screenLayout2);
+SAME_CONFIG_FIELD(colorMode);
+SAME_CONFIG_FIELD(screenConfigPad2);
+SAME_CONFIG_FIELD(screenConfig2);
+SAME_CONFIG_FIELD(localeScriptWasComputed);
+SAME_CONFIG_FIELD(localeNumberingSystem);
+
+SAME_SIZE(resource_name, android::AssetManager2::ResourceName);
+#define SAME_NAME_FIELD(field) \
+  SAME_FIELD(resource_name, field, android::AssetManager2::ResourceName, field)
+SAME_NAME_FIELD(package);
+SAME_NAME_FIELD(package_len);
+SAME_NAME_FIELD(type);
+SAME_NAME_FIELD(type16);
+SAME_NAME_FIELD(type_len);
+SAME_NAME_FIELD(entry);
+SAME_NAME_FIELD(entry16);
+SAME_NAME_FIELD(entry_len);
+
+#define SAME_VALUE(name) static_assert(int{name} == int{android::Res_value::name})
+SAME_VALUE(TYPE_NULL);
+SAME_VALUE(TYPE_REFERENCE);
+SAME_VALUE(TYPE_ATTRIBUTE);
+SAME_VALUE(TYPE_STRING);
+SAME_VALUE(TYPE_FLOAT);
+SAME_VALUE(TYPE_DIMENSION);
+SAME_VALUE(TYPE_FRACTION);
+SAME_VALUE(TYPE_DYNAMIC_REFERENCE);
+SAME_VALUE(TYPE_DYNAMIC_ATTRIBUTE);
+SAME_VALUE(TYPE_FIRST_INT);
+SAME_VALUE(TYPE_INT_DEC);
+SAME_VALUE(TYPE_INT_HEX);
+SAME_VALUE(TYPE_INT_BOOLEAN);
+SAME_VALUE(TYPE_FIRST_COLOR_INT);
+SAME_VALUE(TYPE_INT_COLOR_ARGB8);
+SAME_VALUE(TYPE_INT_COLOR_RGB8);
+SAME_VALUE(TYPE_INT_COLOR_ARGB4);
+SAME_VALUE(TYPE_INT_COLOR_RGB4);
+SAME_VALUE(TYPE_LAST_COLOR_INT);
+SAME_VALUE(TYPE_LAST_INT);
+SAME_VALUE(DATA_NULL_UNDEFINED);
+SAME_VALUE(DATA_NULL_EMPTY);
+
+#define SAME_MODE(name) static_assert(int{name} == int{android::Asset::name})
+SAME_MODE(ACCESS_UNKNOWN);
+SAME_MODE(ACCESS_RANDOM);
+SAME_MODE(ACCESS_STREAMING);
+SAME_MODE(ACCESS_BUFFER);
+
+#define SAME_EVENT(name) static_assert(int{name} == int{android::ResXMLParser::name})
+SAME_EVENT(BAD_DOCUMENT);
+SAME_EVENT(START_DOCUMENT);
+SAME_EVENT(END_DOCUMENT);
+SAME_EVENT(FIRST_CHUNK_CODE);
+SAME_EVENT(START_NAMESPACE);
+SAME_EVENT(END_NAMESPACE);
+SAME_EVENT(START_TAG);
+SAME_EVENT(END_TAG);
+SAME_EVENT(TEXT);
+
+#define SAME_FILE_TYPE(name, cxx_name) static_assert(int{name} == int{android::cxx_name})
+SAME_FILE_TYPE(FILE_TYPE_UNKNOWN, kFileTypeUnknown);
+SAME_FILE_TYPE(FILE_TYPE_NONEXISTENT, kFileTypeNonexistent);
+SAME_FILE_TYPE(FILE_TYPE_REGULAR, kFileTypeRegular);
+SAME_FILE_TYPE(FILE_TYPE_DIRECTORY, kFileTypeDirectory);
+SAME_FILE_TYPE(FILE_TYPE_CHARDEV, kFileTypeCharDev);
+SAME_FILE_TYPE(FILE_TYPE_BLOCKDEV, kFileTypeBlockDev);
+SAME_FILE_TYPE(FILE_TYPE_FIFO, kFileTypeFifo);
+SAME_FILE_TYPE(FILE_TYPE_SYMLINK, kFileTypeSymlink);
+SAME_FILE_TYPE(FILE_TYPE_SOCKET, kFileTypeSocket);
+
+static_assert(std::is_same_v<ApkAssetsCookie, android::ApkAssetsCookie>);
+
+#define CAST_BETWEEN(c_type, cxx_type) \
+  inline cxx_type* cxx(c_type* p) { return reinterpret_cast<cxx_type*>(p); } \
+  inline const cxx_type* cxx(const c_type* p) { return reinterpret_cast<const cxx_type*>(p); } \
+  inline c_type* c(cxx_type* p) { return reinterpret_cast<c_type*>(p); } \
+  inline const c_type* c(const cxx_type* p) { return reinterpret_cast<const c_type*>(p); }
+
+CAST_BETWEEN(ApkAssets, android::ApkAssets)
+CAST_BETWEEN(Asset, android::Asset)
+CAST_BETWEEN(AssetDir, android::AssetDir)
+CAST_BETWEEN(ResStringPool, android::ResStringPool)
+CAST_BETWEEN(ResStringPool_span, android::ResStringPool_span)
+CAST_BETWEEN(ResTable_config, android::ResTable_config)
+CAST_BETWEEN(ResXMLParser, android::ResXMLParser)
+CAST_BETWEEN(ResXMLTree, android::ResXMLTree)
+CAST_BETWEEN(Res_value, android::Res_value)
+CAST_BETWEEN(ResolvedBag, android::ResolvedBag)
+CAST_BETWEEN(Theme, android::Theme)
+
+using SelectedValue = android::AssetManager2::SelectedValue;
+
+Res_value res_value(const SelectedValue& value) {
+  return {.size = sizeof(Res_value), .res0 = 0, .dataType = value.type, .data = value.data};
 }
 
-extern "C" const struct ApkAssets *ApkAssets_loadDir(const char *path)
-{
-  const android::ApkAssets *apkAssets = android::ApkAssets::Load(android::DirectoryAssetsProvider::Create(path)).release();
-  return reinterpret_cast<const struct ApkAssets *>(apkAssets);
+// AssetManager2 holds only weak references: the one given away here keeps the package for good.
+const ApkAssets* keep(android::ApkAssetsPtr apk_assets) {
+  return c(apk_assets.release());
 }
 
-extern "C" struct AssetManager *AssetManager_new(void)
-{
-  GuardedAssetManager2 *assetManager = new GuardedAssetManager2();
-  return reinterpret_cast<struct AssetManager *>(assetManager);
+}  // namespace
+
+const ApkAssets* ApkAssets_load(const char* path, bool system) {
+  return keep(android::ApkAssets::Load(path, system ? android::PROPERTY_SYSTEM : 0U));
 }
 
-extern "C" void AssetManager_lock(struct AssetManager *asset_manager)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  assetManager->_lock_mutex();
+const ApkAssets* ApkAssets_loadDir(const char* path) {
+  return keep(android::ApkAssets::Load(android::DirectoryAssetsProvider::Create(path)));
 }
 
-extern "C" void AssetManager_unlock(struct AssetManager *asset_manager)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  assetManager->_unlock_mutex();
+AssetManager* AssetManager_new(void) {
+  return new AssetManager;
 }
 
-extern "C" void AssetManager_setConfiguration(struct AssetManager *asset_manager, const ResTable_config *config)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  assetManager->SetConfigurations({*reinterpret_cast<const android::ResTable_config *>(config)});
+void AssetManager_lock(AssetManager* asset_manager) {
+  asset_manager->mutex.lock();
 }
 
-extern "C" void AssetManager_getConfiguration(struct AssetManager *asset_manager, struct ResTable_config *out_config)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  *reinterpret_cast<android::ResTable_config *>(out_config) = assetManager->GetConfigurations().front();
+void AssetManager_unlock(AssetManager* asset_manager) {
+  asset_manager->mutex.unlock();
 }
 
-extern "C" int ResTable_config_diff(const struct ResTable_config *config, const struct ResTable_config *other)
-{
-  return reinterpret_cast<const android::ResTable_config *>(config)->diff(*reinterpret_cast<const android::ResTable_config *>(other));
+void AssetManager_setConfiguration(AssetManager* asset_manager, const ResTable_config* config) {
+  asset_manager->impl.SetConfigurations({*cxx(config)});
 }
 
-extern "C" bool ResTable_config_match(const struct ResTable_config *config, const struct ResTable_config *settings)
-{
-  return reinterpret_cast<const android::ResTable_config *>(config)->match(*reinterpret_cast<const android::ResTable_config *>(settings));
+void AssetManager_getConfiguration(AssetManager* asset_manager, ResTable_config* out_config) {
+  *cxx(out_config) = asset_manager->impl.GetConfigurations().front();
 }
 
-extern "C" bool ResTable_config_isBetterThan(const struct ResTable_config *config, const struct ResTable_config *other, const struct ResTable_config *requested)
-{
-  return reinterpret_cast<const android::ResTable_config *>(config)->isBetterThan(*reinterpret_cast<const android::ResTable_config *>(other),
-                                                                                  reinterpret_cast<const android::ResTable_config *>(requested));
-}
-
-extern "C" void ResTable_config_setBcp47Locale(struct ResTable_config *config, const char *locale)
-{
-  reinterpret_cast<android::ResTable_config *>(config)->setBcp47Locale(locale);
-}
-
-// FIXME filter_incompatible_configs
-extern "C" bool AssetManager_setApkAssets(struct AssetManager *asset_manager,
-                                          const struct ApkAssets* apk_assets[], size_t num_assets,
-                                          bool invalidate_caches, bool filter_incompatible_configs)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-
-  std::vector<GuardedAssetManager2::ApkAssetsPtr> apkAssets_vec;
+bool AssetManager_setApkAssets(AssetManager* asset_manager, const ApkAssets* apk_assets[],
+                               size_t num_assets, bool invalidate_caches,
+                               bool /* filter_incompatible_configs */) {
+  std::vector<android::AssetManager2::ApkAssetsPtr> list;
+  list.reserve(num_assets);
   for (size_t i = 0; i < num_assets; i++) {
-    apkAssets_vec.push_back(((const android::ApkAssets**)apk_assets)[i]);
+    list.push_back(android::AssetManager2::ApkAssetsPtr::fromExisting(cxx(apk_assets[i])));
   }
-  const GuardedAssetManager2::ApkAssetsList *apkAssets = new const GuardedAssetManager2::ApkAssetsList(apkAssets_vec.begin(), apkAssets_vec.size());
-  auto op = assetManager->StartOperation();
-  return assetManager->SetApkAssets(*apkAssets, invalidate_caches);
+  auto operation = asset_manager->impl.StartOperation();
+  return asset_manager->impl.SetApkAssets(list, invalidate_caches);
 }
 
-const struct ResStringPool *AssetManager_getStringPoolForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  return reinterpret_cast<const struct ResStringPool *>(assetManager->GetStringPoolForCookie(cookie));
+const ResStringPool* AssetManager_getStringPoolForCookie(AssetManager* asset_manager,
+                                                         ApkAssetsCookie cookie) {
+  return c(asset_manager->impl.GetStringPoolForCookie(cookie));
 }
 
-extern "C" const struct ResolvedBag *AssetManager_getBag(struct AssetManager *asset_manager, uint32_t resid)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  auto ret = assetManager->GetBag(resid);
-  return reinterpret_cast<const struct ResolvedBag *>(ret.has_value() ? ret.value() : NULL);
+const ResolvedBag* AssetManager_getBag(AssetManager* asset_manager, uint32_t resid) {
+  auto bag = asset_manager->impl.GetBag(resid);
+  return bag.has_value() ? c(*bag) : nullptr;
 }
 
-extern "C" ApkAssetsCookie AssetManager_getResource(struct AssetManager *asset_manager, uint32_t resid,
-                                                    bool may_be_bag, uint16_t density_override,
-                                                    struct Res_value *out_value, struct ResTable_config *out_selected_config,
-                                                    uint32_t *out_flags)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  android::Res_value *outValue = reinterpret_cast<android::Res_value *>(out_value);
-  android::ResTable_config *outConfig = reinterpret_cast<android::ResTable_config *>(out_selected_config);
-
-  auto ret = assetManager->GetResource(resid, may_be_bag, density_override/*, outValue, outConfig, out_flags*/);
-  if(!ret.has_value())
-    return android::kInvalidCookie;
-
-  GuardedAssetManager2::SelectedValue sel_value = ret.value();
-
-  outValue->size = sizeof(struct Res_value);
-  outValue->dataType = sel_value.type;
-  outValue->data = sel_value.data;
-  *outConfig = sel_value.config;
-  *out_flags = sel_value.flags;
-
-  return sel_value.cookie;
+ApkAssetsCookie AssetManager_getResource(AssetManager* asset_manager, uint32_t resid,
+                                         bool may_be_bag, uint16_t density_override,
+                                         Res_value* out_value, ResTable_config* out_selected_config,
+                                         uint32_t* out_flags) {
+  auto value = asset_manager->impl.GetResource(resid, may_be_bag, density_override);
+  if (!value.has_value()) return android::kInvalidCookie;
+  *out_value = res_value(*value);
+  *cxx(out_selected_config) = value->config;
+  *out_flags = value->flags;
+  return value->cookie;
 }
 
-extern "C" ApkAssetsCookie AssetManager_resolveReference(struct AssetManager *asset_manager, ApkAssetsCookie cookie,
-                                                         struct Res_value *in_out_value, struct ResTable_config* in_out_selected_config,
-                                                         uint32_t *in_out_flags, uint32_t *out_last_reference)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  android::Res_value *inOutValue = reinterpret_cast<android::Res_value *>(in_out_value);
-  android::ResTable_config *inOutSelectedConfig = reinterpret_cast<android::ResTable_config *>(in_out_selected_config);
+ApkAssetsCookie AssetManager_resolveReference(AssetManager* asset_manager, ApkAssetsCookie cookie,
+                                              Res_value* in_out_value,
+                                              ResTable_config* in_out_selected_config,
+                                              uint32_t* in_out_flags,
+                                              uint32_t* out_last_reference) {
+  // Nothing to follow: out_last_reference stays, and the caller may have left the rest unset.
+  if (in_out_value->dataType != TYPE_REFERENCE || in_out_value->data == 0) return cookie;
 
-  GuardedAssetManager2::SelectedValue sel_value;
-  sel_value.cookie = cookie;
-  sel_value.data = inOutValue->data;
-  sel_value.type = inOutValue->dataType;
-  sel_value.flags = *in_out_flags;
-  sel_value.resid = 0;
-  sel_value.config = *inOutSelectedConfig;
-
-  auto ret = assetManager->ResolveReference(sel_value);
-  if(!ret.has_value())
-    return android::kInvalidCookie;
-
-  inOutValue->size = sizeof(struct Res_value);
-  inOutValue->dataType = sel_value.type;
-  inOutValue->data = sel_value.data;
-  *inOutSelectedConfig = sel_value.config;
-  *in_out_flags = sel_value.flags;
-  *out_last_reference = sel_value.resid;
-
-  return sel_value.cookie;
+  SelectedValue value;
+  value.cookie = cookie;
+  value.data = in_out_value->data;
+  value.type = in_out_value->dataType;
+  value.flags = *in_out_flags;
+  value.resid = 0;
+  if (!asset_manager->impl.ResolveReference(value).has_value()) return android::kInvalidCookie;
+  *in_out_value = res_value(value);
+  *cxx(in_out_selected_config) = value.config;
+  *in_out_flags = value.flags;
+  *out_last_reference = value.resid;
+  return value.cookie;
 }
 
-extern "C" uint32_t AssetManager_getResourceId(struct AssetManager *asset_manager, const char *name, const char *type, const char *package)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  auto ret = assetManager->GetResourceId(name, type, package);
-  return ret.has_value() ? ret.value() : 0;
+uint32_t AssetManager_getResourceId(AssetManager* asset_manager, const char* name, const char* type,
+                                    const char* package) {
+  auto resid = asset_manager->impl.GetResourceId(name, type, package);
+  return resid.has_value() ? *resid : 0;
 }
 
-extern "C" uint32_t AssetManager_getResourceName(struct AssetManager *asset_manager, uint32_t resid, struct resource_name* outName)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  auto ret = assetManager->GetResourceName(resid);
-  if(!ret.has_value())
-    return false;
-
-  *outName = *reinterpret_cast<struct resource_name *>(&ret.value());
-
+uint32_t AssetManager_getResourceName(AssetManager* asset_manager, uint32_t resid,
+                                      resource_name* outName) {
+  auto name = asset_manager->impl.GetResourceName(resid);
+  if (!name.has_value()) return false;
+  *outName = {
+      .package = name->package,
+      .package_len = name->package_len,
+      .type = name->type,
+      .type16 = name->type16,
+      .type_len = name->type_len,
+      .entry = name->entry,
+      .entry16 = name->entry16,
+      .entry_len = name->entry_len,
+  };
   return true;
 }
 
-extern "C" struct Theme *AssetManager_newTheme(struct AssetManager *asset_manager)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  android::Theme *theme = assetManager->NewTheme().release();
-  return reinterpret_cast<struct Theme *>(theme);
+Theme* AssetManager_newTheme(AssetManager* asset_manager) {
+  return c(asset_manager->impl.NewTheme().release());
 }
 
-extern "C" struct DynamicRefTable *AssetManager_getDynamicRefTableForCookie(struct AssetManager *asset_manager, ApkAssetsCookie cookie)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  auto *shared_ptr_ptr = new std::shared_ptr<const android::DynamicRefTable>(assetManager->GetDynamicRefTableForCookie(cookie));
-  return reinterpret_cast<struct DynamicRefTable *>(shared_ptr_ptr);
+DynamicRefTable* AssetManager_getDynamicRefTableForCookie(AssetManager* asset_manager,
+                                                          ApkAssetsCookie cookie) {
+  auto table = asset_manager->impl.GetDynamicRefTableForCookie(cookie);
+  return table ? new DynamicRefTable{std::move(table)} : nullptr;
 }
 
-extern "C" void Theme_delete(struct Theme *theme)
-{
-  android::Theme *themePtr = reinterpret_cast<android::Theme *>(theme);
-  delete themePtr;
+Asset* AssetManager_openNonAsset(AssetManager* asset_manager, const char* filename,
+                                 AccessMode mode) {
+  return c(asset_manager->impl.OpenNonAsset(filename, static_cast<android::Asset::AccessMode>(mode))
+               .release());
 }
 
-extern "C" void Theme_applyStyle(struct Theme *theme, uint32_t style, bool force)
-{
-  android::Theme *themePtr = reinterpret_cast<android::Theme *>(theme);
-  themePtr->ApplyStyle(style, force);
+AssetDir* AssetManager_openDir(AssetManager* asset_manager, const char* dirName) {
+  return c(asset_manager->impl.OpenDir(dirName).release());
 }
 
-extern "C" ApkAssetsCookie Theme_getAttribute(const struct Theme *theme, uint32_t resID, struct Res_value *out_value, uint32_t *out_flags)
-{
-  const android::Theme *themePtr = reinterpret_cast<const android::Theme *>(theme);
-  android::Res_value *outValue = reinterpret_cast<android::Res_value *>(out_value);
-  auto ret = themePtr->GetAttribute(resID);
-
-  if(!ret.has_value())
-    return android::kInvalidCookie;
-
-  GuardedAssetManager2::SelectedValue sel_value = ret.value();
-
-  outValue->size = sizeof(struct Res_value);
-  outValue->dataType = sel_value.type;
-  outValue->data = sel_value.data;
-  *out_flags = sel_value.flags;
-
-  return sel_value.cookie;
-}
-
-extern "C" void Theme_setTo(struct Theme *theme, const struct Theme *other)
-{
-  android::Theme *themePtr = reinterpret_cast<android::Theme *>(theme);
-  themePtr->SetTo(*reinterpret_cast<const android::Theme *>(other));
-}
-
-extern "C" struct Asset *AssetManager_openNonAsset(struct AssetManager *asset_manager, const char* filename, enum AccessMode mode)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  android::Asset *asset = assetManager->OpenNonAsset(filename, (android::Asset::AccessMode)mode).release();
-  return reinterpret_cast<struct Asset *>(asset);
-}
-
-extern "C" struct AssetDir *AssetManager_openDir(struct AssetManager *asset_manager, const char* dirName)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  return reinterpret_cast<struct AssetDir *>(assetManager->OpenDir(dirName).release());
-}
-
-extern "C" char **AssetManager_getLocales(struct AssetManager *asset_manager, bool exclude_system, bool merge_equivalent_languages)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  std::set<std::string> locales = assetManager->GetResourceLocales(exclude_system, merge_equivalent_languages);
-  size_t size = locales.size();
-  char **array = new char*[size+1];
-  int i = 0;
-  for (std::string locale : locales) {
-    array[i++] = strdup(locale.c_str());
+char** AssetManager_getLocales(AssetManager* asset_manager, bool exclude_system,
+                               bool merge_equivalent_languages) {
+  const std::set<std::string> locales =
+      asset_manager->impl.GetResourceLocales(exclude_system, merge_equivalent_languages);
+  char** array = static_cast<char**>(calloc(locales.size() + 1, sizeof(char*)));
+  CHECK(array != nullptr);
+  size_t i = 0;
+  for (const std::string& locale : locales) {
+    array[i] = strdup(locale.c_str());
+    CHECK(array[i] != nullptr);
+    i++;
   }
-  array[size] = NULL;
   return array;
 }
 
-extern "C" int Asset_openFileDescriptor(struct Asset *asset, off64_t* outStart, off64_t* outLength)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->openFileDescriptor(outStart, outLength);
+int ResTable_config_diff(const ResTable_config* config, const ResTable_config* other) {
+  return cxx(config)->diff(*cxx(other));
 }
 
-extern "C" const void *Asset_getBuffer(struct Asset *asset, bool wordAligned)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->getBuffer(wordAligned);
+bool ResTable_config_match(const ResTable_config* config, const ResTable_config* settings) {
+  return cxx(config)->match(*cxx(settings));
 }
 
-extern "C" int Asset_read(struct Asset *asset, void *buf, size_t count)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->read(buf, count);
+bool ResTable_config_isBetterThan(const ResTable_config* config, const ResTable_config* other,
+                                  const ResTable_config* requested) {
+  return cxx(config)->isBetterThan(*cxx(other), cxx(requested));
 }
 
-extern "C" off64_t Asset_seek(struct Asset *asset, off_t offset, int whence)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->seek(offset, whence);
+void ResTable_config_setBcp47Locale(ResTable_config* config, const char* locale) {
+  cxx(config)->setBcp47Locale(locale);
 }
 
-extern "C" size_t Asset_getLength(struct Asset *asset)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->getLength();
+ResStringPool* ResStringPool_new(const void* data, size_t size, bool copyData) {
+  return c(new android::ResStringPool(data, size, copyData));
 }
 
-extern "C" size_t Asset_getRemainingLength(struct Asset *asset)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  return assetPtr->getRemainingLength();
+size_t ResStringPool_getSize(const ResStringPool* res_string_pool) {
+  return cxx(res_string_pool)->size();
 }
 
-extern "C" void Asset_delete(struct Asset *asset)
-{
-  android::Asset *assetPtr = reinterpret_cast<android::Asset *>(asset);
-  assetPtr->close();
-  delete assetPtr;
+const char* ResStringPool_string8At(const ResStringPool* res_string_pool, size_t idx,
+                                    size_t* outLen) {
+  return android::UnpackOptionalString(cxx(res_string_pool)->string8At(idx), outLen);
 }
 
-extern "C" size_t AssetDir_getFileCount(struct AssetDir *assetDir)
-{
-  android::AssetDir *assetDirPtr = reinterpret_cast<android::AssetDir *>(assetDir);
-  return assetDirPtr->getFileCount();
+const char16_t* ResStringPool_stringAt(const ResStringPool* res_string_pool, size_t idx,
+                                       size_t* outLen) {
+  return android::UnpackOptionalString(cxx(res_string_pool)->stringAt(idx), outLen);
 }
 
-extern "C" enum file_type AssetDir_getFileType(struct AssetDir *assetDir, int index)
-{
-  android::AssetDir *assetDirPtr = reinterpret_cast<android::AssetDir *>(assetDir);
-  return (enum file_type)assetDirPtr->getFileType(index);
+const ResStringPool_span* ResStringPool_styleAt(const ResStringPool* res_string_pool, size_t idx) {
+  auto spans = cxx(res_string_pool)->styleAt(idx);
+  return spans.has_value() ? c(spans->unsafe_ptr()) : nullptr;
 }
 
-extern "C" const char *AssetDir_getFileName(struct AssetDir *assetDir, int index)
-{
-  android::AssetDir *assetDirPtr = reinterpret_cast<android::AssetDir *>(assetDir);
-  return assetDirPtr->getFileName(index).c_str();
+int32_t ResStringPool_getErrors(const ResStringPool* res_string_pool) {
+  return cxx(res_string_pool)->getError();
 }
 
-extern "C" void AssetDir_delete(struct AssetDir *assetDir)
-{
-  android::AssetDir *assetDirPtr = reinterpret_cast<android::AssetDir *>(assetDir);
-  delete assetDirPtr;
+void ResStringPool_delete(const ResStringPool* res_string_pool) {
+  delete cxx(res_string_pool);
 }
 
-extern "C" struct ResXMLTree *ResXMLTree_new2(struct DynamicRefTable *dynamicRefTable)
-{
-  std::shared_ptr<const android::DynamicRefTable> *shared_ptr_ptr = reinterpret_cast<std::shared_ptr<const android::DynamicRefTable> *>(dynamicRefTable);
-  android::ResXMLTree *tree = new android::ResXMLTree(*shared_ptr_ptr);
-  delete shared_ptr_ptr;
-  return reinterpret_cast<struct ResXMLTree *>(tree);
+void Theme_delete(Theme* theme) {
+  delete cxx(theme);
 }
 
-extern "C" struct ResXMLTree *ResXMLTree_new()
-{
-  android::ResXMLTree *tree = new android::ResXMLTree();
-  return reinterpret_cast<struct ResXMLTree *>(tree);
+void Theme_applyStyle(Theme* theme, uint32_t style, bool force) {
+  (void)cxx(theme)->ApplyStyle(style, force);
 }
 
-extern "C" void ResXMLTree_setTo(struct ResXMLTree *tree, const void *data, size_t size, bool copyData)
-{
-  android::ResXMLTree *treePtr = reinterpret_cast<android::ResXMLTree *>(tree);
-  treePtr->setTo(data, size, copyData);
+ApkAssetsCookie Theme_getAttribute(const Theme* theme, uint32_t resID, Res_value* outValue,
+                                   uint32_t* outTypeSpecFlags) {
+  auto value = cxx(theme)->GetAttribute(resID);
+  if (!value.has_value()) return android::kInvalidCookie;
+  *outValue = res_value(*value);
+  *outTypeSpecFlags = value->flags;
+  return value->cookie;
 }
 
-extern "C" android::status_t ResXMLTree_getError(const struct ResXMLTree *tree)
-{
-  const android::ResXMLTree *treePtr = reinterpret_cast<const android::ResXMLTree *>(tree);
-  return treePtr->getError();
+void Theme_setTo(Theme* theme, const Theme* other) {
+  (void)cxx(theme)->SetTo(*cxx(other));
 }
 
-extern "C" void ResXMLTree_delete(struct ResXMLTree *tree)
-{
-  android::ResXMLTree *treePtr = reinterpret_cast<android::ResXMLTree *>(tree);
-  delete treePtr;
+int Asset_openFileDescriptor(Asset* asset, off64_t* outStart, off64_t* outLength) {
+  return cxx(asset)->openFileDescriptor(outStart, outLength);
 }
 
-extern "C" const struct ResStringPool* ResXMLTree_getStrings(struct ResXMLTree *tree){
-  android::ResXMLTree *treePtr = reinterpret_cast<android::ResXMLTree *>(tree);
-  return reinterpret_cast<const struct ResStringPool*>(&treePtr->getStrings());
+const void* Asset_getBuffer(Asset* asset, bool wordAligned) {
+  return cxx(asset)->getBuffer(wordAligned);
 }
 
-extern "C" struct ResXMLParser *ResXMLParser_new(const struct ResXMLTree *tree)
-{
-  const android::ResXMLTree *treePtr = reinterpret_cast<const android::ResXMLTree *>(tree);
-  android::ResXMLParser *parser = new android::ResXMLParser(*treePtr);
-  return reinterpret_cast<struct ResXMLParser *>(parser);
+int Asset_read(Asset* asset, void* buf, size_t count) {
+  return cxx(asset)->read(buf, count);
 }
 
-extern "C" void ResXMLParser_restart(struct ResXMLParser *parser)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  parserPtr->restart();
+off64_t Asset_seek(Asset* asset, off_t offset, int whence) {
+  return cxx(asset)->seek(offset, whence);
 }
 
-extern "C" enum event_code_t ResXMLParser_next(struct ResXMLParser *parser)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  return (enum event_code_t)parserPtr->next();
+size_t Asset_getLength(Asset* asset) {
+  return cxx(asset)->getLength();
 }
 
-extern "C" int32_t ResXMLParser_getTextID(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getTextID();
+size_t Asset_getRemainingLength(Asset* asset) {
+  return cxx(asset)->getRemainingLength();
 }
 
-extern "C" int32_t ResXMLParser_getElementNamespaceID(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getElementNamespaceID();
+void Asset_delete(Asset* asset) {
+  delete cxx(asset);
 }
 
-extern "C" int ResXMLParser_getElementNameID(struct ResXMLParser *parser)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  return parserPtr->getElementNameID();
+size_t AssetDir_getFileCount(AssetDir* assetDir) {
+  return cxx(assetDir)->getFileCount();
 }
 
-extern "C" const struct ResStringPool *ResXMLParser_getStrings(struct ResXMLParser *parser)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  const android::ResStringPool &pool = parserPtr->getStrings();
-  return reinterpret_cast<const struct ResStringPool *>(&pool);
+file_type AssetDir_getFileType(AssetDir* assetDir, int index) {
+  return static_cast<file_type>(cxx(assetDir)->getFileType(index));
 }
 
-extern "C" size_t ResXMLParser_getAttributeCount(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeCount();
+const char* AssetDir_getFileName(AssetDir* assetDir, int index) {
+  return cxx(assetDir)->getFileName(index).c_str();
 }
 
-extern "C" int32_t ResXMLParser_getAttributeNamespaceID(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeNamespaceID(idx);
+void AssetDir_delete(AssetDir* assetDir) {
+  delete cxx(assetDir);
 }
 
-extern "C" uint32_t ResXMLParser_getAttributeNameID(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeNameID(idx);
+ResXMLTree* ResXMLTree_new2(DynamicRefTable* dynamicRefTable) {
+  const std::unique_ptr<DynamicRefTable> handle(dynamicRefTable);
+  return c(new android::ResXMLTree(handle ? std::move(handle->impl) : nullptr));
 }
 
-extern "C" uint32_t ResXMLParser_getAttributeNameResID(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeNameResID(idx);
+ResXMLTree* ResXMLTree_new(void) {
+  return c(new android::ResXMLTree);
 }
 
-extern "C" ssize_t ResXMLParser_indexOfAttribute(const struct ResXMLParser *parser, const char16_t* ns, size_t nsLen, const char16_t* attr, size_t attrLen)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->indexOfAttribute(ns, nsLen, attr, attrLen);
+void ResXMLTree_setTo(ResXMLTree* tree, const void* data, size_t size, bool copyData) {
+  cxx(tree)->setTo(data, size, copyData);
 }
 
-extern "C" int32_t ResXMLParser_getAttributeValueStringID(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeValueStringID(idx);
+int32_t ResXMLTree_getError(const ResXMLTree* tree) {
+  return cxx(tree)->getError();
 }
 
-extern "C" uint32_t ResXMLParser_getLineNumber(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getLineNumber();
+void ResXMLTree_delete(ResXMLTree* tree) {
+  delete cxx(tree);
 }
 
-extern "C" int32_t ResXMLParser_getAttributeDataType(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeDataType(idx);
+const ResStringPool* ResXMLTree_getStrings(ResXMLTree* tree) {
+  return c(&cxx(tree)->getStrings());
 }
 
-extern "C" int32_t ResXMLParser_getAttributeData(const struct ResXMLParser *parser, size_t idx)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getAttributeData(idx);
+ResXMLParser* ResXMLParser_new(const ResXMLTree* tree) {
+  return c(new android::ResXMLParser(*cxx(tree)));
 }
 
-extern "C" void ResXMLParser_setSourceResourceId(struct ResXMLParser *parser, uint32_t resid)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  parserPtr->setSourceResourceId(resid);
+void ResXMLParser_restart(ResXMLParser* parser) {
+  cxx(parser)->restart();
 }
 
-extern "C" uint32_t ResXMLParser_getSourceResId(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->getSourceResourceId();
+event_code_t ResXMLParser_next(ResXMLParser* parser) {
+  return static_cast<event_code_t>(cxx(parser)->next());
 }
 
-extern "C" void ResXMLParser_delete(struct ResXMLParser *parser)
-{
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(parser);
-  delete parserPtr;
+int32_t ResXMLParser_getTextID(const ResXMLParser* parser) {
+  return cxx(parser)->getTextID();
 }
 
-extern"C" ssize_t ResXMLParser_indexOfID(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->indexOfID();
+int32_t ResXMLParser_getElementNamespaceID(const ResXMLParser* parser) {
+  return cxx(parser)->getElementNamespaceID();
 }
 
-extern "C" ssize_t ResXMLParser_indexOfClass(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->indexOfClass();
+int ResXMLParser_getElementNameID(ResXMLParser* parser) {
+  return cxx(parser)->getElementNameID();
 }
 
-extern "C" ssize_t ResXMLParser_indexOfStyle(const struct ResXMLParser *parser)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  return parserPtr->indexOfStyle();
+size_t ResXMLParser_getAttributeCount(const ResXMLParser* parser) {
+  return cxx(parser)->getAttributeCount();
 }
 
-extern "C" void ResXMLParser_getAttributeValue(const struct ResXMLParser *parser, size_t idx, struct Res_value *outValue)
-{
-  const android::ResXMLParser *parserPtr = reinterpret_cast<const android::ResXMLParser *>(parser);
-  parserPtr->getAttributeValue(idx, reinterpret_cast<android::Res_value *>(outValue));
+int32_t ResXMLParser_getAttributeNamespaceID(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeNamespaceID(idx);
 }
 
-extern "C" struct ResStringPool *ResStringPool_new(const void* data, size_t size, bool copyData)
-{
-  android::ResStringPool *stringPool = new android::ResStringPool(data, size, copyData);
-  return reinterpret_cast<struct ResStringPool*>(stringPool);
+uint32_t ResXMLParser_getAttributeNameID(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeNameID(idx);
 }
 
-extern "C" size_t ResStringPool_getSize(const struct ResStringPool *res_string_pool)
-{
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  return stringPool->size();
+uint32_t ResXMLParser_getAttributeNameResID(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeNameResID(idx);
 }
 
-extern "C" const char* ResStringPool_string8At(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen)
-{
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  auto ret = stringPool->string8At(idx);
-  if(!ret.has_value())
-    return NULL;
-
-  std::basic_string_view<char> string = ret.value();
-
-  *outLen = string.length();
-  return string.data();
+ssize_t ResXMLParser_indexOfAttribute(const ResXMLParser* parser, const char16_t* ns, size_t nsLen,
+                                      const char16_t* attr, size_t attrLen) {
+  return cxx(parser)->indexOfAttribute(ns, nsLen, attr, attrLen);
 }
 
-extern "C" const char16_t* ResStringPool_stringAt(const struct ResStringPool *res_string_pool, size_t idx, size_t *outLen)
-{
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  auto ret = stringPool->stringAt(idx);
-
-  if(!ret.has_value())
-    return NULL;
-
-  std::basic_string_view<char16_t> string = ret.value();
-
-  *outLen = string.length();
-  return string.data();
+int32_t ResXMLParser_getAttributeValueStringID(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeValueStringID(idx);
 }
 
-extern "C" const struct ResStringPool_span *ResStringPool_styleAt(const struct ResStringPool *res_string_pool, size_t idx)
-{
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  auto ret = stringPool->styleAt(idx);
-  if (!ret.has_value())
-    return NULL;
-
-  return reinterpret_cast<const struct ResStringPool_span *>(ret.value().unsafe_ptr());
+uint32_t ResXMLParser_getLineNumber(const ResXMLParser* parser) {
+  return cxx(parser)->getLineNumber();
 }
 
-extern "C" android::status_t ResStringPool_getErrors(const struct ResStringPool *res_string_pool){
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  return stringPool->getError();
+int32_t ResXMLParser_getAttributeDataType(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeDataType(idx);
 }
 
-extern "C" void ResStringPool_delete(const struct ResStringPool *res_string_pool)
-{
-  const android::ResStringPool *stringPool = reinterpret_cast<const android::ResStringPool *>(res_string_pool);
-  delete stringPool;
+int32_t ResXMLParser_getAttributeData(const ResXMLParser* parser, size_t idx) {
+  return cxx(parser)->getAttributeData(idx);
 }
 
-extern "C" bool ResolveAttrs(struct Theme *theme, uint32_t def_style_attr, uint32_t def_style_res,
-                             uint32_t* src_values, size_t src_values_length,
-                             uint32_t *attrs, size_t attrs_length,
-                             uint32_t *out_values, uint32_t* out_indices)
-{
-  android::Theme *themePtr = reinterpret_cast<android::Theme *>(theme);
-  auto ret = android::ResolveAttrs(themePtr, def_style_attr, def_style_res,
-                               src_values, src_values_length,
-                               attrs, attrs_length,
-                               out_values, out_indices);
-  return ret.has_value() ? true : false;
+ssize_t ResXMLParser_indexOfID(const ResXMLParser* parser) {
+  return cxx(parser)->indexOfID();
 }
 
-extern "C" void ApplyStyle(struct Theme *theme, struct ResXMLParser *xml_parser,
-                           uint32_t def_style_attr, uint32_t def_style_resid,
-                           const uint32_t *attrs, size_t attrs_length,
-                           uint32_t *out_values, uint32_t *out_indices)
-{
-  android::Theme *themePtr = reinterpret_cast<android::Theme *>(theme);
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(xml_parser);
-  android::ApplyStyle(themePtr, parserPtr, def_style_attr, def_style_resid, attrs, attrs_length, out_values, out_indices);
+ssize_t ResXMLParser_indexOfClass(const ResXMLParser* parser) {
+  return cxx(parser)->indexOfClass();
 }
 
-extern "C" bool RetrieveAttributes(struct AssetManager* asset_manager, struct ResXMLParser *xml_parser,
-                                   uint32_t *attrs, size_t attrs_length,
-                                   uint32_t *out_values, uint32_t *out_indices)
-{
-  GuardedAssetManager2 *assetManager = reinterpret_cast<GuardedAssetManager2 *>(asset_manager);
-  android::ResXMLParser *parserPtr = reinterpret_cast<android::ResXMLParser *>(xml_parser);
-  auto ret = android::RetrieveAttributes(assetManager, parserPtr, attrs, attrs_length, out_values, out_indices);
+ssize_t ResXMLParser_indexOfStyle(const ResXMLParser* parser) {
+  return cxx(parser)->indexOfStyle();
+}
 
-  return ret.has_value() ? true : false;
+void ResXMLParser_setSourceResourceId(ResXMLParser* parser, uint32_t resid) {
+  cxx(parser)->setSourceResourceId(resid);
+}
+
+uint32_t ResXMLParser_getSourceResId(const ResXMLParser* parser) {
+  return cxx(parser)->getSourceResourceId();
+}
+
+void ResXMLParser_getAttributeValue(const ResXMLParser* parser, size_t idx, Res_value* outValue) {
+  cxx(parser)->getAttributeValue(idx, cxx(outValue));
+}
+
+void ResXMLParser_delete(ResXMLParser* parser) {
+  delete cxx(parser);
+}
+
+// As in AOSP's natives, one operation covers the many lookups of each of these three.
+bool ResolveAttrs(Theme* theme, uint32_t def_style_attr, uint32_t def_style_res,
+                  uint32_t* src_values, size_t src_values_length, uint32_t* attrs,
+                  size_t attrs_length, uint32_t* out_values, uint32_t* out_indices) {
+  auto operation = cxx(theme)->GetAssetManager()->StartOperation();
+  return android::ResolveAttrs(cxx(theme), def_style_attr, def_style_res, src_values,
+                               src_values_length, attrs, attrs_length, out_values, out_indices)
+      .has_value();
+}
+
+void ApplyStyle(Theme* theme, ResXMLParser* xml_parser, uint32_t def_style_attr,
+                uint32_t def_style_resid, const uint32_t* attrs, size_t attrs_length,
+                uint32_t* out_values, uint32_t* out_indices) {
+  auto operation = cxx(theme)->GetAssetManager()->StartOperation();
+  (void)android::ApplyStyle(cxx(theme), cxx(xml_parser), def_style_attr, def_style_resid, attrs,
+                            attrs_length, out_values, out_indices);
+}
+
+bool RetrieveAttributes(AssetManager* asset_manager, ResXMLParser* xml_parser, uint32_t* attrs,
+                        size_t attrs_length, uint32_t* out_values, uint32_t* out_indices) {
+  auto operation = asset_manager->impl.StartOperation();
+  return android::RetrieveAttributes(&asset_manager->impl, cxx(xml_parser), attrs, attrs_length,
+                                     out_values, out_indices)
+      .has_value();
 }

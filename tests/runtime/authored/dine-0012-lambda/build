@@ -1,0 +1,8 @@
+#!/bin/bash
+# d8 leaves invoke-custom in only when it doesn't desugar.
+set -e
+export USE_DESUGAR=false
+./default-build "$@"
+for dex in classes.dex classes-ex.dex; do
+  if grep -q SyntheticClass $dex; then echo "$dex is desugared"; exit 1; fi
+done
