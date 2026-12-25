@@ -15,6 +15,7 @@ import com.android.okhttp.okio.BufferedSink;
 import com.android.okhttp.okio.Okio;
 import com.android.org.conscrypt.Conscrypt;
 import com.android.org.conscrypt.ConscryptHostnameVerifier;
+import com.android.org.conscrypt.SecTrustManager;
 
 import libcore.net.NetworkSecurityPolicy;
 
@@ -50,6 +51,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManager;
@@ -85,6 +87,7 @@ public class Main {
         versions();
         resumption();
         identification();
+        secTrust();
         names();
         closing();
         alpn();
@@ -349,6 +352,63 @@ public class Main {
                 HttpsURLConnection.setDefaultHostnameVerifier(before);
             }
         }
+    }
+
+    // iOS's trust manager in the handshake of engines and of a socket. It refuses these certificates, on Linux since it
+    // has no native method there, and its message has the host that the evaluation was asked about.
+
+    static void secTrust() throws Exception {
+        for (String identification : new String[] {null, "HTTPS"}) {
+            SSLEngine client = context(null, new SecTrustManager()).createSSLEngine("server.test", 1);
+            SSLEngine server = context(keyManagers(Certs.SERVER, Certs.SERVER_KEY), (TrustManager[]) null).createSSLEngine();
+            System.out.println("SecTrust, identification " + identification + ": engine "
+                    + asked(client, server, client, identification));
+
+            KeyStore store = KeyStore.getInstance("PKCS12");
+            store.load(new ByteArrayInputStream(Base64.getDecoder().decode(Certs.CLIENT_P12)), "secret".toCharArray());
+            client = context(keyManagers(store, "secret".toCharArray()), trustManagers(Certs.ROOT)).createSSLEngine();
+            server = context(keyManagers(Certs.SERVER, Certs.SERVER_KEY), new SecTrustManager())
+                    .createSSLEngine("client.test", 1);
+            server.setNeedClientAuth(true);
+            System.out.println("  client's certificate " + asked(client, server, server, identification));
+
+            try (Server listener = new Server(keyManagers(Certs.SERVER, Certs.SERVER_KEY));
+                 Socket plain = new Socket("127.0.0.1", listener.port);
+                 SSLSocket socket = (SSLSocket) context(null, new SecTrustManager()).getSocketFactory()
+                         .createSocket(plain, "server.test", listener.port, true)) {
+                identify(socket.getSSLParameters(), identification, socket::setSSLParameters);
+                socket.startHandshake();
+                System.out.println("  socket accepted");
+            } catch (IOException e) {
+                System.out.println("  socket " + askedHost(e));
+            }
+        }
+    }
+
+    static void identify(SSLParameters parameters, String identification, Consumer<SSLParameters> set) {
+        parameters.setEndpointIdentificationAlgorithm(identification);
+        set.accept(parameters);
+    }
+
+    static String asked(SSLEngine client, SSLEngine server, SSLEngine asking, String identification) {
+        client.setUseClientMode(true);
+        server.setUseClientMode(false);
+        identify(asking.getSSLParameters(), identification, asking::setSSLParameters);
+        try {
+            shakeHands(client, server);
+            return "accepted";
+        } catch (IOException e) {
+            return askedHost(e);
+        }
+    }
+
+    static String askedHost(Throwable e) {
+        while (e != null && !(e instanceof CertificateException)) e = e.getCause();
+        if (e == null) return "failed otherwise";
+        String message = e.getMessage();
+        if (!message.matches("(?s)(SecTrust rejected the chain|The certificate chain could not be checked).*")) return "refused";
+        int host = message.indexOf(" for host "), end = message.indexOf(':');
+        return host < 0 ? "evaluated for no host" : "evaluated" + message.substring(host, end > host ? end : message.length());
     }
 
     static void names() throws Exception {

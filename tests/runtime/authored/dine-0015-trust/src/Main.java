@@ -31,6 +31,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.net.ssl.HandshakeCompletedListener;
 import javax.net.ssl.ManagerFactoryParameters;
 import javax.net.ssl.SSLContext;
@@ -260,7 +262,7 @@ public class Main {
         SecTrustManager manager = new SecTrustManager();
         for (String host : new String[] {"host.test", null, "", ".", "...", "host.test\0", "\0", "\ud800host.test",
                 "b\u00fccher.test", "127.0.0.1"}) {
-            System.out.println("host " + words(host)
+            System.out.println("host " + (host != null ? "'" + words(host) + "'" : null)
                     + ": argument " + evaluated(() -> manager.checkServerTrusted(good, TYPE, host))
                     + "; engine " + evaluated(() -> manager.checkServerTrusted(good, TYPE, new Engine(session(host), null)))
                     + "; engine HTTPS "
@@ -273,6 +275,8 @@ public class Main {
                     + evaluated(() -> manager.checkClientTrusted(good, TYPE, new Wire(session(host), HTTPS))));
         }
         System.out.println("name of a refused ECH, bad: " + evaluated(() -> manager.checkServerTrusted(good, TYPE,
+                new Engine(session("host.test", "."), HTTPS)))
+                + "; nobody asks: " + evaluated(() -> manager.checkServerTrusted(good, TYPE,
                 new Engine(session("host.test", "."), null))));
         System.out.println("name of a refused ECH, host bad: " + evaluated(() -> manager.checkServerTrusted(good, TYPE,
                 new Engine(session(".", "public.test"), HTTPS))));
@@ -280,11 +284,10 @@ public class Main {
                 new Engine(session(".", null), HTTPS))));
     }
 
-    static String words(String host) {
-        if (host == null) return "null";
-        StringBuilder words = new StringBuilder("'");
-        for (char c : host.toCharArray()) words.append(c > ' ' && c < 127 ? "" + c : "<" + Integer.toHexString(c) + ">");
-        return words.append("'").toString();
+    static String words(String text) {
+        StringBuilder words = new StringBuilder();
+        for (char c : text.toCharArray()) words.append(c >= ' ' && c < 127 ? "" + c : "<" + Integer.toHexString(c) + ">");
+        return words.toString();
     }
 
     // What SecTrust answers after a success, handed to the conversion alone.
@@ -324,6 +327,16 @@ public class Main {
                     + result(() -> later.checkServerTrusted(good, TYPE, "host.test"))
                     + "; for another host: " + result(() -> later.checkServerTrusted(good, TYPE, "other.test"))
                     + "; client: " + result(() -> later.checkClientTrusted(chain(Certs.CLIENT, Certs.INTERMEDIATE), "EC")));
+            System.out.println("SecTrust, HTTPS: "
+                    + evaluated(() -> sec.checkServerTrusted(good, TYPE, new Engine(session("host.test"), HTTPS)))
+                    + "; for another host: "
+                    + evaluated(() -> sec.checkServerTrusted(good, TYPE, new Engine(session("other.test"), HTTPS)))
+                    + "; after a refused ECH: " + evaluated(() -> sec.checkServerTrusted(good, TYPE,
+                            new Engine(session("host.test", "public.test"), HTTPS)))
+                    + "; to another host: " + evaluated(() -> sec.checkServerTrusted(good, TYPE,
+                            new Engine(session("other.test", "host.test"), HTTPS)))
+                    + "; client: "
+                    + evaluated(() -> sec.checkClientTrusted(good, TYPE, new Engine(session("host.test"), HTTPS))));
             System.out.println("SecTrust: " + evaluated(() -> sec.checkServerTrusted(good, TYPE, "host.test"))
                     + "; for another host: " + evaluated(() -> sec.checkServerTrusted(good, TYPE, "other.test"))
                     + "; engine: "
@@ -355,14 +368,22 @@ public class Main {
         }
     }
 
-    /** Tells a rejection by the evaluation from one before it. */
+    static final Pattern EVALUATED = Pattern.compile(
+            "(?:SecTrust rejected the chain|The certificate chain could not be checked)( for host [^:]*)?(?::.*)?",
+            Pattern.DOTALL);
+
+    /** Tells a rejection by the evaluation, and the host that it was asked about, from one before it. */
     static String evaluated(Check check) {
         try {
             check.run();
             return "accepted";
         } catch (CertificateException e) {
-            return e.getCause() instanceof UnsatisfiedLinkError || e.getMessage().startsWith("SecTrust rejected")
-                    ? "evaluated" : "refused";
+            Matcher message = EVALUATED.matcher(e.getMessage());
+            if (!message.matches() || !(e.getCause() == null || e.getCause() instanceof UnsatisfiedLinkError)) {
+                return "refused";
+            }
+            String host = message.group(1);
+            return "evaluated" + (host != null ? words(host) : "");
         } catch (Throwable e) {
             return "failed with " + e.getClass().getName();
         }

@@ -10,3 +10,4 @@ dine-0013-tls
 dine-0014-crypto
 dine-0015-trust
 dine-0017-https-names
+dine-0018-default-verifier

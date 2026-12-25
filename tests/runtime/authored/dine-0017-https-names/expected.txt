@@ -30,5 +30,27 @@
 'cloudf<2113>are-dns.com': accepted
 'cl<f6>udflare-dns.com': rejected
 'cloudflare<3002>dns.com': rejected
+'cloudflare-dns.com' without identification: accepted, with another kind: accepted
+'other.invalid' without identification: accepted, with another kind: accepted
+'1.1.1.2' without identification: accepted, with another kind: accepted
+'[::1]' without identification: accepted, with another kind: accepted
+'*' without identification: accepted, with another kind: accepted
+'cloudflare-dns.com<0>.other.invalid' without identification: accepted, with another kind: accepted
 an app's trust manager that asks the platform's: accepted
+chain with the argument cloudflare-dns.com gives the leaf: true, true
+chain with the argument other.invalid gives the leaf: true, true
+chain with the argument . gives the leaf: true, true
+chain with the argument null gives the leaf: true, true
+TLSv1.2 without identification: accepted, resumed: true; then with it: [rejected]
+TLSv1.3 without identification: accepted, resumed: true; then with it: [rejected]
+connection to its name: answered
+to another name: SSLPeerUnverifiedException
+to another address: SSLPeerUnverifiedException
+  the app's verifier is asked about other.invalid
+to another name, verifier says yes: answered
+the same again: answered, new connections: 0
+the same with the default verifier: SSLPeerUnverifiedException, new connections: 1
+  the app's verifier is asked about 1.1.1.2
+to another address, verifier says yes: answered
+to its name, verifier says no: SSLPeerUnverifiedException
 done

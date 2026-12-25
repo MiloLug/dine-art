@@ -1,0 +1,2 @@
+HttpsURLConnection's default HostnameVerifier is each app's own: a set reaches the threads of the calling thread's
+CleanupDomain, and neither another app's nor a thread of no app. No network.

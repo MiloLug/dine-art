@@ -37,14 +37,14 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     which that platform grades against instead: a platform library's own messages are expected
     output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-25, 858 tests): **592 pass**, 20 expected failures, 246 skipped
+Current result (2026-12-25, 859 tests): **593 pass**, 20 expected failures, 246 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 2 need network).
 
 ## On the phone
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`) and what
 `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011, 0013 to
-0015 and 0017 (0003 and 0017 only with `--network`).
+0015, 0017 and 0018 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw

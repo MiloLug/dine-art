@@ -1,2 +1,3 @@
-The platform's trust manager and the forms a host can have: names, addresses, dots, letters outside ASCII. The
-certificate is 1.1.1.1's, which has names, a wildcard and addresses. Needs the network.
+The platform's trust manager and the forms a host can have: names, addresses, dots, letters outside ASCII. Who refuses
+another host: the handshake with HTTPS identification, else the HostnameVerifier of an HttpsURLConnection, also one of
+the app's. The certificate is 1.1.1.1's, which has names, a wildcard and addresses. Needs the network.

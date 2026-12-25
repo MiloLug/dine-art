@@ -24,7 +24,7 @@ timeout = 120   # seconds per test
 tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-park",
          "dine-0006-cleanup-domains", "dine-0008-thread-cpu-time", "dine-0010-netif", "dine-0011-accept",
          "dine-0013-tls", "dine-0014-crypto", "dine-0015-trust",
-         "dine-0017-https-names"]
+         "dine-0017-https-names", "dine-0018-default-verifier"]
 
 [timeouts]
 # Per-test overrides, seconds. Example: "080-oom-throw" = 300

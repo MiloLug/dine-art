@@ -55,6 +55,12 @@ TLSv1.3 then HTTPS: SSLHandshakeException from the trust check
 identified: answered
 no host: SSLHandshakeException from the trust check
 another app's lax default verifier: SSLHandshakeException from the trust check
+SecTrust, identification null: engine evaluated for no host
+  client's certificate evaluated for no host
+  socket evaluated for no host
+SecTrust, identification HTTPS: engine evaluated for host server.test
+  client's certificate evaluated for host client.test
+  socket evaluated for host server.test
 kiosk.test asked as kiosk.test: answered
 kiosk.test asked as KIOSK.test: answered
 kiosk.test asked as a.kiosk.test: SSLHandshakeException from the trust check

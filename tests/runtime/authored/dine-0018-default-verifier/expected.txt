@@ -1,0 +1,11 @@
+nobody's set: OkHostnameVerifier, OkHostnameVerifier
+set where no app ever ran: main's, main's
+two apps, only main has set: a OkHostnameVerifier, OkHostnameVerifier; b OkHostnameVerifier, OkHostnameVerifier; no app OkHostnameVerifier, OkHostnameVerifier
+a has set: a a's, a's; b OkHostnameVerifier, OkHostnameVerifier; no app OkHostnameVerifier, OkHostnameVerifier
+a's subgroup: a's, a's
+a's pool: a's, a's
+main has set again: a a's, a's; b OkHostnameVerifier, OkHostnameVerifier; no app OkHostnameVerifier, OkHostnameVerifier
+b has set: a a's, a's; b b's, b's; no app OkHostnameVerifier, OkHostnameVerifier
+a has started anew: a OkHostnameVerifier, OkHostnameVerifier; b b's, b's; no app OkHostnameVerifier, OkHostnameVerifier
+its old one is gone: true
+done

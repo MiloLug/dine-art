@@ -18,8 +18,8 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.X509ExtendedTrustManager;
 
 /**
- * iOS's own trust decision, through SecTrust. It has no state. A known host is part of a server's check even
- * without endpoint identification.
+ * iOS's own trust decision, through SecTrust. It has no state. As in {@link TrustManagerImpl} the certificate has to be
+ * for the host only under endpoint identification {@code HTTPS}: otherwise the caller checks the name.
  */
 @Internal
 @SuppressWarnings("CustomX509TrustManager")
@@ -64,7 +64,7 @@ public final class SecTrustManager
     @Override
     public List<X509Certificate> checkServerTrusted(X509Certificate[] chain, String authType,
                                                     String hostname) throws CertificateException {
-        return check(chain, authType, () -> new Peer(hostname, hostname, false), true);
+        return check(chain, authType, () -> new Peer(hostname, null), true);
     }
 
     /** The OCSP and SCT data are not looked at. */
@@ -84,13 +84,12 @@ public final class SecTrustManager
     /** What the connection says about the other side. */
     private static final class Peer {
         final String connectedHost;
+        /** Null means that nobody asks for a host check, never that the host is missing. */
         final String certificateHost;
-        final boolean identify;
 
-        Peer(String connectedHost, String certificateHost, boolean identify) {
+        Peer(String connectedHost, String certificateHost) {
             this.connectedHost = connectedHost;
             this.certificateHost = certificateHost;
-            this.identify = identify;
         }
 
         static Peer of(Socket socket) throws CertificateException {
@@ -114,11 +113,13 @@ public final class SecTrustManager
                 throw new CertificateException("Not in handshake; no session available");
             }
             String connected = session.getPeerHost();
+            if (!"HTTPS".equalsIgnoreCase(parameters.getEndpointIdentificationAlgorithm())) {
+                return new Peer(connected, null);
+            }
             // After a refused ECH the certificate has to be for the ECH config's public name (RFC 9849, 6.1.7).
             String override = session instanceof ConscryptSession
                     ? ((ConscryptSession) session).getEchNameOverride() : null;
-            return new Peer(connected, override != null ? override : connected,
-                            "HTTPS".equalsIgnoreCase(parameters.getEndpointIdentificationAlgorithm()));
+            return new Peer(connected, usable(override != null ? override : connected));
         }
     }
 
@@ -132,20 +133,22 @@ public final class SecTrustManager
         if (chain == null || chain.length == 0 || authType == null || authType.isEmpty()) {
             throw new IllegalArgumentException("null or zero-length parameter");
         }
+        String host = null;
         try {
             byte[][] encoded = encode(chain);
             Peer peer = source.get();
-            String host = hostToCheck(peer, server);
             if (server && peer != null) {
                 checkTransparency(peer.connectedHost);
             }
             NativeCrypto.checkAvailability();
+            host = peer != null ? peer.certificateHost : null;
             return verifiedChain(evaluate(encoded, host, server), encoded[0]);
         } catch (CertificateException e) {
             throw e;
         } catch (Exception | Error e) {
             // Callers catch nothing else, and an Error (no native method, no memory) is no answer either.
-            throw new CertificateException("The certificate chain could not be checked", e);
+            throw new CertificateException("The certificate chain could not be checked"
+                                           + (host != null ? " for host " + host : ""), e);
         }
     }
 
@@ -162,17 +165,9 @@ public final class SecTrustManager
         return encoded;
     }
 
-    /** Null means that nobody asks for a host check. */
-    private static String hostToCheck(Peer peer, boolean server) throws CertificateException {
-        if (peer == null || (!server && !peer.identify)) {
-            return null;
-        }
-        String host = peer.certificateHost;
+    private static String usable(String host) throws CertificateException {
         if (host == null || host.isEmpty()) {
-            if (peer.identify) {
-                throw new CertificateException("Endpoint identification without a host");
-            }
-            return null;
+            throw new CertificateException("Endpoint identification without a host");
         }
         boolean onlyDots = true;
         for (int i = 0; i < host.length(); i++) {

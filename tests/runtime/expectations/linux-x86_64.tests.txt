@@ -612,3 +612,4 @@ dine-0014-crypto
 dine-0015-trust
 dine-0016-host-roots
 dine-0017-https-names
+dine-0018-default-verifier

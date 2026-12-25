@@ -13,16 +13,21 @@ static void reject(JNIEnv* env, const char* message) {
     if (exception != NULL) (*env)->ThrowNew(env, exception, message);
 }
 
-// The description is translated by iOS; the domain and the code are not.
-static void rejectWithError(JNIEnv* env, CFErrorRef error) {
+// The description is translated by iOS; the domain and the code are not. The host is the one the policy holds.
+static void rejectWithError(JNIEnv* env, CFErrorRef error, SecPolicyRef policy) {
     if (error == NULL) {
         reject(env, "SecTrust rejected the chain and gave no error");
         return;
     }
     CFStringRef description = CFErrorCopyDescription(error);
+    CFDictionaryRef properties = SecPolicyCopyProperties(policy);
+    CFTypeRef host = properties != NULL ? CFDictionaryGetValue(properties, kSecPolicyName) : NULL;
     CFStringRef text = CFStringCreateWithFormat(
-            NULL, NULL, CFSTR("SecTrust rejected the chain: %@ %ld: %@"), CFErrorGetDomain(error),
-            (long)CFErrorGetCode(error), description != NULL ? description : CFSTR("no description"));
+            NULL, NULL, CFSTR("SecTrust rejected the chain%@%@: %@ %ld: %@"),
+            host != NULL ? CFSTR(" for host ") : CFSTR(""), host != NULL ? host : CFSTR(""),
+            CFErrorGetDomain(error), (long)CFErrorGetCode(error),
+            description != NULL ? description : CFSTR("no description"));
+    if (properties != NULL) CFRelease(properties);
     if (description != NULL) CFRelease(description);
     if (text == NULL) {
         reject(env, "SecTrust rejected the chain");
@@ -142,7 +147,7 @@ static jobjectArray evaluate(JNIEnv* env, CFArrayRef certificates, SecPolicyRef 
         }
         if (verified == NULL) reject(env, "SecTrust gave no chain");
     } else {
-        rejectWithError(env, error);
+        rejectWithError(env, error, policy);
     }
     if (error != NULL) CFRelease(error);
     CFRelease(trust);

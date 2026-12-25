@@ -26,6 +26,7 @@
 
 package javax.net.ssl;
 
+import java.lang.ref.CleanupDomain;
 import java.net.URL;
 import java.net.HttpURLConnection;
 import java.security.Principal;
@@ -187,8 +188,9 @@ class HttpsURLConnection extends HttpURLConnection
      * it.
      */
     private static class NoPreloadHolder {
-        public static HostnameVerifier defaultHostnameVerifier;
-        public static final Class<? extends HostnameVerifier> originalDefaultHostnameVerifierClass;
+        static final HostnameVerifier STRICT;
+        // Used only in a VM without apps: an app's own is in its CleanupDomain.
+        static volatile HostnameVerifier defaultHostnameVerifier;
         static {
             try {
                 /**
@@ -197,10 +199,9 @@ class HttpsURLConnection extends HttpURLConnection
                   * handling the case where the host to connect to and
                   * the server name from the certificate mismatch.
                   */
-                defaultHostnameVerifier = (HostnameVerifier)
+                STRICT = (HostnameVerifier)
                         Class.forName("com.android.okhttp.internal.tls.OkHostnameVerifier")
                         .getField("INSTANCE").get(null);
-                originalDefaultHostnameVerifierClass = defaultHostnameVerifier.getClass();
             } catch (Exception e) {
                 throw new AssertionError("Failed to obtain okhttp HostnameVerifier", e);
             }
@@ -239,7 +240,12 @@ class HttpsURLConnection extends HttpURLConnection
         if (sm != null) {
             sm.checkPermission(new SSLPermission("setHostnameVerifier"));
         }
-        NoPreloadHolder.defaultHostnameVerifier = v;
+        CleanupDomain app = Thread.currentCleanupDomain();
+        if (app != null) {
+            app.defaultHostnameVerifier = v;
+        } else {
+            NoPreloadHolder.defaultHostnameVerifier = v;
+        }
     }
 
     /**
@@ -250,7 +256,14 @@ class HttpsURLConnection extends HttpURLConnection
      * @see #setDefaultHostnameVerifier(HostnameVerifier)
      */
     public static HostnameVerifier getDefaultHostnameVerifier() {
-        return NoPreloadHolder.defaultHostnameVerifier;
+        CleanupDomain app = Thread.currentCleanupDomain();
+        HostnameVerifier v = null;
+        if (app != null) {
+            v = app.defaultHostnameVerifier;
+        } else if (!CleanupDomain.any()) {
+            v = NoPreloadHolder.defaultHostnameVerifier;
+        }
+        return v != null ? v : NoPreloadHolder.STRICT;
     }
 
     /**
@@ -286,7 +299,7 @@ class HttpsURLConnection extends HttpURLConnection
     public HostnameVerifier getHostnameVerifier() {
         // Android-added: Use the default verifier if none is set
         if (hostnameVerifier == null) {
-            hostnameVerifier = NoPreloadHolder.defaultHostnameVerifier;
+            hostnameVerifier = getDefaultHostnameVerifier();
         }
         return hostnameVerifier;
     }

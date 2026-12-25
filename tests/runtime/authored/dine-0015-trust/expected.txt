@@ -58,18 +58,18 @@ plain socket: evaluated
 socket outside a handshake: refused
 engine outside a handshake: refused
 engine outside a handshake, client: refused
-host 'host.test': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
+host 'host.test': argument evaluated; engine evaluated; engine HTTPS evaluated for host host.test; socket evaluated; socket https evaluated for host host.test; client evaluated; client HTTPS evaluated for host host.test
 host null: argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
 host '': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
-host '.': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
-host '...': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
-host 'host.test<0>': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
-host '<0>': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
-host '<d800>host.test': argument refused; engine refused; engine HTTPS refused; socket refused; socket https refused; client evaluated; client HTTPS refused
-host 'b<fc>cher.test': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
-host '127.0.0.1': argument evaluated; engine evaluated; engine HTTPS evaluated; socket evaluated; socket https evaluated; client evaluated; client HTTPS evaluated
-name of a refused ECH, bad: refused
-name of a refused ECH, host bad: evaluated
+host '.': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host '...': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host 'host.test<0>': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host '<0>': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host '<d800>host.test': argument evaluated; engine evaluated; engine HTTPS refused; socket evaluated; socket https refused; client evaluated; client HTTPS refused
+host 'b<fc>cher.test': argument evaluated; engine evaluated; engine HTTPS evaluated for host b<fc>cher.test; socket evaluated; socket https evaluated for host b<fc>cher.test; client evaluated; client HTTPS evaluated for host b<fc>cher.test
+host '127.0.0.1': argument evaluated; engine evaluated; engine HTTPS evaluated for host 127.0.0.1; socket evaluated; socket https evaluated for host 127.0.0.1; client evaluated; client HTTPS evaluated for host 127.0.0.1
+name of a refused ECH, bad: refused; nobody asks: evaluated
+name of a refused ECH, host bad: evaluated for host public.test
 no refused ECH: refused
 answer: accepted
 answer: rejected
@@ -79,6 +79,7 @@ answer: rejected
 answer: rejected
 answer: rejected
 transparency demanded, app's store: rejected; for another host: accepted; client: accepted
+SecTrust, HTTPS: refused; for another host: evaluated for host other.test; after a refused ECH: refused; to another host: evaluated for host host.test; client: evaluated for host host.test
 SecTrust: refused; for another host: evaluated; engine: refused; client: evaluated
 demanded no more: evaluated
 done

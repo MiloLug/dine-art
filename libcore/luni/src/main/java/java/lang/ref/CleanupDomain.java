@@ -1,5 +1,6 @@
 package java.lang.ref;
 
+import javax.net.ssl.HostnameVerifier;
 import sun.misc.Cleaner;
 
 /**
@@ -8,6 +9,8 @@ import sun.misc.Cleaner;
  * its class loader's domain ({@link Owner}), else to the domain of its creating thread's group,
  * else to none (ART's daemons clean it). The thread starts with the first object to clean and
  * exits after IDLE_MILLIS without one.
+ *
+ * It is also libcore's one object per app, so an app's own values of VM-wide defaults live here.
  *
  * @hide
  */
@@ -19,6 +22,10 @@ public final class CleanupDomain {
     }
 
     private static final long IDLE_MILLIS = 10_000;
+    private static volatile boolean any;
+
+    /** The app's HttpsURLConnection.setDefaultHostnameVerifier; null while it set none. */
+    public volatile HostnameVerifier defaultHostnameVerifier;
 
     final Queue finalizers = new Queue(this);
     final Queue cleaners = new Queue(this);
@@ -30,7 +37,13 @@ public final class CleanupDomain {
     /** The domain of group's threads and of the subgroups made after it. */
     public CleanupDomain(ThreadGroup group) {
         this.group = group;
+        any = true;
         group.setCleanupDomain(this);
+    }
+
+    /** Whether this VM has run apps: a thread without a domain may then be any app's. */
+    public static boolean any() {
+        return any;
     }
 
     static final class Queue extends ReferenceQueue<Object> {
