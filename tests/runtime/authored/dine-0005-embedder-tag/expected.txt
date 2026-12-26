@@ -3,8 +3,10 @@ constructed in a: a
 constructed in b by a thread of a: b
 constructed without a group by a thread of a: a
 in a subgroup of a: a
+in the system group, made by a thread of a: 0
 attached to a: a
 attached without a group: 0
+attached without a group, the main group in b: b
 attach group set: true
 attach group set again: false
 attached without a group after the default: a
@@ -12,3 +14,8 @@ main joined b: true
 main's tag: b
 main's group is b: true
 constructed without a group by main: b
+a stopped: false
+main stopped: false
+threads listed with main's tag: 0
+constructed in a afterwards: a
+attached to a afterwards: a

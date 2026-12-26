@@ -132,9 +132,11 @@ jfieldID WellKnownClasses::java_lang_Thread_group;
 jfieldID WellKnownClasses::java_lang_Thread_lock;
 jfieldID WellKnownClasses::java_lang_Thread_name;
 jfieldID WellKnownClasses::java_lang_Thread_priority;
+jfieldID WellKnownClasses::java_lang_Thread_runGroup;
 jfieldID WellKnownClasses::java_lang_Thread_nativePeer;
 jfieldID WellKnownClasses::java_lang_Thread_systemDaemon;
 jfieldID WellKnownClasses::java_lang_Thread_unparkedBeforeStart;
+jfieldID WellKnownClasses::java_lang_ThreadGroup_cleanupDomain;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_embedderTag;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_groups;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_ngroups;
@@ -142,6 +144,7 @@ jfieldID WellKnownClasses::java_lang_ThreadGroup_mainThreadGroup;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_name;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_parent;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_systemThreadGroup;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_ended;
 jfieldID WellKnownClasses::java_lang_Throwable_cause;
 jfieldID WellKnownClasses::java_lang_Throwable_detailMessage;
 jfieldID WellKnownClasses::java_lang_Throwable_stackTrace;
@@ -388,9 +391,11 @@ void WellKnownClasses::Init(JNIEnv* env) {
   java_lang_Thread_lock = CacheField(env, java_lang_Thread, false, "lock", "Ljava/lang/Object;");
   java_lang_Thread_name = CacheField(env, java_lang_Thread, false, "name", "Ljava/lang/String;");
   java_lang_Thread_priority = CacheField(env, java_lang_Thread, false, "priority", "I");
+  java_lang_Thread_runGroup = CacheField(env, java_lang_Thread, false, "runGroup", "Ljava/lang/ThreadGroup;");
   java_lang_Thread_nativePeer = CacheField(env, java_lang_Thread, false, "nativePeer", "J");
   java_lang_Thread_systemDaemon = CacheField(env, java_lang_Thread, false, "systemDaemon", "Z");
   java_lang_Thread_unparkedBeforeStart = CacheField(env, java_lang_Thread, false, "unparkedBeforeStart", "Z");
+  java_lang_ThreadGroup_cleanupDomain = CacheField(env, java_lang_ThreadGroup, false, "cleanupDomain", "Ljava/lang/ref/CleanupDomain;");
   java_lang_ThreadGroup_embedderTag = CacheField(env, java_lang_ThreadGroup, false, "embedderTag", "J");
   java_lang_ThreadGroup_groups = CacheField(env, java_lang_ThreadGroup, false, "groups", "[Ljava/lang/ThreadGroup;");
   java_lang_ThreadGroup_ngroups = CacheField(env, java_lang_ThreadGroup, false, "ngroups", "I");
@@ -398,6 +403,10 @@ void WellKnownClasses::Init(JNIEnv* env) {
   java_lang_ThreadGroup_name = CacheField(env, java_lang_ThreadGroup, false, "name", "Ljava/lang/String;");
   java_lang_ThreadGroup_parent = CacheField(env, java_lang_ThreadGroup, false, "parent", "Ljava/lang/ThreadGroup;");
   java_lang_ThreadGroup_systemThreadGroup = CacheField(env, java_lang_ThreadGroup, true, "systemThreadGroup", "Ljava/lang/ThreadGroup;");
+  ScopedLocalRef<jclass> java_lang_ref_CleanupDomain(
+      env, env->FindClass("java/lang/ref/CleanupDomain"));
+  java_lang_ref_CleanupDomain_ended =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "ended", "Z");
   java_lang_Throwable_cause = CacheField(env, java_lang_Throwable, false, "cause", "Ljava/lang/Throwable;");
   java_lang_Throwable_detailMessage = CacheField(env, java_lang_Throwable, false, "detailMessage", "Ljava/lang/String;");
   java_lang_Throwable_stackTrace = CacheField(env, java_lang_Throwable, false, "stackTrace", "[Ljava/lang/StackTraceElement;");
@@ -539,7 +548,9 @@ void WellKnownClasses::Clear() {
   java_lang_Thread_lock = nullptr;
   java_lang_Thread_name = nullptr;
   java_lang_Thread_priority = nullptr;
+  java_lang_Thread_runGroup = nullptr;
   java_lang_Thread_nativePeer = nullptr;
+  java_lang_ThreadGroup_cleanupDomain = nullptr;
   java_lang_ThreadGroup_embedderTag = nullptr;
   java_lang_ThreadGroup_groups = nullptr;
   java_lang_ThreadGroup_ngroups = nullptr;
@@ -547,6 +558,7 @@ void WellKnownClasses::Clear() {
   java_lang_ThreadGroup_name = nullptr;
   java_lang_ThreadGroup_parent = nullptr;
   java_lang_ThreadGroup_systemThreadGroup = nullptr;
+  java_lang_ref_CleanupDomain_ended = nullptr;
   java_lang_Throwable_cause = nullptr;
   java_lang_Throwable_detailMessage = nullptr;
   java_lang_Throwable_stackTrace = nullptr;

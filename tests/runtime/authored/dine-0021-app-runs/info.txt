@@ -1,0 +1,2 @@
+Several apps in one VM (art_embedder.h, -Xone-process): the threads and objects that belong to a run of an app, and what
+an ended run refuses, one after the other and in threads that start, attach and join while the run ends.

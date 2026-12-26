@@ -194,6 +194,10 @@ static void Thread_yield(JNIEnv*, jobject) {
   sched_yield();
 }
 
+static jboolean Thread_takeEmbedderTag(JNIEnv* env, jclass, jobject group) {
+  return Thread::Current()->TakeEmbedderTag(env, group);
+}
+
 static JNINativeMethod gMethods[] = {
   FAST_NATIVE_METHOD(Thread, currentThread, "()Ljava/lang/Thread;"),
   FAST_NATIVE_METHOD(Thread, interrupted, "()Z"),
@@ -205,6 +209,7 @@ static JNINativeMethod gMethods[] = {
   NATIVE_METHOD(Thread, setNativeName, "(Ljava/lang/String;)V"),
   NATIVE_METHOD(Thread, setPriority0, "(I)V"),
   FAST_NATIVE_METHOD(Thread, sleep, "(Ljava/lang/Object;JI)V"),
+  NATIVE_METHOD(Thread, takeEmbedderTag, "(Ljava/lang/ThreadGroup;)Z"),
   NATIVE_METHOD(Thread, yield, "()V"),
 };
 

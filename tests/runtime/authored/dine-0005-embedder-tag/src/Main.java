@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import java.lang.ref.CleanupDomain;
+
 public class Main {
     interface Body {
         long run() throws Exception;
@@ -29,8 +31,16 @@ public class Main {
             }
         }));
         print("in a subgroup of a", onThread(new ThreadGroup(a, "sub"), current));
+        print("in the system group, made by a thread of a", onThread(a, new Body() {
+            public long run() throws Exception {
+                return onThread(a.getParent().getParent(), current);
+            }
+        }));
         print("attached to a", attachedTag(a));
         print("attached without a group", attachedTag(null));
+        setTag(a.getParent(), 0xb);
+        print("attached without a group, the main group in b", attachedTag(null));
+        setTag(a.getParent(), 0);
         System.out.println("attach group set: " + setAttachGroup(a));
         System.out.println("attach group set again: " + setAttachGroup(b));
         print("attached without a group after the default", attachedTag(null));
@@ -38,6 +48,14 @@ public class Main {
         print("main's tag", currentTag());
         System.out.println("main's group is b: " + (Thread.currentThread().getThreadGroup() == b));
         print("constructed without a group by main", onThread(null, current));
+
+        // without -Xone-process a run doesn't end
+        new CleanupDomain(a);
+        System.out.println("a stopped: " + stop(a));
+        System.out.println("main stopped: " + stopCurrent());
+        System.out.println("threads listed with main's tag: " + countThreads(currentTag()));
+        print("constructed in a afterwards", onThread(a, current));
+        print("attached to a afterwards", attachedTag(a));
     }
 
     static void print(String what, long tag) {
@@ -71,4 +89,8 @@ public class Main {
     static native long attachedTag(ThreadGroup group);
     static native boolean setAttachGroup(ThreadGroup group);
     static native boolean joinGroup(ThreadGroup group);
+    static native boolean stop(ThreadGroup group);
+    // whether the calling thread is marked as stopping, after a try to mark it
+    static native boolean stopCurrent();
+    static native long countThreads(long tag);
 }

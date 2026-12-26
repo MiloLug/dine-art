@@ -174,6 +174,10 @@ class Thread implements Runnable {
     /* The group of this thread */
     private ThreadGroup group;
 
+    // The group whose embedder tag and CleanupDomain, its run of an app, this thread has: `group`, but
+    // the creator's runGroup for a thread that a run's thread makes in a group without a tag.
+    private ThreadGroup runGroup;
+
     /* The context ClassLoader for this thread */
     private ClassLoader contextClassLoader;
 
@@ -280,16 +284,16 @@ class Thread implements Runnable {
     @FastNative
     public static native Thread currentThread();
 
-    /** @hide The calling thread's group's CleanupDomain, or null. */
+    /** @hide The CleanupDomain of the calling thread's app, or null. */
     public static CleanupDomain currentCleanupDomain() {
         Thread t = currentThread();
-        ThreadGroup g = t != null ? t.group : null;
+        ThreadGroup g = t != null ? t.runGroup : null;
         return g != null ? g.cleanupDomain : null;
     }
 
     /**
-     * Moves the calling thread into {@code g}, for an embedder's thread that starts running the
-     * group's app. ART's art_join_thread_group calls it, then takes the group's embedder tag.
+     * ART's art_join_thread_group: moves the calling thread into {@code g}, for an embedder's
+     * thread that starts running the group's app.
      * @hide
      */
     public static void joinThreadGroup(ThreadGroup g) {
@@ -297,9 +301,17 @@ class Thread implements Runnable {
         ThreadGroup old = t.group;
         g.addUnstarted();
         g.add(t);
+        if (!takeEmbedderTag(g)) {
+            g.threadTerminated(t);
+            throw new IllegalThreadStateException("the app of " + g + " or of this thread has ended");
+        }
         t.group = g;
+        t.runGroup = g;
         old.threadTerminated(t);
     }
+
+    // False, and the calling thread keeps its tag, when g's run has ended or the thread is to stop.
+    private static native boolean takeEmbedderTag(ThreadGroup g);
 
     /**
      * A hint to the scheduler that the current thread is willing to yield
@@ -430,6 +442,8 @@ class Thread implements Runnable {
 
         g.addUnstarted();
         this.group = g;
+        this.runGroup = CleanupDomain.ONE_PROCESS && g.embedderTag == 0
+                && parent.runGroup.embedderTag != 0 ? parent.runGroup : g;
 
         this.target = target;
         this.priority = parent.getPriority();
@@ -549,7 +563,7 @@ class Thread implements Runnable {
     /** @hide */
     // Android-added: Private constructor - used by the runtime.
     Thread(ThreadGroup group, String name, int priority, boolean daemon) {
-        this.group = group;
+        this.group = this.runGroup = group;
         this.group.addUnstarted();
         // Must be tolerant of threads without a name.
         if (name == null) {
@@ -564,6 +578,24 @@ class Thread implements Runnable {
         this.priority = priority;
         this.daemon = daemon;
         init2(currentThread());
+        tid = nextThreadID();
+    }
+
+    /**
+     * A thread of no app, for work that all apps share: it is in the system group and takes nothing
+     * from the thread that makes it. It must not run app code.
+     *
+     * @hide
+     */
+    public Thread(Runnable target, String name, long stackSize) {
+        this.group = this.runGroup = ThreadGroup.systemThreadGroup;
+        this.group.addUnstarted();
+        this.target = target;
+        this.priority = NORM_PRIORITY;
+        setName(name);
+        this.contextClassLoader = ClassLoader.getSystemClassLoader();
+        this.inheritedAccessControlContext = AccessController.getContext();
+        this.stackSize = stackSize;
         tid = nextThreadID();
     }
 
@@ -748,6 +780,9 @@ class Thread implements Runnable {
         // Android-changed: throw if 'started' is true
         if (threadStatus != 0 || started)
             throw new IllegalThreadStateException();
+        if (CleanupDomain.ONE_PROCESS && runGroup.cleanupDomain != null
+                && runGroup.cleanupDomain.hasEnded())
+            throw new IllegalThreadStateException("the app of " + runGroup + " has ended");
 
         /* Notify the group that this thread is about to be started
          * so that it can be added to the group's list of threads

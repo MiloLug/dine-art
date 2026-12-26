@@ -694,11 +694,15 @@ void* Thread::CreateCallback(void* arg) {
     if (should_unpark) {
       self->Unpark();
     }
-    // Invoke the 'run' method of our java.lang.Thread.
-    ObjPtr<mirror::Object> receiver = self->tlsPtr_.opeer;
-    jmethodID mid = WellKnownClasses::java_lang_Thread_run;
-    ScopedLocalRef<jobject> ref(soa.Env(), soa.AddLocalReference<jobject>(receiver));
-    InvokeVirtualOrInterfaceWithJValues(soa, ref.get(), mid, nullptr);
+    // art_stop_app sets the flag, then looks through the thread list. This thread is in the list by
+    // now, so either it was seen there or the flag is set here.
+    if (!runtime->IsOneProcess() || !self->HasRunEnded()) {
+      // Invoke the 'run' method of our java.lang.Thread.
+      ObjPtr<mirror::Object> receiver = self->tlsPtr_.opeer;
+      jmethodID mid = WellKnownClasses::java_lang_Thread_run;
+      ScopedLocalRef<jobject> ref(soa.Env(), soa.AddLocalReference<jobject>(receiver));
+      InvokeVirtualOrInterfaceWithJValues(soa, ref.get(), mid, nullptr);
+    }
   }
   // Detach and delete self.
   Runtime::Current()->GetThreadList()->Unregister(self);
@@ -906,8 +910,8 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
 
   Thread* child_thread = new Thread(is_daemon);
   {
-    ScopedLocalRef<jobject> group(env, env->GetObjectField(java_peer,
-                                                           WellKnownClasses::java_lang_Thread_group));
+    ScopedLocalRef<jobject> group(
+        env, env->GetObjectField(java_peer, WellKnownClasses::java_lang_Thread_runGroup));
     child_thread->SetEmbedderTagFromGroup(env, group.get());
   }
   // Use global JNI ref to hold peer live while child thread starts.
@@ -1096,6 +1100,14 @@ Thread* Thread::Attach(const char* thread_name,
     // In the compiler, all threads need this hack, because no-one's going to be getting
     // a native peer!
     if (create_peer) {
+      if (thread_group == nullptr) {
+        thread_group = Runtime::Current()->GetMainThreadGroup();
+      }
+      if (!self->TakeEmbedderTag(self->GetJniEnv(), thread_group)) {
+        LOG(WARNING) << "Thread not attached, its app has ended: "
+                     << ((thread_name != nullptr) ? thread_name : "(Unnamed)");
+        return false;
+      }
       self->CreatePeer(thread_name, as_daemon, thread_group);
       if (self->IsExceptionPending()) {
         // We cannot keep the exception around, as we're deleting self. Try to be helpful and log
@@ -1143,10 +1155,6 @@ void Thread::CreatePeer(const char* name, bool as_daemon, jobject thread_group) 
   CHECK(runtime->IsStarted());
   JNIEnv* env = tlsPtr_.jni_env;
 
-  if (thread_group == nullptr) {
-    thread_group = runtime->GetMainThreadGroup();
-  }
-  SetEmbedderTagFromGroup(env, thread_group);
   ScopedLocalRef<jobject> thread_name(env, env->NewStringUTF(name));
   // Add missing null check in case of OOM b/18297817
   if (name != nullptr && thread_name.get() == nullptr) {
@@ -1271,6 +1279,8 @@ void Thread::InitPeer(ScopedObjectAccessAlreadyRunnable& soa,
   jni::DecodeArtField(WellKnownClasses::java_lang_Thread_daemon)->
       SetBoolean<kTransactionActive>(peer, thread_is_daemon);
   jni::DecodeArtField(WellKnownClasses::java_lang_Thread_group)->
+      SetObject<kTransactionActive>(peer, soa.Decode<mirror::Object>(thread_group));
+  jni::DecodeArtField(WellKnownClasses::java_lang_Thread_runGroup)->
       SetObject<kTransactionActive>(peer, soa.Decode<mirror::Object>(thread_group));
   jni::DecodeArtField(WellKnownClasses::java_lang_Thread_name)->
       SetObject<kTransactionActive>(peer, soa.Decode<mirror::Object>(thread_name));
@@ -4362,9 +4372,67 @@ bool Thread::IsSystemDaemon() const {
       WellKnownClasses::java_lang_Thread_systemDaemon)->GetBoolean(GetPeer());
 }
 
+static void* EmbedderTagOf(ObjPtr<mirror::Object> thread_group)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  return reinterpret_cast<void*>(static_cast<uintptr_t>(
+      jni::DecodeArtField(WellKnownClasses::java_lang_ThreadGroup_embedderTag)
+          ->GetLong(thread_group)));
+}
+
+// The CleanupDomain of the run that thread_group belongs to, null for a group of no app.
+static ObjPtr<mirror::Object> CleanupDomainOf(ObjPtr<mirror::Object> thread_group)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  return jni::DecodeArtField(WellKnownClasses::java_lang_ThreadGroup_cleanupDomain)
+      ->GetObject(thread_group);
+}
+
+static bool HasEnded(ObjPtr<mirror::Object> cleanup_domain) REQUIRES_SHARED(Locks::mutator_lock_) {
+  return cleanup_domain != nullptr &&
+      jni::DecodeArtField(WellKnownClasses::java_lang_ref_CleanupDomain_ended)
+          ->GetBoolean(cleanup_domain) != JNI_FALSE;
+}
+
 void Thread::SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group) {
-  embedder_tag_ = thread_group == nullptr ? nullptr : reinterpret_cast<void*>(static_cast<uintptr_t>(
-      env->GetLongField(thread_group, WellKnownClasses::java_lang_ThreadGroup_embedderTag)));
+  if (thread_group == nullptr) {
+    embedder_tag_ = nullptr;
+    return;
+  }
+  ScopedObjectAccess soa(env);
+  embedder_tag_ = EmbedderTagOf(soa.Decode<mirror::Object>(thread_group));
+}
+
+bool Thread::TakeEmbedderTag(JNIEnv* env, jobject thread_group) {
+  DCHECK_EQ(this, Thread::Current());
+  if (!Runtime::Current()->IsOneProcess()) {
+    SetEmbedderTagFromGroup(env, thread_group);
+    return true;
+  }
+  ScopedObjectAccess soa(env);
+  ObjPtr<mirror::Object> group = soa.Decode<mirror::Object>(thread_group);
+  void* tag = group == nullptr ? nullptr : EmbedderTagOf(group);
+  ObjPtr<mirror::Object> domain = group == nullptr ? nullptr : CleanupDomainOf(group);
+  // One section for the flag and the tag: art_stop_app sets the flag before it takes this lock, so
+  // it finds every thread that has seen the flag unset.
+  MutexLock mu(this, *Locks::thread_list_lock_);
+  if (HasEnded(domain) || ReadFlag(kStopping)) {
+    return false;
+  }
+  embedder_tag_ = tag;
+  return true;
+}
+
+std::string Thread::GetNameOfPeer() const {
+  // jpeer: a thread that hasn't taken its peer yet
+  mirror::Object* peer = tlsPtr_.jpeer != nullptr ? nullptr : GetPeerFromOtherThread();
+  ObjPtr<mirror::Object> name = peer == nullptr ? nullptr :
+      jni::DecodeArtField(WellKnownClasses::java_lang_Thread_name)->GetObject(peer);
+  return name == nullptr ? "(starting or ending)" : name->AsString()->ToModifiedUtf8();
+}
+
+bool Thread::HasRunEnded() {
+  ObjPtr<mirror::Object> group =
+      jni::DecodeArtField(WellKnownClasses::java_lang_Thread_runGroup)->GetObject(tlsPtr_.opeer);
+  return HasEnded(CleanupDomainOf(group));
 }
 
 }  // namespace art
@@ -4381,9 +4449,68 @@ extern "C" bool art_join_thread_group(JNIEnv* env, jobject group) {
     return false;
   }
   env->CallStaticVoidMethod(art::WellKnownClasses::java_lang_Thread, join, group);
-  if (env->ExceptionCheck()) {
+  return !env->ExceptionCheck();
+}
+
+extern "C" bool art_stop_app(JNIEnv* env, jobject group) {
+  art::Runtime* runtime = art::Runtime::Current();
+  if (!runtime->IsOneProcess()) {
     return false;
   }
-  art::Thread::Current()->SetEmbedderTagFromGroup(env, group);
+  art::ScopedObjectAccess soa(env);
+  art::ObjPtr<art::mirror::Object> thread_group = soa.Decode<art::mirror::Object>(group);
+  void* tag = art::EmbedderTagOf(thread_group);
+  art::ObjPtr<art::mirror::Object> domain = art::CleanupDomainOf(thread_group);
+  if (tag == nullptr || domain == nullptr) {
+    return false;
+  }
+  // before the look through the list (Thread::TakeEmbedderTag)
+  art::jni::DecodeArtField(art::WellKnownClasses::java_lang_ref_CleanupDomain_ended)
+      ->SetBoolean</*kTransactionActive=*/ false>(domain, JNI_TRUE);
+  art::MutexLock mu(soa.Self(), *art::Locks::thread_list_lock_);
+  for (art::Thread* thread : runtime->GetThreadList()->GetList()) {
+    if (thread->GetEmbedderTag() == tag) {
+      thread->AtomicSetFlag(art::kStopping);
+    }
+  }
   return true;
+}
+
+extern "C" bool art_stop_current_thread() {
+  art::Thread* self = art::Thread::Current();
+  if (self == nullptr || !art::Runtime::Current()->IsOneProcess() ||
+      self->GetEmbedderTag() == nullptr) {
+    return false;
+  }
+  self->AtomicSetFlag(art::kStopping);
+  return true;
+}
+
+extern "C" bool art_thread_is_stopping() {
+  art::Thread* self = art::Thread::Current();
+  return self != nullptr && self->ReadFlag(art::kStopping);
+}
+
+extern "C" size_t art_app_threads(JNIEnv* env, const void* tag,
+                                  void (*visit)(const char* name, void* data), void* data) {
+  if (!art::Runtime::Current()->IsOneProcess()) {
+    return 0;
+  }
+  std::vector<std::string> names;
+  {
+    art::ScopedObjectAccess soa(env);
+    art::MutexLock mu(soa.Self(), *art::Locks::thread_list_lock_);
+    for (art::Thread* thread : art::Runtime::Current()->GetThreadList()->GetList()) {
+      if (thread->GetEmbedderTag() != tag) {
+        continue;
+      }
+      names.push_back(thread->GetNameOfPeer());
+    }
+  }
+  if (visit != nullptr) {
+    for (const std::string& name : names) {
+      visit(name.c_str(), data);
+    }
+  }
+  return names.size();
 }

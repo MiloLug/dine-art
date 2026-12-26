@@ -57,9 +57,9 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   command line, ends its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and
   ends its output with a newline.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
-  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag` and `dine-0007-native-libs` have JNI
-  code of their own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the
-  superproject's :=general-todo::TOOL-14=:).
+  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag`, `dine-0007-native-libs` and
+  `dine-0021-app-runs` have JNI code of their own and a `run` script, `dine-0009-no-dex2oat` a
+  `run` script: Linux-only (the superproject's :=general-todo::TOOL-14=:).
 - `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0020-host-zone` starts more `dalvikvm`s, each with a `TZ` of its own: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.

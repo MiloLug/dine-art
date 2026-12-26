@@ -330,6 +330,8 @@ std::unique_ptr<RuntimeParser> ParsedOptions::MakeParser(bool ignore_unrecognize
           .IntoKey(M::NoDexFileFallback)
       .Define("-Xno-sig-chain")
           .IntoKey(M::NoSigChain)
+      .Define("-Xone-process")
+          .IntoKey(M::OneProcess)
       .Define("--cpu-abilist=_")
           .WithType<std::string>()
           .IntoKey(M::CpuAbiList)
@@ -847,6 +849,8 @@ void ParsedOptions::Usage(const char* fmt, ...) {
   UsageMessage(stream, "  -X[no]image-dex2oat (Whether to create and use a boot image)\n");
   UsageMessage(stream, "  -Xno-dex-file-fallback "
                        "(Don't fall back to dex files without oat files)\n");
+  UsageMessage(stream, "  -Xone-process "
+                       "(The embedder runs several apps in this VM, see art_embedder.h)\n");
   UsageMessage(stream, "  -Xplugin:<library.so> "
                        "(Load a runtime plugin, requires -Xexperimental:runtime-plugins)\n");
   UsageMessage(stream, "  -Xexperimental:runtime-plugins"

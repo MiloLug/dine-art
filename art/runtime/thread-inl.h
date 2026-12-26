@@ -246,7 +246,8 @@ inline ThreadState Thread::TransitionFromSuspendedToRunnable() {
     Locks::mutator_lock_->AssertNotHeld(this);  // Otherwise we starve GC..
     old_state_and_flags.as_int = tls32_.state_and_flags.as_int;
     DCHECK_EQ(old_state_and_flags.as_struct.state, old_state);
-    if (LIKELY(old_state_and_flags.as_struct.flags == 0)) {
+    if (LIKELY(old_state_and_flags.as_struct.flags == 0) ||
+        old_state_and_flags.as_struct.flags == kStopping) {
       // Optimize for the return from native code case - this is the fast path.
       // Atomically change from suspended to runnable if no suspend request pending.
       union StateAndFlags new_state_and_flags;

@@ -141,9 +141,11 @@ struct WellKnownClasses {
   static jfieldID java_lang_Thread_lock;
   static jfieldID java_lang_Thread_name;
   static jfieldID java_lang_Thread_priority;
+  static jfieldID java_lang_Thread_runGroup;
   static jfieldID java_lang_Thread_nativePeer;
   static jfieldID java_lang_Thread_systemDaemon;
   static jfieldID java_lang_Thread_unparkedBeforeStart;
+  static jfieldID java_lang_ThreadGroup_cleanupDomain;
   static jfieldID java_lang_ThreadGroup_embedderTag;
   static jfieldID java_lang_ThreadGroup_groups;
   static jfieldID java_lang_ThreadGroup_ngroups;
@@ -151,6 +153,7 @@ struct WellKnownClasses {
   static jfieldID java_lang_ThreadGroup_name;
   static jfieldID java_lang_ThreadGroup_parent;
   static jfieldID java_lang_ThreadGroup_systemThreadGroup;
+  static jfieldID java_lang_ref_CleanupDomain_ended;
   static jfieldID java_lang_Throwable_cause;
   static jfieldID java_lang_Throwable_detailMessage;
   static jfieldID java_lang_Throwable_stackTrace;

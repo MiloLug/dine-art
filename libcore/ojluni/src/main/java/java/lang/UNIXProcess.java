@@ -90,21 +90,9 @@ final class UNIXProcess extends Process {
      * The thread factory used to create "process reaper" daemon threads.
      */
     private static class ProcessReaperThreadFactory implements ThreadFactory {
-        private final static ThreadGroup group = getRootThreadGroup();
-
-        private static ThreadGroup getRootThreadGroup() {
-            return doPrivileged(new PrivilegedAction<ThreadGroup> () {
-                public ThreadGroup run() {
-                    ThreadGroup root = Thread.currentThread().getThreadGroup();
-                    while (root.getParent() != null)
-                        root = root.getParent();
-                    return root;
-                }});
-        }
-
         public Thread newThread(Runnable grimReaper) {
             // Our thread stack requirement is quite modest.
-            Thread t = new Thread(group, grimReaper, "process reaper", 32768);
+            Thread t = new Thread(grimReaper, "process reaper", 32768);
             t.setDaemon(true);
             // A small attempt (probably futile) to avoid priority inversion
             t.setPriority(Thread.MAX_PRIORITY);

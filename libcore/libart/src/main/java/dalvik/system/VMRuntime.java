@@ -485,4 +485,11 @@ public final class VMRuntime {
     public static native void setProcessPackageName(String packageName);
 
     public static native void setProcessDataDirectory(String dataDir);
+
+    /**
+     * Whether the VM was made with -Xone-process: an embedder runs several apps in it.
+     * {@link java.lang.ref.CleanupDomain#ONE_PROCESS} holds the answer.
+     */
+    @FastNative
+    public static native boolean isOneProcess();
 }

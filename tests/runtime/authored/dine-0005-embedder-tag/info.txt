@@ -1,2 +1,3 @@
 A thread's embedder tag (art_embedder.h) follows its ThreadGroup: threads constructed in a group, its subgroups,
 JNI attaches with the group or with the default attach group, and a thread that joins a group.
+Without -Xone-process nothing can be stopped or listed; dine-0021-app-runs has the cases with it.

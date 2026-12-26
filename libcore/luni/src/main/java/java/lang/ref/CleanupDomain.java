@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 package java.lang.ref;
 
+import dalvik.system.VMRuntime;
 import javax.net.ssl.HostnameVerifier;
 import sun.misc.Cleaner;
 
 /**
  * One app's cleanup thread, in the app's ThreadGroup: it runs the finalizers and Cleaners of the
  * app's objects, so they see the app and a slow one holds up only that app. An object belongs to
- * its class loader's domain ({@link Owner}), else to the domain of its creating thread's group,
+ * its class loader's domain ({@link Owner}), else to the domain of its creating thread's run,
  * else to none (ART's daemons clean it). The thread starts with the first object to clean and
  * exits after IDLE_MILLIS without one.
  *
@@ -22,6 +23,9 @@ public final class CleanupDomain {
         CleanupDomain cleanupDomain();
     }
 
+    /** Whether the VM option -Xone-process is set: the embedder runs several apps in this VM. */
+    public static final boolean ONE_PROCESS = VMRuntime.isOneProcess();
+
     private static final long IDLE_MILLIS = 10_000;
     private static volatile boolean any;
 
@@ -34,6 +38,7 @@ public final class CleanupDomain {
     private final Object lock = new Object();
     private Thread thread; // null while idle; guarded by lock
     private boolean signalled; // an enqueue since the thread last found both queues empty
+    private volatile boolean ended; // set by ART's art_stop_app, never cleared
 
     /** The domain of group's threads and of the subgroups made after it. */
     public CleanupDomain(ThreadGroup group) {
@@ -42,9 +47,14 @@ public final class CleanupDomain {
         group.setCleanupDomain(this);
     }
 
-    /** Whether this VM has run apps: a thread without a domain may then be any app's. */
+    /** Whether this VM has loaded apps: a thread without a domain may then be any app's. */
     public static boolean any() {
         return any;
+    }
+
+    /** Whether this run of the app has ended: no code of it runs any more. */
+    public boolean hasEnded() {
+        return ended;
     }
 
     static final class Queue extends ReferenceQueue<Object> {
@@ -79,6 +89,9 @@ public final class CleanupDomain {
 
     // after the reference is on its queue: run() polls again after each signal, so none is missed
     void enqueued() {
+        // Objects of shared classes stay uncleaned with the app's: a present limit (:=MA3::T8=:).
+        if (ended)
+            return;
         synchronized (lock) {
             signalled = true;
             if (thread != null) {
@@ -99,7 +112,7 @@ public final class CleanupDomain {
     }
 
     private void run() {
-        while (true) {
+        while (!ended) {
             Reference<?> reference = finalizers.poll();
             if (reference != null) {
                 Daemons.finalizeReference((FinalizerReference<?>) reference);

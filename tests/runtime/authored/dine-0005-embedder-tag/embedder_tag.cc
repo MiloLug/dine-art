@@ -56,6 +56,16 @@ jboolean JoinGroup(JNIEnv *env, jclass, jobject group) {
   return art_join_thread_group(env, group);
 }
 
+jboolean Stop(JNIEnv *env, jclass, jobject group) { return art_stop_app(env, group); }
+
+jboolean StopCurrent(JNIEnv *, jclass) {
+  return art_stop_current_thread() || art_thread_is_stopping();
+}
+
+jlong CountThreads(JNIEnv *env, jclass, jlong tag) {
+  return art_app_threads(env, reinterpret_cast<const void *>(tag), [](const char *, void *) {}, nullptr);
+}
+
 const JNINativeMethod kMethods[] = {
     {const_cast<char *>("setTag"), const_cast<char *>("(Ljava/lang/ThreadGroup;J)V"),
      reinterpret_cast<void *>(SetTag)},
@@ -67,6 +77,12 @@ const JNINativeMethod kMethods[] = {
      reinterpret_cast<void *>(SetAttachGroup)},
     {const_cast<char *>("joinGroup"), const_cast<char *>("(Ljava/lang/ThreadGroup;)Z"),
      reinterpret_cast<void *>(JoinGroup)},
+    {const_cast<char *>("stop"), const_cast<char *>("(Ljava/lang/ThreadGroup;)Z"),
+     reinterpret_cast<void *>(Stop)},
+    {const_cast<char *>("stopCurrent"), const_cast<char *>("()Z"),
+     reinterpret_cast<void *>(StopCurrent)},
+    {const_cast<char *>("countThreads"), const_cast<char *>("(J)J"),
+     reinterpret_cast<void *>(CountThreads)},
 };
 
 }  // namespace

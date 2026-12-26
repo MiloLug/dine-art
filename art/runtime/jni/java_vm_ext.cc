@@ -1253,6 +1253,9 @@ extern "C" void art_register_jni_symbols(const char* library, const char* const*
 }
 
 extern "C" bool art_set_default_attach_group(JNIEnv* env, jobject group) {
+  if (art::Runtime::Current()->IsOneProcess()) {
+    return false;
+  }
   jobject ref = env->NewGlobalRef(group);
   jobject none = nullptr;
   if (!art::gDefaultAttachGroup.compare_exchange_strong(none, ref)) {

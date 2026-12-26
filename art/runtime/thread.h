@@ -122,6 +122,8 @@ enum ThreadFlag {
   kCheckpointRequest = 2,  // Request that the thread do some checkpoint work and then continue.
   kEmptyCheckpointRequest = 4,  // Request that the thread do empty checkpoint and then continue.
   kActiveSuspendBarrier = 8,  // Register that at least 1 suspend barrier needs to be passed.
+  kStopping = 16,  // The thread is to stop (art_embedder.h): its run of an app has ended, or it has
+                  // marked itself. Never cleared.
 };
 
 enum class StackedShadowFrameType {
@@ -968,7 +970,13 @@ class Thread {
     return embedder_tag_;
   }
 
-  void SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group);
+  // Moves this attached thread, the calling one, into the run of an app that thread_group belongs
+  // to, null for none. False, and nothing changes, when that run has ended or this thread is to stop.
+  bool TakeEmbedderTag(JNIEnv* env, jobject thread_group);
+
+  // Another thread's name, for a caller that holds thread_list_lock_: the native copy that
+  // GetThreadName reads is a std::string which its thread may be changing.
+  std::string GetNameOfPeer() const REQUIRES_SHARED(Locks::mutator_lock_);
 
   // Returns true if the thread is allowed to load java classes.
   bool CanLoadClasses() const;
@@ -1354,6 +1362,11 @@ class Thread {
   void DumpFromGdb() const REQUIRES_SHARED(Locks::mutator_lock_);
 
   static void* CreateCallback(void* arg);
+
+  void SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group);
+
+  // Whether the run of an app that this started thread was made in has ended.
+  bool HasRunEnded() REQUIRES_SHARED(Locks::mutator_lock_);
 
   void HandleUncaughtExceptions(ScopedObjectAccessAlreadyRunnable& soa)
       REQUIRES_SHARED(Locks::mutator_lock_);
@@ -1798,7 +1811,8 @@ class Thread {
   // True if the thread is some form of runtime thread (ex, GC or JIT).
   bool is_runtime_thread_;
 
-  // Plain member, outside the structs compiled code reads: a signal handler reads it.
+  // Plain member, outside the structs compiled code reads: a signal handler reads it. With
+  // -Xone-process it changes only under thread_list_lock_ once the thread is in the thread list.
   void* embedder_tag_;
 
   friend class Dbg;  // For SetStateUnsafe.

@@ -164,6 +164,11 @@ class Runtime {
     return is_zygote_;
   }
 
+  // Whether an embedder runs several apps in this VM (art_embedder.h).
+  bool IsOneProcess() const {
+    return one_process_;
+  }
+
   bool IsSystemServer() const {
     return is_system_server_;
   }
@@ -1082,6 +1087,9 @@ class Runtime {
   // disabled. Tools like dex2oat don't need them. This enables
   // building a statically link version of dex2oat.
   bool no_sig_chain_;
+
+  // -Xone-process
+  bool one_process_;
 
   // Force the use of native bridge even if the app ISA matches the runtime ISA.
   bool force_native_bridge_;

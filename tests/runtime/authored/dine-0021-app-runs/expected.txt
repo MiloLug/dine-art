@@ -1,0 +1,50 @@
+members
+ a's thread: true
+ made by it without a group: true
+ made in a subgroup: true
+ group: system
+ made in the parent group: true
+ made by that one: true
+ made in a group beside its own: true
+ made in b's group: true
+ libcore's own thread is of no app: true
+objects
+ made in a subgroup: finalized in a
+ made in a group of no app: finalized in a
+ of a package that doesn't run: finalized in a
+ of an ended run: finalized in null
+ of the other run: finalized in b
+ended
+ in: true true true
+ a's threads: [attached, attached]
+ stop: true, again: true
+ a's threads: stops, stops
+ b's thread: goes on
+ a's threads: []
+ the app of java.lang.ThreadGroup[name=a,maxpri=10] has ended
+ the app of java.lang.ThreadGroup[name=a,maxpri=10] has ended
+ the app of java.lang.ThreadGroup[name=sub,maxpri=10] has ended
+ the app of java.lang.ThreadGroup[name=a,maxpri=10] has ended
+ threads that ran: 0
+ attached late: false
+ joined late: false, tag 0, goes on
+ b's thread that marks itself: stops, one beside it: goes on
+ b's new thread: true
+refusals
+ stop a group of no app: false
+ stop a thread of no app: false false
+ a default group for attaches: false
+race
+ threads that escaped: 0
+ refused starts, attaches, joins: true true true
+ b's new thread: true
+members
+ a's thread: true
+ made by it without a group: true
+ made in a subgroup: true
+ group: system
+ made in the parent group: true
+ made by that one: true
+ made in a group beside its own: true
+ made in b's group: true
+ libcore's own thread is of no app: true

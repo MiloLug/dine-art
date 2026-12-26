@@ -615,3 +615,4 @@ dine-0017-https-names
 dine-0018-default-verifier
 dine-0019-timezone
 dine-0020-host-zone
+dine-0021-app-runs
