@@ -72,11 +72,22 @@ class Monitor {
   // NO_THREAD_SAFETY_ANALYSIS for mon->Lock.
   static ObjPtr<mirror::Object> MonitorEnter(Thread* thread,
                                              ObjPtr<mirror::Object> obj,
-                                             bool trylock)
+                                             bool trylock,
+                                             ArtMethod* interpreted = nullptr)
       EXCLUSIVE_LOCK_FUNCTION(obj.Ptr())
       NO_THREAD_SAFETY_ANALYSIS
       REQUIRES(!Roles::uninterruptible_)
       REQUIRES_SHARED(Locks::mutator_lock_);
+
+  // The interpreter's monitor-enter in method. False, and the monitor isn't owned, when the calling
+  // thread is stopping (app_stop.h) and gives up a monitor that another thread owns.
+  static bool TryEnterForInterpreter(Thread* self, ObjPtr<mirror::Object> obj, ArtMethod* method)
+      NO_THREAD_SAFETY_ANALYSIS
+      REQUIRES(!Roles::uninterruptible_)
+      REQUIRES_SHARED(Locks::mutator_lock_);
+
+  // Lets every thread that waits to own this monitor look again whether it goes on waiting.
+  void WakeContenders(Thread* self) REQUIRES(!monitor_lock_);
 
   // NO_THREAD_SAFETY_ANALYSIS for mon->Unlock.
   static bool MonitorExit(Thread* thread, ObjPtr<mirror::Object> obj)
@@ -224,8 +235,10 @@ class Monitor {
       REQUIRES(monitor_lock_)
       REQUIRES_SHARED(Locks::mutator_lock_);
 
+  // interpreted: the method of an interpreter's monitor-enter, which a stopping thread may leave:
+  // false, then, and the monitor isn't owned.
   template<LockReason reason = LockReason::kForLock>
-  void Lock(Thread* self)
+  bool Lock(Thread* self, ArtMethod* interpreted = nullptr)
       REQUIRES(!monitor_lock_)
       REQUIRES_SHARED(Locks::mutator_lock_);
 

@@ -25,6 +25,7 @@
 #include <memory>
 #include <string>
 
+#include "app_stop.h"
 #include "base/atomic.h"
 #include "base/enums.h"
 #include "base/locks.h"
@@ -974,6 +975,24 @@ class Thread {
   // to, null for none. False, and nothing changes, when that run has ended or this thread is to stop.
   bool TakeEmbedderTag(JNIEnv* env, jobject thread_group);
 
+  // One kick of a thread that ends (app_stop.h): an interrupt that is repeated while the thread
+  // hasn't used up the last one. True when it had.
+  bool KickInterrupt(Thread* self) REQUIRES(!wait_mutex_);
+
+  // Makes a thread of the VM's own one of the run with this tag. TakeEmbedderTag refuses that for
+  // a run that has ended.
+  void SetEmbedderTag(void* tag) REQUIRES(Locks::thread_list_lock_) {
+    embedder_tag_ = tag;
+  }
+
+  // The thread is the caller or suspended by it, and its run has ended: from here on it carries the
+  // run's ThreadDeath, which stays set (app_stop.h).
+  void MarkAsStopping() REQUIRES_SHARED(Locks::mutator_lock_);
+
+  StopState* GetStopState() {
+    return &stop_state_;
+  }
+
   // Another thread's name, for a caller that holds thread_list_lock_: the native copy that
   // GetThreadName reads is a std::string which its thread may be changing.
   std::string GetNameOfPeer() const REQUIRES_SHARED(Locks::mutator_lock_);
@@ -1814,6 +1833,8 @@ class Thread {
   // Plain member, outside the structs compiled code reads: a signal handler reads it. With
   // -Xone-process it changes only under thread_list_lock_ once the thread is in the thread list.
   void* embedder_tag_;
+
+  StopState stop_state_;
 
   friend class Dbg;  // For SetStateUnsafe.
   friend class gc::collector::SemiSpace;  // For getting stack traces.

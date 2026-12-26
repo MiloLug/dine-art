@@ -99,6 +99,13 @@ class ThreadList {
                !Locks::thread_list_lock_,
                !Locks::thread_suspend_count_lock_);
 
+  // The same for the calling, runnable thread self, which lets others suspend it while it waits, with
+  // a time limit of its own. The caller resumes the thread. Null for a thread that has ended, and
+  // with timed_out set for one that didn't reach a suspend point in time.
+  Thread* SuspendThreadWithin(Thread* self, uint32_t thread_id, uint64_t timeout_ns, bool* timed_out)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::thread_list_lock_, !Locks::thread_suspend_count_lock_);
+
   // Find an existing thread (or self) by its thread id (not tid).
   Thread* FindThreadByThreadId(uint32_t thread_id) REQUIRES(Locks::thread_list_lock_);
 

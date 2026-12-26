@@ -73,7 +73,10 @@ static inline void DoMonitorEnter(Thread* self, ShadowFrame* frame, ObjPtr<mirro
   DCHECK(!ref.IsNull());
   StackHandleScope<1> hs(self);
   Handle<mirror::Object> h_ref(hs.NewHandle(ref));
-  h_ref->MonitorEnter(self);
+  if (UNLIKELY(!Monitor::TryEnterForInterpreter(self, h_ref.Get(), frame->GetMethod()))) {
+    self->SetException(Runtime::Current()->GetPreAllocatedThreadDeath());
+    return;
+  }
   DCHECK(self->HoldsLock(h_ref.Get()));
   if (UNLIKELY(self->IsExceptionPending())) {
     bool unlocked = h_ref->MonitorExit(self);

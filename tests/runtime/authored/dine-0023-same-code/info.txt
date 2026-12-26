@@ -1,0 +1,2 @@
+A run of an app ends (art_stop_app, -Xone-process) and the same dex starts again as a new run, ten times, beside another
+run of that dex and beside a thread of the first run that hangs in a native read.

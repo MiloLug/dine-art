@@ -25,7 +25,9 @@ $(conscrypt_blocklist): $(conscrypt_blocklist_src)
 include $(CLEAR_VARS)
 LOCAL_MODULE := conscrypt-hostdex
 LOCAL_MODULE_TAGS := optional
-LOCAL_SRC_FILES := $(call all-java-files-under,common/src/main/java platform/src/main/java publicapi/src/main/java)
+# StatsLogImpl: unused here (Platform.getStatsLog), and its initializer starts a thread for good.
+LOCAL_SRC_FILES := $(filter-out %/metrics/StatsLogImpl.java, \
+  $(call all-java-files-under,common/src/main/java platform/src/main/java publicapi/src/main/java))
 LOCAL_GENERATED_SOURCES := $(conscrypt_constants) $(conscrypt_blocklist)
 LOCAL_JARJAR_RULES := $(LOCAL_PATH)/jarjar-rules.txt
 LOCAL_REQUIRED_MODULES := libjavacrypto

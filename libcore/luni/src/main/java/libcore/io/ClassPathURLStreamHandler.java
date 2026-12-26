@@ -53,6 +53,14 @@ public class ClassPathURLStreamHandler extends Handler {
   }
 
   /**
+   * The handler of the jar file's own URL. Null: the VM's usual choice, which asks the
+   * {@link java.net.URLStreamHandlerFactory}.
+   */
+  public URLStreamHandler fileHandler() {
+    return null;
+  }
+
+  /**
    * Returns a URL backed by this stream handler for the named resource, or {@code null} if the
    * entry cannot be found under the exact name presented.
    */

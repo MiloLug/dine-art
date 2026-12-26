@@ -44,6 +44,9 @@ public final class Daemons {
         FinalizerDaemon.INSTANCE.start();
         FinalizerWatchdogDaemon.INSTANCE.start();
         HeapTaskDaemon.INSTANCE.start();
+        if (VMRuntime.isOneProcess()) {
+            SharedInitializers.run();
+        }
     }
 
     public static void startPostZygoteFork() {

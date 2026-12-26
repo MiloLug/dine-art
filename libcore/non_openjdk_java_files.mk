@@ -72,6 +72,7 @@ non_openjdk_javadoc_files := \
   dalvik/src/main/java/dalvik/system/ZygoteHooks.java \
   libart/src/main/java/java/lang/AndroidHardcodedSystemProperties.java \
   libart/src/main/java/java/lang/Daemons.java \
+  libart/src/main/java/java/lang/SharedInitializers.java \
   libart/src/main/java/java/lang/DexCache.java \
   libart/src/main/java/java/lang/invoke/ArrayElementVarHandle.java \
   libart/src/main/java/java/lang/invoke/ByteArrayViewVarHandle.java \

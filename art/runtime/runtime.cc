@@ -1658,6 +1658,14 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
                                     "no stack trace available");
   }
 
+  if (one_process_) {
+    CreatePreAllocatedException(self,
+                                this,
+                                &pre_allocated_ThreadDeath_,
+                                "Ljava/lang/ThreadDeath;",
+                                "the app's run has ended");
+  }
+
   // Runtime initialization is largely done now.
   // We load plugins first since that can modify the runtime state slightly.
   // Load all plugins
@@ -2130,6 +2138,10 @@ mirror::Throwable* Runtime::GetPreAllocatedOutOfMemoryErrorWhenHandlingStackOver
   return oome;
 }
 
+mirror::Throwable* Runtime::GetPreAllocatedThreadDeath() {
+  return pre_allocated_ThreadDeath_.Read();
+}
+
 mirror::Throwable* Runtime::GetPreAllocatedNoClassDefFoundError() {
   mirror::Throwable* ncdfe = pre_allocated_NoClassDefFoundError_.Read();
   if (ncdfe == nullptr) {
@@ -2187,6 +2199,7 @@ void Runtime::VisitNonThreadRoots(RootVisitor* visitor) {
   pre_allocated_OutOfMemoryError_when_handling_stack_overflow_
       .VisitRootIfNonNull(visitor, RootInfo(kRootVMInternal));
   pre_allocated_NoClassDefFoundError_.VisitRootIfNonNull(visitor, RootInfo(kRootVMInternal));
+  pre_allocated_ThreadDeath_.VisitRootIfNonNull(visitor, RootInfo(kRootVMInternal));
   VisitImageRoots(visitor);
   verifier::ClassVerifier::VisitStaticRoots(visitor);
   VisitTransactionRoots(visitor);

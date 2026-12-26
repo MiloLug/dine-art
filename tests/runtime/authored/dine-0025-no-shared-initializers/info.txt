@@ -1,0 +1,1 @@
+Without -Xone-process java.lang.SharedInitializers is not run: an app alone in its process doesn't pay for it.

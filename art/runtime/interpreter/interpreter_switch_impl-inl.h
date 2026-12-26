@@ -110,6 +110,27 @@ class InstructionHandler {
     return true;
   }
 
+  // Whether the pending exception ends the app's frame without its handlers; the frame's monitors
+  // are released then.
+  NO_INLINE WARN_UNUSED static bool PopEndedFrame(SwitchImplContext* ctx,
+                                                  Thread* self,
+                                                  ShadowFrame& shadow_frame,
+                                                  const instrumentation::Instrumentation* instr)
+      REQUIRES_SHARED(Locks::mutator_lock_) {
+    if (LIKELY(!app_stop::PopsFrame(self, shadow_frame))) {
+      return false;
+    }
+    app_stop::ReleaseMonitors(self, &shadow_frame);
+    if (instr != nullptr && instr->HasMethodUnwindListeners()) {
+      instr->MethodUnwindEvent(self,
+                               shadow_frame.GetThisObject(),
+                               shadow_frame.GetMethod(),
+                               shadow_frame.GetDexPC());
+    }
+    ctx->result = JValue(); /* Handled in caller. */
+    return true;
+  }
+
   NO_INLINE WARN_UNUSED bool HandlePendingExceptionWithInstrumentationImpl(
       const instrumentation::Instrumentation* instr)
       REQUIRES_SHARED(Locks::mutator_lock_) {
@@ -118,6 +139,11 @@ class InstructionHandler {
     if (!CheckForceReturn()) {
       return false;
     }
+    if (UNLIKELY(PopEndedFrame(ctx, self, shadow_frame, instr))) {
+      exit_interpreter_loop = true;
+      return false;  // Return to caller.
+    }
+    app_stop::MayEndInterruption(self);
     if (!MoveToExceptionHandler(self, shadow_frame, instr)) {
       /* Structured locking is to be enforced for abnormal termination, too. */
       DoMonitorCheckOnExit<do_assignability_check>(self, &shadow_frame);
@@ -286,13 +312,31 @@ class InstructionHandler {
     return true;
   }
 
+  // The suspend check of a backward branch: whether the frame has ended in it.
+  NO_INLINE WARN_UNUSED static bool CheckBackwardBranch(
+      SwitchImplContext* ctx,
+      Thread* self,
+      ShadowFrame& shadow_frame,
+      const instrumentation::Instrumentation* instr) REQUIRES_SHARED(Locks::mutator_lock_) {
+    self->AllowThreadSuspension();
+    if (LIKELY(!self->ReadFlag(kStopping)) || !self->ObserveAsyncException()) {
+      return false;
+    }
+    bool pops = PopEndedFrame(ctx, self, shadow_frame, instr);
+    DCHECK(pops);  // only an app's frame observes it
+    return pops;
+  }
+
   ALWAYS_INLINE void HandleBackwardBranch(int32_t offset)
       REQUIRES_SHARED(Locks::mutator_lock_) {
     if (IsBackwardBranch(offset)) {
       HotnessUpdate();
       /* Record new dex pc early to have consistent suspend point at loop header. */
       shadow_frame.SetDexPC(inst->GetDexPc(Insns()));
-      self->AllowThreadSuspension();
+      if (UNLIKELY(self->TestAllFlags()) &&
+          UNLIKELY(CheckBackwardBranch(ctx, self, shadow_frame, instrumentation))) {
+        exit_interpreter_loop = true;
+      }
     }
   }
 
@@ -768,8 +812,22 @@ class InstructionHandler {
     }
   }
 
+  // For a stopping thread: it looks for the monitors it still holds, so the frame has to be past
+  // the instruction first. Static, as an out-of-line function must never get `this`: the address of
+  // inst would escape, and every handler of the interpreter would keep it in memory.
+  NO_INLINE static bool AfterMonitorExit(Thread* self,
+                                         ShadowFrame& shadow_frame,
+                                         uint32_t next_dex_pc,
+                                         ObjPtr<mirror::Object> obj)
+      REQUIRES_SHARED(Locks::mutator_lock_) {
+    shadow_frame.SetDexPC(next_dex_pc);
+    app_stop::MonitorReleased(self, obj);
+    return !self->ObserveAsyncException();
+  }
+
   ALWAYS_INLINE void MONITOR_EXIT() REQUIRES_SHARED(Locks::mutator_lock_) {
-    if (!HandleAsyncException()) {
+    const bool stopping = self->ReadFlag(kStopping);
+    if (LIKELY(!stopping) && !HandleAsyncException()) {
       return;
     }
     ObjPtr<mirror::Object> obj = shadow_frame.GetVRegReference(inst->VRegA_11x(inst_data));
@@ -778,6 +836,12 @@ class InstructionHandler {
       HANDLE_PENDING_EXCEPTION();
     } else {
       DoMonitorExit<do_assignability_check>(self, &shadow_frame, obj);
+      if (UNLIKELY(stopping) && !self->IsExceptionPending() &&
+          !AfterMonitorExit(self, shadow_frame, inst->Next_1xx()->GetDexPc(Insns()),
+                            shadow_frame.GetVRegReference(inst->VRegA_11x(inst_data)))) {
+        HANDLE_PENDING_EXCEPTION();
+        return;
+      }
       POSSIBLY_HANDLE_PENDING_EXCEPTION(self->IsExceptionPending(), Next_1xx);
     }
   }

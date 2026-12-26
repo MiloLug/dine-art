@@ -1106,6 +1106,47 @@ Thread* ThreadList::SuspendThreadByThreadId(uint32_t thread_id,
   }
 }
 
+Thread* ThreadList::SuspendThreadWithin(Thread* self,
+                                        uint32_t thread_id,
+                                        uint64_t timeout_ns,
+                                        bool* timed_out) {
+  const uint64_t end = NanoTime() + timeout_ns;
+  Thread* raised = nullptr;
+  *timed_out = false;
+  while (true) {
+    {
+      MutexLock mu(self, *Locks::thread_list_lock_);
+      Thread* thread = FindThreadByThreadId(thread_id);
+      if (thread == nullptr) {
+        CHECK(raised == nullptr);  // a thread with a raised count can't leave the list
+        return nullptr;
+      }
+      MutexLock suspend_count_mu(self, *Locks::thread_suspend_count_lock_);
+      // A thread that is to be suspended itself raises no other's count: the two could wait for
+      // each other.
+      if (raised == nullptr && self->GetSuspendCount() == 0) {
+        bool updated = thread->ModifySuspendCount(self, +1, nullptr, SuspendReason::kInternal);
+        CHECK(updated);
+        raised = thread;
+      }
+      if (raised != nullptr && raised->IsSuspended()) {
+        return raised;
+      }
+      if (NanoTime() >= end) {
+        if (raised != nullptr) {
+          bool updated = raised->ModifySuspendCount(self, -1, nullptr, SuspendReason::kInternal);
+          CHECK(updated);
+          Thread::resume_cond_->Broadcast(self);
+        }
+        *timed_out = true;
+        return nullptr;
+      }
+    }
+    ScopedThreadSuspension sts(self, kWaitingForCheckPointsToRun);
+    usleep(50);
+  }
+}
+
 Thread* ThreadList::FindThreadByThreadId(uint32_t thread_id) {
   for (const auto& thread : list_) {
     if (thread->GetThreadId() == thread_id) {

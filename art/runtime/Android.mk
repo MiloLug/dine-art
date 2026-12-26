@@ -221,6 +221,8 @@ libart_defaults_SRCS     =  \
         thread_linux.cc \
         aot_class_linker.cc \
         art_field.cc \
+        app_stop.cc \
+        app_stop_check.cc \
         art_method.cc \
         backtrace_helper.cc \
         barrier.cc \

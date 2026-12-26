@@ -1882,6 +1882,10 @@ bool MethodVerifier<kVerifierDebug>::CodeFlowVerifyMethod() {
         }
       }
     }
+    if (Runtime::Current()->IsOneProcess() && work_line_->HasLostMonitor()) {
+      // The method counts its locks, so that app_stop finds the object. The code itself is valid.
+      encountered_failure_types_ |= VERIFY_ERROR_LOCKING;
+    }
     if (!CodeFlowVerifyInstruction(&start_guess)) {
       std::string prepend(dex_file_->PrettyMethod(dex_method_idx_));
       prepend += " failed to verify: ";
@@ -5244,6 +5248,8 @@ MethodVerifier::FailureData MethodVerifier::VerifyMethod(Thread* self,
       }
       if ((verifier.encountered_failure_types_ & VerifyError::VERIFY_ERROR_LOCKING) != 0) {
         method->SetMustCountLocks();
+        // Only the interpreter with access checks counts, and a class without failures skips those.
+        result.kind = FailureKind::kSoftFailure;
       }
     }
   } else {

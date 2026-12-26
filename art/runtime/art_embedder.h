@@ -32,16 +32,31 @@ bool art_join_thread_group(JNIEnv *env, jobject group);
 bool art_set_default_attach_group(JNIEnv *env, jobject group);
 
 /* Ends the run of the app that group is of, for good. From here on Thread.start throws in it, a
- * thread that was just started ends without its run(), joins and JNI attaches to it fail, no code of
- * the app runs to clean up its objects, and its live threads count as stopping. Any attached thread
- * may call it, any number of times. False without -Xone-process and for a group without a tag or a
- * CleanupDomain. */
+ * thread that was just started ends without its run(), joins and JNI attaches to it fail, and no
+ * code of the app runs to clean up its objects. Its live threads unwind out of the app's methods
+ * without running a catch or finally of them; shared code on the way sees a ThreadDeath and cleans
+ * up as for any exception. A thread that has locked an object other apps can reach goes on until it
+ * releases it, for at most five seconds, and one in the initializer of a shared class until that is
+ * done. The call returns at once and a thread of ART's own wakes the threads that wait: poll
+ * art_app_threads for the end. One that is still there after seven seconds is logged and is left
+ * over: native code that doesn't return, an endless initializer.
+ * Present limits (MA4): a left-over thread keeps the shared objects it has locked. An object that
+ * only a chain of more than four references or a weak one connects to a shared class doesn't count as
+ * shared, so a thread can end in the middle of a block on it. After a shared method returns, a method
+ * of the app goes on until its next call, backward branch or caught exception. An app's native method
+ * that a shared method calls in a loop is called on.
+ * Any attached thread may call it, any number of times. False without -Xone-process and for a group
+ * without a tag or a CleanupDomain. */
 bool art_stop_app(JNIEnv *env, jobject group);
 
-/* Marks the calling thread as stopping. False without -Xone-process and for a thread without a tag. */
+/* Ends the calling thread as art_stop_app ends the threads of a run, but doesn't let locked objects
+ * hold it back. It unwinds once the caller has returned to Java. Does not return when the
+ * initializer of a shared class is on its stack: record the run's end before the call and hold no
+ * lock that others need. False without -Xone-process and for a thread without a tag. */
 bool art_stop_current_thread(void);
 
-/* Whether the calling thread's run has ended, or the thread has marked itself. */
+/* Whether the calling thread is unwinding: native code should return to Java and call no more of it.
+ * False while a locked object or an initializer holds the thread back, since calls work then. */
 bool art_thread_is_stopping(void);
 
 /* The number of live threads with this tag, 0 without -Xone-process. visit, if not NULL, then gets

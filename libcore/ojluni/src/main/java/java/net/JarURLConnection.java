@@ -27,6 +27,7 @@ package java.net;
 
 import java.io.IOException;
 import java.util.jar.JarFile;
+import libcore.io.ClassPathURLStreamHandler;
 import java.util.jar.JarEntry;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
@@ -172,7 +173,11 @@ public abstract class JarURLConnection extends URLConnection {
             throw new MalformedURLException("no !/ found in url spec:" + spec);
         }
 
-        jarFileURL = new URL(spec.substring(0, separator++));
+        // Android-changed: the handler of a boot class path resource says who handles its jar.
+        // jarFileURL = new URL(spec.substring(0, separator++));
+        jarFileURL = new URL(null, spec.substring(0, separator++),
+                url.handler instanceof ClassPathURLStreamHandler
+                        ? ((ClassPathURLStreamHandler) url.handler).fileHandler() : null);
         entryName = null;
 
         /* if ! is the last letter of the innerURL, entryName is null */

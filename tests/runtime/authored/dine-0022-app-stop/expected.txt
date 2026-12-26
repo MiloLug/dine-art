@@ -1,0 +1,100 @@
+LoopGoto: ended before the deadline
+LoopIf: ended before the deadline
+LoopSwitch: ended before the deadline
+LoopCatch: ended before the deadline
+EntryRunnable: ended before the deadline
+EntryStream: ended before the deadline
+EntryIterator: ended before the deadline
+EntryReflection: ended before the deadline [threw java.lang.reflect.InvocationTargetException]
+EntryProxy: ended before the deadline
+DeepStack: ended before the deadline
+AppInit: ended before the deadline
+Garbage: ended before the deadline
+PrivateMonitor: ended before the deadline
+DeepLocks: ended before the deadline
+ManyThreads: ended before the deadline
+Polymorphic: 0 null
+Custom: 0 null
+AttachedCalls: ended before the deadline
+AttachRace: 0 attached to an ended run
+LoopGoto: ended before the deadline
+StaysRunnable: 1 meanwhile, the call took no time
+StaysRunnable: ended
+LoopGoto: ended before the deadline
+LoopIf: ended before the deadline
+Wait: ended before the deadline [threw java.lang.InterruptedException]
+Sleep: ended before the deadline [threw java.lang.InterruptedException]
+Park: ended before the deadline
+PoolWorkers: ended before the deadline
+SleepWithOverride: ended before the deadline
+ReadChannel: ended before the deadline [threw java.nio.channels.ClosedByInterruptException]
+Select: ended before the deadline
+WaitForBarrier: ended before the deadline [threw java.lang.InterruptedException]
+LateBarrier: ended before the deadline [threw java.lang.InterruptedException]
+LoopGoto: ended before the deadline
+ReadChannel: ended [threw java.nio.channels.ClosedByInterruptException, threw java.nio.channels.ClosedByInterruptException]
+EnterApp: ended before the deadline
+DeadlockInApp: ended before the deadline
+WaitReacquire: 1 while the monitor is held
+WaitReacquire: ended [threw java.lang.InterruptedException]
+SyncNative: 1 while the monitor is held
+SyncNative: ended
+JniMonitor: 1 while the monitor is held
+JniMonitor: ended
+SharedClassLocked: 1 while the monitor is held
+SharedClassLocked: ended
+class: 1
+shared contender: 100 times
+HeldEnds: ended before the deadline [caught in the block, finally in the block]
+HeldWaits: ended before the deadline [waited]
+HeldSleeps: ended before the deadline [slept]
+HeldSecondMonitor: ended before the deadline [has the second, released the second]
+Recursive: ended before the deadline [held in the caller, held after the inner blocks]
+HeldByNative: 1 in the block
+HeldByNative: ended before the deadline
+UnbalancedEnds: 1 in the block
+UnbalancedEnds: ended before the deadline [threw java.lang.IllegalMonitorStateException: did not unlock monitor on object of type 'java.lang.Object']
+UnbalancedEndless: ended before the deadline
+OwnEndHeld: ended before the deadline
+SwapLocks, EntersShared: ended inside the shared block 0 times
+NativeThrows: ended before the deadline [caught in the block]
+InitSleeps: ended before the deadline
+class: 1
+InitCallsApp: ended before the deadline [handled in the initializer]
+class: 1
+InitAfterStop: ended before the deadline
+class: 1
+InitInterrupted: ended before the deadline
+class: 1
+WaitForInit: 1 while the class initializes, asleep
+WaitForInit: ended before the deadline
+WaitForInitLater: ended before the deadline
+class: 1
+TradeLocks: 2 after the deadline
+EnterInShared: 1, acquired 0
+HeldGroup: ended at the deadline
+HeldEndless: ended at the deadline
+HeldInMap: ended at the deadline
+HeldClass: ended at the deadline
+HeldLiteral: ended at the deadline
+HeldNoHandler: ended at the deadline
+HeldChannel: ended at the deadline [threw java.nio.channels.ClosedByInterruptException]
+DeadlockInShared: ended at the deadline [has both]
+DeadlockOfVectors: ended at the deadline
+DeadlockOfThree: ended at the deadline [has both, has both]
+DeadlockWithInitializer: ended at the deadline [initialized]
+DeadlockWithOther: ended at the deadline [has both, cleaned up]
+EnterInShared: ended
+TradeLocks: ended [traded, traded]
+EnterInShared: acquired 1
+class: 1
+left over: InitEndless 1, InitOwnEnd 1, LeftOverRead 1
+InitEndless: ended
+class: 1
+LeftOverRead: ended
+stop: thread "a thread" of EnterInShared is left over: Blocked in void Shared.enter(java.lang.Object, Probe), below the app's void Apps$EnterInShared.run(Probe)
+stop: thread "a thread" of InitEndless is left over: anywhere in its loop, below the app's void Apps$InitEndless.run(Probe); in the initializer of java.lang.Class<Inits$Endless>
+stop: thread "a thread" of InitOwnEnd is left over: Native in boolean Main.stopCurrent(), below the app's void Apps$InitOwnEnd.lambda$run$0(Probe); in the initializer of java.lang.Class<Inits$OwnEnd>
+stop: thread "a thread" of LeftOverRead is left over: Native in int libcore.io.Linux.readBytes(java.io.FileDescriptor, java.lang.Object, int, int), below the app's void Apps$LeftOverRead.run(Probe); holds a shared java.lang.Object, taken by app code in void Apps$LeftOverRead.run(Probe)
+uncaught: 0
+monitors that nobody will release: 0

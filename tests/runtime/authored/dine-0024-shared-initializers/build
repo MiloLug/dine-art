@@ -1,0 +1,5 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -e
+./default-build "$@"
+python3 scan.py $(ls "${DINE_LINUX_PREFIX:?run the harness through tools/dine}"/lib/java/dex/art/*.jar | grep -v 'junit\|hamcrest') > candidates.txt

@@ -266,6 +266,9 @@ static inline JValue Execute(
       CHECK_EQ(shadow_frame.GetDexPC(), 0u);
       self->AssertNoPendingException();
     }
+    if (UNLIKELY(self->ReadFlag(kStopping)) && self->ObserveAsyncException()) {
+      return JValue();
+    }
     instrumentation::Instrumentation* instrumentation = Runtime::Current()->GetInstrumentation();
     ArtMethod *method = shadow_frame.GetMethod();
 

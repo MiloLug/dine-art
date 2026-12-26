@@ -750,6 +750,11 @@ inline void UnlockJniSynchronizedMethod(jobject locked, Thread* self) {
   }
   // Decode locked object and unlock, before popping local references.
   self->DecodeJObject(locked)->MonitorExit(self);
+  if (UNLIKELY(self->ReadFlag(kStopping)) && !self->IsExceptionPending()) {
+    StackHandleScope<1> hs(self);
+    HandleWrapperObjPtr<mirror::Throwable> h_exception(hs.NewHandleWrapper(&saved_exception));
+    app_stop::MonitorReleased(self, self->DecodeJObject(locked), /*frame_ends=*/ true);
+  }
   if (UNLIKELY(self->IsExceptionPending())) {
     LOG(FATAL) << "Synchronized JNI code returning with an exception:\n"
         << saved_exception->Dump()

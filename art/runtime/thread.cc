@@ -2487,6 +2487,11 @@ void Thread::Destroy() {
 
   if (tlsPtr_.opeer != nullptr) {
     ScopedObjectAccess soa(self);
+    if (ReadFlag(kStopping)) {
+      // The app's code has ended, its handlers too.
+      ClearException();
+      app_stop::ThreadEnds(self);
+    }
     // We may need to call user-supplied managed code, do this before final clean-up.
     HandleUncaughtExceptions(soa);
     RemoveFromThreadGroup(soa);
@@ -2704,10 +2709,29 @@ void Thread::Interrupt(Thread* self) {
     if (tls32_.interrupted.load(std::memory_order_seq_cst)) {
       return;
     }
+    if (UNLIKELY(ReadFlag(kStopping)) && self != this && stop_state_.shared_initializers != 0) {
+      // It could break the class for every app.
+      stop_state_.interrupt_put_aside = true;
+      return;
+    }
     tls32_.interrupted.store(true, std::memory_order_seq_cst);
     NotifyLocked(self);
   }
   Unpark();
+}
+
+bool Thread::KickInterrupt(Thread* self) {
+  bool used_up;
+  {
+    MutexLock mu(self, *wait_mutex_);
+    if (!stop_state_.free) {
+      return false;
+    }
+    used_up = !tls32_.interrupted.exchange(true, std::memory_order_seq_cst);
+    NotifyLocked(self);
+  }
+  Unpark();
+  return used_up;
 }
 
 void Thread::Notify() {
@@ -4284,9 +4308,20 @@ void Thread::SetAsyncException(ObjPtr<mirror::Throwable> new_exception) {
   tlsPtr_.async_exception = new_exception.Ptr();
 }
 
+void Thread::MarkAsStopping() {
+  tlsPtr_.async_exception = Runtime::Current()->GetPreAllocatedThreadDeath();
+  AtomicSetFlag(kStopping);
+}
+
 bool Thread::ObserveAsyncException() {
   DCHECK(this == Thread::Current());
   if (tlsPtr_.async_exception != nullptr) {
+    if (ReadFlag(kStopping)) {
+      if (stop_state_.free && app_stop::IsAppFrameOnTop(this)) {
+        tlsPtr_.exception = tlsPtr_.async_exception;
+      }
+      return IsExceptionPending();
+    }
     if (tlsPtr_.exception != nullptr) {
       LOG(WARNING) << "Overwriting pending exception with async exception. Pending exception is: "
                    << tlsPtr_.exception->Dump();
@@ -4457,22 +4492,24 @@ extern "C" bool art_stop_app(JNIEnv* env, jobject group) {
   if (!runtime->IsOneProcess()) {
     return false;
   }
-  art::ScopedObjectAccess soa(env);
-  art::ObjPtr<art::mirror::Object> thread_group = soa.Decode<art::mirror::Object>(group);
-  void* tag = art::EmbedderTagOf(thread_group);
-  art::ObjPtr<art::mirror::Object> domain = art::CleanupDomainOf(thread_group);
-  if (tag == nullptr || domain == nullptr) {
-    return false;
-  }
-  // before the look through the list (Thread::TakeEmbedderTag)
-  art::jni::DecodeArtField(art::WellKnownClasses::java_lang_ref_CleanupDomain_ended)
-      ->SetBoolean</*kTransactionActive=*/ false>(domain, JNI_TRUE);
-  art::MutexLock mu(soa.Self(), *art::Locks::thread_list_lock_);
-  for (art::Thread* thread : runtime->GetThreadList()->GetList()) {
-    if (thread->GetEmbedderTag() == tag) {
-      thread->AtomicSetFlag(art::kStopping);
+  void* tag;
+  std::string name;
+  {
+    art::ScopedObjectAccess soa(env);
+    art::ObjPtr<art::mirror::Object> thread_group = soa.Decode<art::mirror::Object>(group);
+    tag = art::EmbedderTagOf(thread_group);
+    art::ObjPtr<art::mirror::Object> domain = art::CleanupDomainOf(thread_group);
+    if (tag == nullptr || domain == nullptr) {
+      return false;
     }
+    // before the look through the list (Thread::TakeEmbedderTag)
+    art::jni::DecodeArtField(art::WellKnownClasses::java_lang_ref_CleanupDomain_ended)
+        ->SetBoolean</*kTransactionActive=*/ false>(domain, JNI_TRUE);
+    art::ObjPtr<art::mirror::Object> group_name = art::jni::DecodeArtField(
+        art::WellKnownClasses::java_lang_ThreadGroup_name)->GetObject(thread_group);
+    name = group_name == nullptr ? "null" : group_name->AsString()->ToModifiedUtf8();
   }
+  art::app_stop::StopRun(art::Thread::Current(), tag, name);
   return true;
 }
 
@@ -4482,13 +4519,13 @@ extern "C" bool art_stop_current_thread() {
       self->GetEmbedderTag() == nullptr) {
     return false;
   }
-  self->AtomicSetFlag(art::kStopping);
+  art::app_stop::StopCurrentThread(self);
   return true;
 }
 
 extern "C" bool art_thread_is_stopping() {
   art::Thread* self = art::Thread::Current();
-  return self != nullptr && self->ReadFlag(art::kStopping);
+  return self != nullptr && self->ReadFlag(art::kStopping) && self->GetStopState()->free;
 }
 
 extern "C" size_t art_app_threads(JNIEnv* env, const void* tag,

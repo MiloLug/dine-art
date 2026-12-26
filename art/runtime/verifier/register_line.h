@@ -347,6 +347,16 @@ class RegisterLine {
   void PopMonitor(MethodVerifier* verifier, uint32_t reg_idx)
       REQUIRES_SHARED(Locks::mutator_lock_);
 
+  // Whether a monitor is held whose object is in no register any more.
+  bool HasLostMonitor() const {
+    uint32_t depths = 0;
+    for (const auto& pair : reg_to_lock_depths_) {
+      depths |= pair.second;
+    }
+    static_assert(kMaxMonitorStackDepth == 32, "one bit for each depth");
+    return (static_cast<uint64_t>(depths) + 1) >> monitors_.size() == 0;
+  }
+
   // Stack of currently held monitors and where they were locked
   size_t MonitorStackDepth() const {
     return monitors_.size();

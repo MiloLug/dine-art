@@ -1,0 +1,1070 @@
+/* SPDX-License-Identifier: MIT */
+#include "app_stop.h"
+
+#include <pthread.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <list>
+#include <memory>
+#include <unordered_map>
+
+#include "art_method-inl.h"
+#include "base/mutex-inl.h"
+#include "base/time_utils.h"
+#include "arch/context.h"
+#include "class_linker.h"
+#include "gc/heap.h"
+#include "handle_scope-inl.h"
+#include "intern_table.h"
+#include "interpreter/shadow_frame-inl.h"
+#include "jni/java_vm_ext.h"
+#include "jni/jni_internal.h"
+#include "mirror/class-inl.h"
+#include "mirror/class_loader.h"
+#include "mirror/object-inl.h"
+#include "mirror/object-refvisitor-inl.h"
+#include "mirror/object_array-inl.h"
+#include "monitor.h"
+#include "runtime.h"
+#include "scoped_thread_state_change-inl.h"
+#include "stack.h"
+#include "thread-inl.h"
+#include "thread_list.h"
+#include "verifier/method_verifier.h"
+#include "well_known_classes.h"
+
+namespace art {
+namespace app_stop {
+
+namespace {
+
+// How far a static field of a shared class may be from an object that counts as shared. A present
+// limit, for the time of the search: objects further away are missed.
+constexpr uint8_t kMaxReferences = 4;
+constexpr size_t kObjectsBetweenSuspendChecks = 1000;
+// How long art_stop_app and a kick wait for a thread to reach a suspend point.
+constexpr uint64_t kStopSuspendNs = MsToNs(100);
+constexpr uint64_t kKickSuspendNs = MsToNs(2);
+
+constexpr uint64_t kKickNs = MsToNs(100);
+// From here on monitors of shared objects hold no thread back.
+constexpr uint64_t kDeadlineNs = MsToNs(5000);
+// From here on a thread that is still there is reported, and kicks are rare.
+constexpr uint64_t kLeftOverNs = kDeadlineNs + MsToNs(2000);
+constexpr uint64_t kLateKickNs = MsToNs(1000);
+// How long shared code gets ordinary interruptions before they are ThreadDeath.
+constexpr uint64_t kInterruptionsNs = MsToNs(1000);
+
+ObjPtr<mirror::ClassLoader> SystemLoader(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
+  return ObjPtr<mirror::ClassLoader>::DownCast(
+      self->DecodeJObject(Runtime::Current()->GetSystemClassLoader()));
+}
+
+// Finds which of some objects are shared: a value within kMaxReferences references of a static
+// field of a shared class, a Class of a shared loader, or a string constant. Lets itself be
+// suspended, allocates nothing on the heap and waits for no other thread, since the threads that
+// hold the objects are suspended meanwhile. The caller keeps the GC from moving objects.
+class SharedObjectSearch {
+ public:
+  explicit SharedObjectSearch(Thread* self)
+      : self_(self), handles_(self), path_handles_(self) {}
+
+  // Returns the target's index.
+  size_t Add(ObjPtr<mirror::Object> object) REQUIRES_SHARED(Locks::mutator_lock_) {
+    for (size_t i = 0; i < targets_.size(); i++) {
+      if (targets_[i].Get() == object) {
+        return i;
+      }
+    }
+    targets_.push_back(handles_.NewHandle(object));
+    shared_.push_back(false);
+    return targets_.size() - 1;
+  }
+
+  mirror::Object* Get(size_t target) REQUIRES_SHARED(Locks::mutator_lock_) {
+    return targets_[target].Get();
+  }
+
+  bool IsShared(size_t target) const { return shared_[target]; }
+
+  void Run() REQUIRES_SHARED(Locks::mutator_lock_) {
+    for (size_t i = 0; i < targets_.size(); i++) {
+      mirror::Object* target = targets_[i].Get();
+      if (target->IsClass() ? IsSharedClass(target->AsClass()) :
+          target->IsString() && Runtime::Current()->GetInternTable()->LookupStrong(
+              self_, target->AsString()) == target) {
+        Found(i);
+      }
+    }
+    if (found_ == targets_.size()) {
+      return;
+    }
+    for (uint8_t i = 0; i < kMaxReferences; i++) {
+      path_.push_back(path_handles_.NewHandle<mirror::Object>(nullptr));
+    }
+    VariableSizedHandleScope class_handles(self_);
+    std::vector<Handle<mirror::Class>> classes;
+    {
+      class Collect : public ClassVisitor {
+       public:
+        Collect(VariableSizedHandleScope* handles, std::vector<Handle<mirror::Class>>* classes)
+            : handles_(handles), classes_(classes) {}
+        bool operator()(ObjPtr<mirror::Class> klass) override REQUIRES_SHARED(Locks::mutator_lock_) {
+          if (klass->IsResolved() && klass->NumReferenceStaticFields() != 0 && IsSharedClass(klass)) {
+            classes_->push_back(handles_->NewHandle(klass));
+          }
+          return true;
+        }
+
+       private:
+        VariableSizedHandleScope* const handles_;
+        std::vector<Handle<mirror::Class>>* const classes_;
+      } collect(&class_handles, &classes);
+      Runtime::Current()->GetClassLinker()->VisitClasses(&collect);
+    }
+    const PointerSize pointer_size = Runtime::Current()->GetClassLinker()->GetImagePointerSize();
+    for (Handle<mirror::Class> klass : classes) {
+      MemberOffset offset = klass->GetFirstReferenceStaticFieldOffset(pointer_size);
+      for (uint32_t i = 0; i < klass->NumReferenceStaticFields(); i++) {
+        Visit(klass->GetFieldObject<mirror::Object>(offset), kMaxReferences - 1);
+        if (found_ == targets_.size()) {
+          return;
+        }
+        offset = MemberOffset(offset.Uint32Value() + sizeof(mirror::HeapReference<mirror::Object>));
+      }
+    }
+  }
+
+  size_t objects() const { return objects_; }
+
+ private:
+  // The references of an object but those of weak kinds, of a Class to its statics, and of the VM.
+  class Fields {
+   public:
+    Fields(SharedObjectSearch* search, uint8_t remaining)
+        : search_(search), remaining_(remaining) {}
+    void operator()(ObjPtr<mirror::Object> object, MemberOffset offset, bool is_static) const
+        REQUIRES_SHARED(Locks::mutator_lock_) {
+      if (!is_static && offset.Uint32Value() != mirror::Object::ClassOffset().Uint32Value()) {
+        search_->Visit(object->GetFieldObject<mirror::Object>(offset), remaining_);
+      }
+    }
+    void operator()(ObjPtr<mirror::Class>, ObjPtr<mirror::Reference>) const {}
+    void VisitRootIfNonNull(mirror::CompressedReference<mirror::Object>*) const {}
+    void VisitRoot(mirror::CompressedReference<mirror::Object>*) const {}
+
+   private:
+    SharedObjectSearch* const search_;
+    const uint8_t remaining_;
+  };
+
+  void Found(size_t target) {
+    if (!shared_[target]) {
+      shared_[target] = true;
+      found_++;
+    }
+  }
+
+  // remaining: how many references may still be followed from object.
+  void Visit(mirror::Object* object, uint8_t remaining) REQUIRES_SHARED(Locks::mutator_lock_) {
+    if (object == nullptr || found_ == targets_.size()) {
+      return;
+    }
+    for (size_t i = 0; i < targets_.size(); i++) {
+      if (targets_[i].Get() == object) {
+        Found(i);
+      }
+    }
+    objects_++;
+    if (remaining == 0) {
+      return;
+    }
+    uint8_t& seen_with = seen_[object];
+    if (seen_with >= remaining) {
+      return;
+    }
+    seen_with = remaining;
+    path_[remaining].Assign(object);
+    if (++since_check_ >= kObjectsBetweenSuspendChecks) {
+      since_check_ = 0;
+      if (self_->ReadFlag(kSuspendRequest) || self_->ReadFlag(kCheckpointRequest)) {
+        self_->CheckSuspend();
+        // a seen object may have been freed and its address taken by another
+        seen_.clear();
+      }
+    }
+    Fields fields(this, remaining - 1);
+    object->VisitReferences</*kVisitNativeRoots=*/ false>(fields, fields);
+  }
+
+  Thread* const self_;
+  VariableSizedHandleScope handles_, path_handles_;
+  std::vector<Handle<mirror::Object>> targets_;
+  std::vector<bool> shared_;
+  size_t found_ = 0;
+  std::vector<MutableHandle<mirror::Object>> path_;
+  std::unordered_map<mirror::Object*, uint8_t> seen_;
+  size_t since_check_ = 0, objects_ = 0;
+};
+
+void CollectFrameMonitors(ShadowFrame* frame, std::vector<mirror::Object*>* monitors)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  ArtMethod* method = frame->GetMethod();
+  if (method->IsNative() || method->IsProxyMethod() || method->GetCodeItem() == nullptr) {
+    return;
+  }
+  if (method->MustCountLocks()) {
+    frame->GetLockCountData().VisitMonitors([&](mirror::Object** object) {
+      monitors->push_back(*object);
+    });
+    return;
+  }
+  std::vector<verifier::MethodVerifier::DexLockInfo> locks;
+  verifier::MethodVerifier::FindLocksAtDexPc(
+      method, frame->GetDexPC(), &locks, Runtime::Current()->GetTargetSdkVersion());
+  for (const verifier::MethodVerifier::DexLockInfo& lock : locks) {
+    if (lock.dex_registers.empty()) {
+      LOG(ERROR) << "stop: a monitor without a register in " << method->PrettyMethod();
+    } else {
+      monitors->push_back(frame->GetVRegReference(*lock.dex_registers.begin()));
+    }
+  }
+}
+
+// The objects whose monitors the app frames of a thread hold. It is suspended or the caller.
+// without_top: but its innermost frame.
+std::vector<mirror::Object*> CollectAppMonitors(Thread* thread, bool without_top = false)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  std::vector<mirror::Object*> monitors;
+  std::unique_ptr<Context> context(Context::Create());
+  StackVisitor::WalkStack(
+      [&](const StackVisitor* visitor) REQUIRES_SHARED(Locks::mutator_lock_) {
+        ArtMethod* method = visitor->GetMethod();
+        if (method == nullptr || method->IsRuntimeMethod()) {
+          return true;
+        }
+        const bool leave_out = without_top;
+        without_top = false;
+        if (!leave_out && !IsSharedClass(method->GetDeclaringClass())) {
+          CollectMonitors(visitor, &monitors);
+        }
+        return true;
+      },
+      thread,
+      context.get(),
+      StackVisitor::StackWalkKind::kIncludeInlinedFrames);
+  return monitors;
+}
+
+// Sets the pending exception aside and puts it back.
+class ScopedNoException {
+ public:
+  explicit ScopedNoException(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_)
+      : self_(self), scope_(self), exception_(scope_.NewHandle(self->GetException())) {
+    self->ClearException();
+  }
+  ~ScopedNoException() REQUIRES_SHARED(Locks::mutator_lock_) {
+    if (exception_ != nullptr) {
+      self_->SetException(exception_.Get());
+    }
+  }
+
+ private:
+  Thread* const self_;
+  StackHandleScope<1> scope_;
+  Handle<mirror::Throwable> exception_;
+};
+
+// Keeps the GC from moving objects. Waits for a GC that moves them, so it comes before the first
+// suspended thread: that GC may be one of the thread's own.
+class ScopedNoMovingGC {
+ public:
+  explicit ScopedNoMovingGC(Thread* self) : self_(self) {
+    Runtime::Current()->GetHeap()->IncrementDisableMovingGC(self);
+  }
+  ~ScopedNoMovingGC() { Runtime::Current()->GetHeap()->DecrementDisableMovingGC(self_); }
+
+ private:
+  Thread* const self_;
+};
+
+// The caller holds the thread's wait mutex, or the thread is suspended.
+void SetFree(StopState* state) {
+  if (state->free_since == 0) {
+    state->free_since = NanoTime();
+  }
+  state->free = true;
+}
+
+// The answer of a look: the shared objects among those that thread's app frames hold, and with
+// them whether the thread is free. The thread is suspended or the caller.
+void Decide(Thread* self, Thread* thread, const std::vector<mirror::Object*>& shared)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  JavaVMExt* vm = Runtime::Current()->GetJavaVM();
+  std::vector<jobject> held;
+  for (mirror::Object* object : shared) {
+    held.push_back(vm->AddGlobalRef(self, object));
+  }
+  StopState* state = thread->GetStopState();
+  {
+    MutexLock mu(self, *thread->GetWaitMutex());
+    held.swap(state->held_shared);
+    if (state->shared_initializers == 0 &&
+        (state->held_shared.empty() || !state->monitors_count)) {
+      SetFree(state);
+    }
+  }
+  for (jobject object : held) {
+    vm->DeleteGlobalRef(self, object);
+  }
+}
+
+// What a look finds without a search. True when that is the whole answer.
+bool DecideAtOnce(Thread* self, Thread* thread, const std::vector<mirror::Object*>& monitors)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  std::vector<mirror::Object*> shared;
+  for (mirror::Object* object : monitors) {
+    if (object->IsClass() && IsSharedClass(object->AsClass())) {
+      shared.push_back(object);
+    }
+  }
+  if (shared.empty() && !monitors.empty() && thread->GetStopState()->monitors_count) {
+    return false;
+  }
+  Decide(self, thread, shared);
+  return true;
+}
+
+void LookAgain(Thread* self, bool without_top) REQUIRES_SHARED(Locks::mutator_lock_) {
+  ScopedNoException no_exception(self);
+  ScopedNoMovingGC no_moving_gc(self);
+  std::vector<mirror::Object*> monitors = CollectAppMonitors(self, without_top);
+  if (DecideAtOnce(self, self, monitors)) {
+    return;
+  }
+  SharedObjectSearch search(self);
+  for (mirror::Object* object : monitors) {
+    search.Add(object);
+  }
+  search.Run();
+  std::vector<mirror::Object*> shared;
+  for (mirror::Object* object : monitors) {
+    if (search.IsShared(search.Add(object))) {
+      shared.push_back(object);
+    }
+  }
+  Decide(self, self, shared);
+}
+
+// The ids of the threads of the run that aren't marked yet.
+std::vector<uint32_t> UnmarkedThreads(Thread* self, void* tag) {
+  std::vector<uint32_t> ids;
+  MutexLock mu(self, *Locks::thread_list_lock_);
+  for (Thread* thread : Runtime::Current()->GetThreadList()->GetList()) {
+    if (thread->GetEmbedderTag() == tag && !thread->ReadFlag(kStopping)) {
+      ids.push_back(thread->GetThreadId());
+    }
+  }
+  return ids;
+}
+
+}  // namespace
+
+void CollectMonitors(const StackVisitor* visitor, std::vector<mirror::Object*>* monitors) {
+  ArtMethod* method = visitor->GetMethod();
+  if (visitor->IsShadowFrame()) {
+    CollectFrameMonitors(visitor->GetCurrentShadowFrame(), monitors);
+  } else if (method->IsNative() && method->IsSynchronized()) {
+    monitors->push_back(visitor->GetCurrentHandleScope(sizeof(void*))->GetReference(0));
+  }
+}
+
+bool IsSharedClass(ObjPtr<mirror::Class> klass) {
+  ObjPtr<mirror::ClassLoader> loader = klass->GetClassLoader();
+  return loader == nullptr || loader == SystemLoader(Thread::Current());
+}
+
+bool IsAppFrameOnTop(Thread* self) {
+  ArtMethod* method = self->GetCurrentMethod(nullptr, /*check_suspended=*/ true,
+                                             /*abort_on_error=*/ false);
+  return method != nullptr && !method->IsProxyMethod() &&
+      !IsSharedClass(method->GetDeclaringClass());
+}
+
+bool PopsFrame(Thread* self, const ShadowFrame& frame) {
+  return self->ReadFlag(kStopping) && self->GetStopState()->free &&
+      !IsSharedClass(const_cast<ShadowFrame&>(frame).GetMethod()->GetDeclaringClass());
+}
+
+// The analysis can't see that the objects are locked.
+void ReleaseMonitors(Thread* self, ShadowFrame* frame) NO_THREAD_SAFETY_ANALYSIS {
+  ScopedNoException no_exception(self);
+  if (frame->GetMethod()->MustCountLocks()) {
+    frame->GetLockCountData().CheckAllMonitorsReleasedOrThrow(self);
+    self->ClearException();
+    return;
+  }
+  std::vector<mirror::Object*> monitors;
+  CollectFrameMonitors(frame, &monitors);
+  VariableSizedHandleScope scope(self);
+  std::vector<Handle<mirror::Object>> handles;
+  for (mirror::Object* object : monitors) {
+    handles.push_back(scope.NewHandle(object));
+  }
+  for (Handle<mirror::Object> object : handles) {
+    object->MonitorExit(self);
+    self->ClearException();
+  }
+}
+
+void MonitorReleased(Thread* self, ObjPtr<mirror::Object> obj, bool frame_ends) {
+  if (self->GetStopState()->free) {
+    return;
+  }
+  for (jobject held : self->GetStopState()->held_shared) {
+    if (self->DecodeJObject(held) == obj) {
+      LookAgain(self, frame_ends);
+      return;
+    }
+  }
+}
+
+void FrameMonitorsReleased(Thread* self) {
+  if (UNLIKELY(self->ReadFlag(kStopping)) && !self->GetStopState()->free) {
+    LookAgain(self, /*without_top=*/ false);
+  }
+}
+
+bool LeavesMonitorEnter(Thread* self, bool app_frame) {
+  StopState* state = self->GetStopState();
+  return UNLIKELY(self->ReadFlag(kStopping)) && state->free && (app_frame || state->leave_enter);
+}
+
+void WaitsForMonitor(Thread* self, bool app_frame) {
+  StopState* state = self->GetStopState();
+  state->enters++;
+  state->enter = app_frame ? MonitorEnterOf::kAppFrame : MonitorEnterOf::kSharedFrame;
+}
+
+void DoneWithMonitor(Thread* self) {
+  StopState* state = self->GetStopState();
+  state->enter = MonitorEnterOf::kNone;
+  state->leave_enter = false;
+}
+
+void MayEndInterruption(Thread* self) {
+  if (LIKELY(!self->ReadFlag(kStopping)) || !self->GetStopState()->throws ||
+      !self->GetStopState()->free) {
+    return;
+  }
+  for (ObjPtr<mirror::Class> klass = self->GetException()->GetClass(); klass != nullptr;
+       klass = klass->GetSuperClass()) {
+    if (klass->GetClassLoader() == nullptr &&
+        (klass->DescriptorEquals("Ljava/lang/InterruptedException;") ||
+         klass->DescriptorEquals("Ljava/io/InterruptedIOException;") ||
+         klass->DescriptorEquals("Ljava/nio/channels/ClosedByInterruptException;"))) {
+      self->SetException(Runtime::Current()->GetPreAllocatedThreadDeath());
+      return;
+    }
+  }
+}
+
+void ScopedSharedInitializer::Begin() {
+  begun_ = true;
+  StopState* state = self_->GetStopState();
+  if (!self_->ReadFlag(kStopping)) {
+    state->shared_initializers++;
+    return;
+  }
+  MutexLock mu(self_, *self_->GetWaitMutex());
+  state->shared_initializers++;
+  if (state->free) {
+    state->free = false;
+    state->interrupt_put_aside |= self_->IsInterrupted();
+    self_->SetInterrupted(false);
+  }
+}
+
+void ScopedSharedInitializer::End() {
+  StopState* state = self_->GetStopState();
+  if (!self_->ReadFlag(kStopping)) {
+    state->shared_initializers--;
+    return;
+  }
+  bool interrupted;
+  {
+    MutexLock mu(self_, *self_->GetWaitMutex());
+    if (--state->shared_initializers != 0) {
+      return;
+    }
+    interrupted = state->interrupt_put_aside;
+    state->interrupt_put_aside = false;
+  }
+  LookAgain(self_, /*without_top=*/ false);
+  if (interrupted) {
+    self_->SetInterrupted(true);
+  }
+}
+
+void ThreadEnds(Thread* self) {
+  std::vector<jobject> held;
+  {
+    // A kick may be at this thread until it leaves the thread list.
+    MutexLock list(self, *Locks::thread_list_lock_);
+    MutexLock mu(self, *self->GetWaitMutex());
+    StopState* state = self->GetStopState();
+    held.swap(state->held_shared);
+    if (state->handled_blocker != nullptr) {
+      held.push_back(state->handled_blocker);
+      state->handled_blocker = nullptr;
+    }
+    state->ended = true;
+  }
+  for (jobject object : held) {
+    Runtime::Current()->GetJavaVM()->DeleteGlobalRef(self, object);
+  }
+}
+
+namespace {
+
+// Marks and looks at the threads of the run. Leaves out those that reach no suspend point in time:
+// they are looked at in a later call.
+void MarkThreads(Thread* self, void* tag, const std::string& name, uint64_t suspend_ns)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  const uint64_t start = NanoTime();
+  size_t marked = 0, held = 0, objects = 0;
+  uint64_t search_ns = 0;
+  std::string held_by;
+  std::vector<uint32_t> not_now;
+  ScopedNoMovingGC no_moving_gc(self);
+  for (;;) {
+    std::vector<uint32_t> ids = UnmarkedThreads(self, tag);
+    ids.erase(std::remove_if(ids.begin(), ids.end(), [&](uint32_t id) {
+      return std::find(not_now.begin(), not_now.end(), id) != not_now.end();
+    }), ids.end());
+    if (ids.empty()) {
+      break;
+    }
+    struct Waiting {
+      Thread* thread;
+      std::vector<size_t> monitors;  // indexes in the search
+    };
+    std::vector<Waiting> waiting;
+    SharedObjectSearch search(self);
+    ThreadList* threads = Runtime::Current()->GetThreadList();
+    auto count = [&](Thread* thread) REQUIRES_SHARED(Locks::mutator_lock_) {
+      marked++;
+      if (!thread->GetStopState()->free) {
+        held++;
+        for (jobject object : thread->GetStopState()->held_shared) {
+          held_by += " " + self->DecodeJObject(object)->PrettyTypeOf();
+        }
+      }
+    };
+    for (uint32_t id : ids) {
+      Thread* thread = self;
+      if (id != self->GetThreadId()) {
+        bool timed_out;
+        thread = threads->SuspendThreadWithin(self, id, suspend_ns, &timed_out);
+        if (timed_out) {
+          not_now.push_back(id);
+        }
+        if (thread == nullptr) {
+          continue;
+        }
+      }
+      bool resume = thread != self;
+      // The id may be another thread's by now, and this one may have left the run.
+      if (thread->GetEmbedderTag() == tag && !thread->ReadFlag(kStopping)) {
+        thread->MarkAsStopping();
+        std::vector<mirror::Object*> monitors = CollectAppMonitors(thread);
+        if (DecideAtOnce(self, thread, monitors)) {
+          count(thread);
+        } else {
+          Waiting entry{thread, {}};
+          for (mirror::Object* object : monitors) {
+            entry.monitors.push_back(search.Add(object));
+          }
+          waiting.push_back(std::move(entry));
+          resume = false;
+        }
+      }
+      if (resume) {
+        threads->Resume(thread);
+      }
+    }
+    if (!waiting.empty()) {
+      const uint64_t search_start = NanoTime();
+      search.Run();
+      search_ns += NanoTime() - search_start;
+      objects += search.objects();
+      for (const Waiting& entry : waiting) {
+        std::vector<mirror::Object*> shared;
+        for (size_t target : entry.monitors) {
+          if (search.IsShared(target)) {
+            shared.push_back(search.Get(target));
+          }
+        }
+        Decide(self, entry.thread, shared);
+        count(entry.thread);
+        if (entry.thread != self) {
+          threads->Resume(entry.thread);
+        }
+      }
+    }
+  }
+  if (marked != 0) {
+    LOG(INFO) << "stop: " << marked << " threads of " << name << " in "
+              << PrettyDuration(NanoTime() - start) << ", " << held << " held back"
+              << (held_by.empty() ? "" : " by") << held_by << "; the search: " << objects
+              << " objects in " << PrettyDuration(search_ns);
+  }
+}
+
+// A run whose threads are ending.
+struct Run {
+  Run(void* run_tag, const std::string& run_name)
+      : tag(run_tag), name(run_name), ended_at(NanoTime()), next_kick(ended_at) {}
+
+  void* const tag;
+  const std::string name;
+  const uint64_t ended_at;
+  uint64_t next_kick;
+  bool busy = true;  // a thread marks or kicks it; guarded by Runs::lock
+  bool left_over_logged = false;
+};
+
+struct Runs {
+  Mutex lock{"runs that end"};
+  ConditionVariable changed{"runs that end changed", lock};
+  std::vector<std::unique_ptr<Run>> runs GUARDED_BY(lock);
+  bool has_thread GUARDED_BY(lock) = false;
+};
+
+Runs* GetRuns() {
+  static Runs* runs = new Runs;
+  return runs;
+}
+
+bool StartThread(void* (*body)(void*), void* arg) {
+  pthread_attr_t attr;
+  CHECK_PTHREAD_CALL(pthread_attr_init, (&attr), "a thread of the stop");
+  CHECK_PTHREAD_CALL(pthread_attr_setstacksize, (&attr, 1 * MB), "a thread of the stop");
+  CHECK_PTHREAD_CALL(pthread_attr_setdetachstate, (&attr, PTHREAD_CREATE_DETACHED),
+                     "a thread of the stop");
+  pthread_t thread;
+  int error = pthread_create(&thread, &attr, body, arg);
+  CHECK_PTHREAD_CALL(pthread_attr_destroy, (&attr), "a thread of the stop");
+  if (error != 0) {
+    LOG(ERROR) << "stop: no thread: " << strerror(error);
+  }
+  return error == 0;
+}
+
+// Runs Thread.interrupt for a thread in a channel or selector operation: its Thread.blocker runs
+// Java code, the app's too, and may hang.
+struct Helper {
+  void* tag;
+  jobject target;  // global references
+};
+
+void* RunHelper(void* arg) {
+  std::unique_ptr<Helper> helper(static_cast<Helper*>(arg));
+  Runtime* runtime = Runtime::Current();
+  if (!runtime->AttachCurrentThread("App stop helper", /*as_daemon=*/ true,
+                                    runtime->GetSystemThreadGroup(), /*create_peer=*/ true)) {
+    return nullptr;
+  }
+  Thread* self = Thread::Current();
+  {
+    ScopedObjectAccess soa(self);
+    {
+      MutexLock mu(self, *Locks::thread_list_lock_);
+      self->SetEmbedderTag(helper->tag);
+    }
+    self->MarkAsStopping();
+    Decide(self, self, {});
+  }
+  JNIEnv* env = self->GetJniEnv();
+  env->CallNonvirtualVoidMethod(helper->target, WellKnownClasses::java_lang_Thread,
+                                WellKnownClasses::java_lang_Thread_interrupt);
+  env->ExceptionClear();
+  env->DeleteGlobalRef(helper->target);
+  runtime->DetachCurrentThread();
+  return nullptr;
+}
+
+// The monitor that a thread waits to own in a monitor-enter, null for a thin lock.
+Monitor* FatMonitorOf(mirror::Object* object) REQUIRES_SHARED(Locks::mutator_lock_) {
+  LockWord word = object->GetLockWord(/*as_volatile=*/ true);
+  return word.GetState() == LockWord::kFatLocked ? word.FatLockMonitor() : nullptr;
+}
+
+// The threads of a deadlock that start, blocked in a monitor-enter of a shared frame, is part of:
+// each waits for the next one's monitor and none gives up by itself. Empty for none. Threads that
+// run on meanwhile make the answer a guess.
+std::vector<Thread*> FindDeadlock(Thread* start, const std::list<Thread*>& alive)
+    REQUIRES_SHARED(Locks::mutator_lock_) REQUIRES(Locks::thread_list_lock_) {
+  if (!start->GetStopState()->free ||
+      start->GetStopState()->enter != MonitorEnterOf::kSharedFrame) {
+    return {};
+  }
+  std::vector<Thread*> chain;
+  Thread* thread = start;
+  do {
+    StopState* state = thread->GetStopState();
+    mirror::Object* object = thread->GetMonitorEnterObject();
+    if (object == nullptr || state->leave_enter ||
+        (state->free && state->enter == MonitorEnterOf::kAppFrame)) {
+      return {};
+    }
+    chain.push_back(thread);
+    LockWord word = object->GetLockWord(/*as_volatile=*/ true);
+    thread = word.GetState() == LockWord::kThinLocked
+        ? Runtime::Current()->GetThreadList()->FindThreadByThreadId(word.ThinLockOwner())
+        : word.GetState() == LockWord::kFatLocked ? word.FatLockMonitor()->GetOwner() : nullptr;
+    // An owner that isn't in the list has ended.
+    if (std::find(alive.begin(), alive.end(), thread) == alive.end() ||
+        (thread != start && std::find(chain.begin(), chain.end(), thread) != chain.end())) {
+      return {};
+    }
+  } while (thread != start);
+  return chain;
+}
+
+// Tells one thread of each deadlock that these are part of to give up its monitor-enter.
+void BreakDeadlocks(Thread* self, const std::vector<uint32_t>& ids)
+    REQUIRES(!Locks::mutator_lock_) {
+  ScopedSuspendAll suspended("A deadlock of threads that end");
+  MutexLock mu(self, *Locks::thread_list_lock_);
+  ThreadList* threads = Runtime::Current()->GetThreadList();
+  const std::list<Thread*> alive = threads->GetList();
+  for (uint32_t id : ids) {
+    Thread* thread = threads->FindThreadByThreadId(id);
+    const size_t length = thread == nullptr ? 0 : FindDeadlock(thread, alive).size();
+    if (length == 0) {
+      continue;
+    }
+    thread->GetStopState()->leave_enter = true;
+    LOG(WARNING) << "stop: a deadlock of " << length << " threads, "
+                 << thread->GetNameOfPeer() << " gives up "
+                 << thread->GetMonitorEnterObject()->PrettyTypeOf();
+    if (Monitor* monitor = FatMonitorOf(thread->GetMonitorEnterObject())) {
+      monitor->WakeContenders(self);
+    }
+  }
+}
+
+// Kicks each thread of the run that is free. False when none is left.
+bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
+  const uint64_t now = NanoTime();
+  const bool past_deadline = now - run->ended_at >= kDeadlineNs;
+  size_t threads_left = 0;
+  std::vector<std::unique_ptr<Helper>> helpers;
+  std::vector<uint32_t> deadlocked;
+  {
+    ScopedObjectAccess soa(self);
+    JavaVMExt* vm = Runtime::Current()->GetJavaVM();
+    std::vector<jobject> to_delete;
+    {
+      MutexLock mu(self, *Locks::thread_list_lock_);
+      const std::list<Thread*> alive = Runtime::Current()->GetThreadList()->GetList();
+      for (Thread* thread : alive) {
+        if (thread->GetEmbedderTag() != run->tag) {
+          continue;
+        }
+        threads_left++;
+        StopState* state = thread->GetStopState();
+        // The mark comes before the look, and the look is over when the thread runs again.
+        if (!thread->ReadFlag(kStopping) || state->ended) {
+          continue;
+        }
+        {
+          MutexLock wait(self, *thread->GetWaitMutex());
+          if (past_deadline && state->monitors_count) {
+            state->monitors_count = false;
+            if (state->shared_initializers == 0) {
+              SetFree(state);
+            }
+          }
+          if (!state->free) {
+            continue;
+          }
+          if (now >= state->free_since + kInterruptionsNs) {
+            state->throws = true;
+          }
+        }
+        if (thread->KickInterrupt(self) && state->handled_blocker != nullptr) {
+          // It got out of the operation, and may be in the next one on the same channel.
+          to_delete.push_back(state->handled_blocker);
+          state->handled_blocker = nullptr;
+        }
+        mirror::Object* entered = thread->GetMonitorEnterObject();
+        if (entered != nullptr) {
+          if (Monitor* monitor = FatMonitorOf(entered)) {
+            monitor->WakeContenders(self);
+          }
+          const uint32_t enters = state->enters;
+          if (past_deadline && enters == state->enters_at_kick &&
+              !FindDeadlock(thread, alive).empty()) {
+            deadlocked.push_back(thread->GetThreadId());
+          }
+          state->enters_at_kick = enters;
+        }
+        mirror::Object* peer =
+            thread->IsStillStarting() ? nullptr : thread->GetPeerFromOtherThread();
+        ObjPtr<mirror::Object> blocker = peer == nullptr ? nullptr :
+            jni::DecodeArtField(WellKnownClasses::java_lang_Thread_blocker)->GetObject(peer);
+        if (blocker != nullptr && (state->handled_blocker == nullptr ||
+                                   self->DecodeJObject(state->handled_blocker) != blocker)) {
+          if (state->handled_blocker != nullptr) {
+            to_delete.push_back(state->handled_blocker);
+          }
+          state->handled_blocker = vm->AddGlobalRef(self, blocker);
+          helpers.emplace_back(new Helper{run->tag, vm->AddGlobalRef(self, peer)});
+        }
+      }
+    }
+    for (jobject object : to_delete) {
+      vm->DeleteGlobalRef(self, object);
+    }
+  }
+  for (std::unique_ptr<Helper>& helper : helpers) {
+    jobject target = helper->target;
+    if (StartThread(&RunHelper, helper.get())) {
+      helper.release();
+    } else {
+      self->GetJniEnv()->DeleteGlobalRef(target);
+    }
+  }
+  if (!deadlocked.empty()) {
+    BreakDeadlocks(self, deadlocked);
+  }
+  return threads_left != 0;
+}
+
+// Reports a thread that is still there: where it is, and the shared objects it keeps locked.
+void LogLeftOver(Thread* self, const Run& run, uint32_t id) REQUIRES_SHARED(Locks::mutator_lock_) {
+  ScopedNoMovingGC no_moving_gc(self);
+  bool timed_out;
+  ThreadList* threads = Runtime::Current()->GetThreadList();
+  Thread* thread = threads->SuspendThreadWithin(self, id, kStopSuspendNs, &timed_out);
+  if (thread == nullptr) {
+    if (timed_out) {
+      std::string name;
+      {
+        MutexLock mu(self, *Locks::thread_list_lock_);
+        thread = threads->FindThreadByThreadId(id);
+        if (thread == nullptr) {
+          return;
+        }
+        name = thread->GetNameOfPeer();
+      }
+      LOG(WARNING) << "stop: thread \"" << name << "\" of " << run.name
+                   << " is left over: it reaches no suspend point";
+    }
+    return;
+  }
+  if (thread->GetEmbedderTag() == run.tag) {
+    struct Locked {
+      size_t target;
+      std::string frame;
+      bool by_app;
+    };
+    std::vector<Locked> locked;
+    std::string top, app, initializer;
+    SharedObjectSearch search(self);
+    std::unique_ptr<Context> context(Context::Create());
+    StackVisitor::WalkStack(
+        [&](const StackVisitor* visitor) REQUIRES_SHARED(Locks::mutator_lock_) {
+          ArtMethod* method = visitor->GetMethod();
+          if (method == nullptr || method->IsRuntimeMethod()) {
+            return true;
+          }
+          const bool shared = IsSharedClass(method->GetDeclaringClass());
+          std::string pretty = method->PrettyMethod();
+          if (top.empty()) {
+            top = pretty;
+          }
+          if (app.empty() && !shared) {
+            app = pretty;
+          }
+          if (shared && method->IsClassInitializer() && initializer.empty()) {
+            initializer = method->GetDeclaringClass()->PrettyClass();
+          }
+          std::vector<mirror::Object*> monitors;
+          CollectMonitors(visitor, &monitors);
+          for (mirror::Object* object : monitors) {
+            locked.push_back({search.Add(object), pretty, !shared});
+          }
+          return true;
+        },
+        thread,
+        context.get(),
+        StackVisitor::StackWalkKind::kIncludeInlinedFrames);
+    if (!locked.empty()) {
+      search.Run();
+    }
+    std::ostringstream line;
+    line << "stop: thread \"";
+    {
+      MutexLock mu(self, *Locks::thread_list_lock_);
+      line << thread->GetNameOfPeer();
+    }
+    line << "\" of " << run.name << " is left over: " << thread->GetState() << " in "
+         << (top.empty() ? "native code" : top);
+    if (!app.empty() && app != top) {
+      line << ", below the app's " << app;
+    }
+    for (const Locked& entry : locked) {
+      if (search.IsShared(entry.target)) {
+        line << "; holds a shared " << search.Get(entry.target)->PrettyTypeOf() << ", taken by "
+             << (entry.by_app ? "app" : "shared") << " code in " << entry.frame;
+      }
+    }
+    if (!initializer.empty()) {
+      line << "; in the initializer of " << initializer;
+    }
+    LOG(WARNING) << line.str();
+  }
+  threads->Resume(thread);
+}
+
+void LogLeftOver(Thread* self, const Run& run) {
+  std::vector<uint32_t> ids;
+  {
+    MutexLock mu(self, *Locks::thread_list_lock_);
+    for (Thread* thread : Runtime::Current()->GetThreadList()->GetList()) {
+      if (thread->GetEmbedderTag() == run.tag) {
+        ids.push_back(thread->GetThreadId());
+      }
+    }
+  }
+  ScopedObjectAccess soa(self);
+  for (uint32_t id : ids) {
+    LogLeftOver(self, run, id);
+  }
+}
+
+// The one thread that kicks all runs, for as long as one has a thread left.
+void* RunKicks(void*) {
+  Runs* all = GetRuns();
+  Runtime* runtime = Runtime::Current();
+  // Without a peer: Thread's constructor locks the thread group, which an app can hold until the
+  // deadline that this thread is there for.
+  if (!runtime->AttachCurrentThread("App stop", /*as_daemon=*/ true, /*thread_group=*/ nullptr,
+                                    /*create_peer=*/ false)) {
+    // the VM shuts down
+    MutexLock mu(nullptr, all->lock);
+    all->has_thread = false;
+    return nullptr;
+  }
+  Thread* self = Thread::Current();
+  all->lock.Lock(self);
+  while (!all->runs.empty()) {
+    const uint64_t now = NanoTime();
+    uint64_t next = now + kLateKickNs;
+    Run* run = nullptr;
+    for (const std::unique_ptr<Run>& candidate : all->runs) {
+      if (candidate->busy) {
+        continue;
+      }
+      if (candidate->next_kick <= now) {
+        run = candidate.get();
+        break;
+      }
+      next = std::min(next, candidate->next_kick);
+    }
+    if (run == nullptr) {
+      all->changed.TimedWait(self, NsToMs(next - now) + 1, 0);
+      continue;
+    }
+    run->busy = true;
+    all->lock.Unlock(self);
+    {
+      ScopedObjectAccess soa(self);
+      MarkThreads(self, run->tag, run->name, kKickSuspendNs);
+    }
+    const bool goes_on = Kick(self, run);
+    const uint64_t age = NanoTime() - run->ended_at;
+    if (goes_on && age >= kLeftOverNs && !run->left_over_logged) {
+      run->left_over_logged = true;
+      LogLeftOver(self, *run);
+    }
+    all->lock.Lock(self);
+    run->busy = false;
+    run->next_kick = NanoTime() + (age < kLeftOverNs ? kKickNs : kLateKickNs);
+    all->changed.Broadcast(self);
+    if (!goes_on) {
+      all->runs.erase(std::find_if(all->runs.begin(), all->runs.end(),
+                                   [&](const std::unique_ptr<Run>& r) { return r.get() == run; }));
+    }
+  }
+  all->has_thread = false;
+  all->lock.Unlock(self);
+  runtime->DetachCurrentThread();
+  return nullptr;
+}
+
+}  // namespace
+
+void StopRun(Thread* self, void* tag, const std::string& name) {
+  Runtime::Current()->SetAsyncExceptionsThrown();
+  Runs* all = GetRuns();
+  Run* run = nullptr;
+  {
+    MutexLock mu(self, all->lock);
+    for (;;) {
+      auto it = std::find_if(all->runs.begin(), all->runs.end(),
+                             [&](const std::unique_ptr<Run>& r) { return r->tag == tag; });
+      if (it == all->runs.end()) {
+        all->runs.emplace_back(new Run(tag, name));
+        run = all->runs.back().get();
+        break;
+      }
+      if (!(*it)->busy) {
+        run = it->get();
+        run->busy = true;
+        break;
+      }
+      all->changed.Wait(self);
+    }
+  }
+  {
+    ScopedObjectAccess soa(self);
+    MarkThreads(self, tag, name, kStopSuspendNs);
+  }
+  const bool goes_on = Kick(self, run);
+  MutexLock mu(self, all->lock);
+  run->busy = false;
+  run->next_kick = NanoTime() + kKickNs;
+  if (!goes_on) {
+    all->runs.erase(std::find_if(all->runs.begin(), all->runs.end(),
+                                 [&](const std::unique_ptr<Run>& r) { return r.get() == run; }));
+  } else if (!all->has_thread) {
+    all->has_thread = StartThread(&RunKicks, nullptr);
+  }
+  all->changed.Broadcast(self);
+}
+
+void StopCurrentThread(Thread* self) {
+  Runtime::Current()->SetAsyncExceptionsThrown();
+  bool in_initializer;
+  {
+    ScopedObjectAccess soa(self);
+    {
+      MutexLock mu(self, *self->GetWaitMutex());
+      self->GetStopState()->monitors_count = false;
+    }
+    self->MarkAsStopping();
+    Decide(self, self, {});
+    in_initializer = self->GetStopState()->shared_initializers != 0;
+  }
+  while (in_initializer) {
+    pause();
+  }
+}
+
+}  // namespace app_stop
+}  // namespace art

@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: MIT */
+// Ending the threads of one app's run in a VM that runs several apps (-Xone-process).
+#ifndef ART_RUNTIME_APP_STOP_H_
+#define ART_RUNTIME_APP_STOP_H_
+
+#include <atomic>
+#include <string>
+#include <vector>
+
+#include "base/locks.h"
+#include "jni.h"
+#include "obj_ptr.h"
+
+namespace art {
+
+class ArtMethod;
+class ShadowFrame;
+class StackVisitor;
+class Thread;
+
+namespace mirror {
+class Class;
+class Object;
+}  // namespace mirror
+
+// What a thread's monitor-enter in the interpreter waits as.
+enum class MonitorEnterOf : uint8_t { kNone, kAppFrame, kSharedFrame };
+
+// A thread's part in the stop. Unless it says otherwise, a member is written under the thread's
+// wait mutex, or by the thread's own marker while the thread is suspended.
+struct StopState {
+  // A marked thread (Thread's kStopping) that nothing holds back: its app frames end at the next
+  // poll and the kicks reach it. Unset, the thread runs on as if its run hadn't ended.
+  std::atomic<bool> free{false};
+  // Since when, in nanoseconds; set once. An initializer that holds the thread again changes nothing.
+  uint64_t free_since = 0;
+  // Interruptions that shared code gets are ThreadDeath from now on.
+  std::atomic<bool> throws{false};
+  // Whether monitors of shared objects that app frames hold keep the thread from being free.
+  std::atomic<bool> monitors_count{true};
+  // Initializers of shared classes on the stack; written by the thread alone, counted from its start.
+  uint32_t shared_initializers = 0;
+  // An interruption that waits for the end of the initializers.
+  bool interrupt_put_aside = false;
+  // The thread's own code has ended and it leaves the VM: no kick is for it any more.
+  bool ended = false;
+  // Global references to shared objects whose monitors app frames hold.
+  std::vector<jobject> held_shared;
+
+  // The contended monitor-enter, written by the thread, and how many it has begun.
+  std::atomic<MonitorEnterOf> enter{MonitorEnterOf::kNone};
+  std::atomic<uint32_t> enters{0};
+  // This monitor-enter gives up, to break a deadlock. Set with all threads suspended.
+  std::atomic<bool> leave_enter{false};
+
+  // The kicks' own: the enters at the last kick, and a global reference to the Thread.blocker that
+  // has a helper.
+  uint32_t enters_at_kick = 0;
+  jobject handled_blocker = nullptr;
+};
+
+namespace app_stop {
+
+// Ends the threads of the run with this tag, whose CleanupDomain says already that it has ended:
+// marks and looks at each, kicks once and leaves the later kicks to a thread of the VM's own.
+void StopRun(Thread* self, void* tag, const std::string& name)
+    REQUIRES(!Locks::thread_list_lock_, !Locks::mutator_lock_);
+
+// Marks the calling thread; monitors don't hold it back. Doesn't return while the initializer of a
+// shared class is on the stack: a failed one would break the class for every app.
+void StopCurrentThread(Thread* self) REQUIRES(!Locks::mutator_lock_);
+
+// Whether klass is of the boot or the system loader: a class that all apps use.
+bool IsSharedClass(ObjPtr<mirror::Class> klass) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Whether the innermost frame of the calling thread runs a method of an app's class.
+bool IsAppFrameOnTop(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Whether an exception ends this frame of the calling thread without a look at its handlers.
+bool PopsFrame(Thread* self, const ShadowFrame& frame) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Releases every monitor the frame holds and keeps the pending exception.
+void ReleaseMonitors(Thread* self, ShadowFrame* frame) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Puts ThreadDeath in place of a pending exception that says a wait was interrupted, once the calling
+// thread has had its time to end by those.
+void MayEndInterruption(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// The calling, marked thread has released obj: it looks again if obj held it back. The frame's dex
+// pc must be past the monitor-exit; frame_ends for a native method's own monitor.
+void MonitorReleased(Thread* self, ObjPtr<mirror::Object> obj, bool frame_ends = false)
+    REQUIRES_SHARED(Locks::mutator_lock_);
+
+// The same for the monitors that the end of a method released because its code didn't.
+void FrameMonitorsReleased(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// A contended monitor-enter of the interpreter: whether the calling thread gives it up, and the
+// begin and the end of its wait. app_frame: in a method of an app's class.
+bool LeavesMonitorEnter(Thread* self, bool app_frame);
+void WaitsForMonitor(Thread* self, bool app_frame);
+void DoneWithMonitor(Thread* self);
+
+// The objects whose monitors the frame that visitor is at holds, one entry for each time it entered;
+// at a monitor-enter or -exit those before the instruction. Allocates nothing on the heap.
+void CollectMonitors(const StackVisitor* visitor, std::vector<mirror::Object*>* monitors)
+    REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Drops what the stop keeps for a thread that ends.
+void ThreadEnds(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// The initializer of a shared class on the calling thread, from Begin to the end of the scope.
+class ScopedSharedInitializer {
+ public:
+  explicit ScopedSharedInitializer(Thread* self) : self_(self) {}
+  ~ScopedSharedInitializer() REQUIRES_SHARED(Locks::mutator_lock_) {
+    if (begun_) {
+      End();
+    }
+  }
+  void Begin();
+
+ private:
+  void End() REQUIRES_SHARED(Locks::mutator_lock_);
+
+  Thread* const self_;
+  bool begun_ = false;
+};
+
+}  // namespace app_stop
+}  // namespace art
+
+#endif  // ART_RUNTIME_APP_STOP_H_

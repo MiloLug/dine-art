@@ -1,0 +1,10 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+export USE_DESUGAR=false # leaves invoke-custom in
+./default-build "$@"
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC \
+  -I"${DINE_ROOT:?run the harness through tools/dine}/dine-art/libnativehelper/include/nativehelper" \
+  -I"${DINE_ROOT}/dine-art/art/runtime" -I"${DINE_ROOT}/dine-art/libbase/include" \
+  -o libappstop.so app_stop.cc -L"${DINE_LINUX_PREFIX:?}/lib/art" -lart -lbase

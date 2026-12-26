@@ -1,0 +1,6 @@
+java.lang.SharedInitializers holds every shared class whose initializer can call an app's code. scan.py follows the
+initializers of the boot jars through their dex and prints more classes than that (candidates.txt); each is either in
+SharedInitializers or in judged.txt, whose classes only look as if they could. An app that has installed its own class
+wherever shared code takes one then initializes all of them, and none of its code may run in an initializer.
+A NEW line: read the class's initializer. It can call an app's code: add it to SharedInitializers. It can't: to judged.txt.
+api-impl is ATL's and not looked at here.

@@ -1194,7 +1194,9 @@ extern "C" TwoWordReturn artInstrumentationMethodExitFromCode(Thread* self,
   instrumentation::Instrumentation* instrumentation = Runtime::Current()->GetInstrumentation();
   TwoWordReturn return_or_deoptimize_pc = instrumentation->PopInstrumentationStackFrame(
       self, return_pc, gpr_result, fpr_result);
-  if (self->IsExceptionPending() || self->ObserveAsyncException()) {
+  // app_stop needs whole frames: its next poll is in the interpreter.
+  if (self->IsExceptionPending() ||
+      (!self->ReadFlag(kStopping) && self->ObserveAsyncException())) {
     return GetTwoWordFailureValue();
   }
   return return_or_deoptimize_pc;

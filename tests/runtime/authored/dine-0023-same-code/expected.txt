@@ -1,0 +1,15 @@
+the reader hangs: true
+1: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+2: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+3: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+4: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+5: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+6: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+7: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+8: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+9: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+10: ran, ended, the new one runs with statics of its own: true, the other goes on, the old one stands still: true
+the first one's threads: 1
+all ended: true, the reader went on in the app: false
+finally blocks: ''
+monitors that nobody will release: 0

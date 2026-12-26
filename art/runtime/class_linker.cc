@@ -5150,6 +5150,8 @@ bool ClassLinker::InitializeClass(Thread* self, Handle<mirror::Class> klass,
   }
 
   self->AllowThreadSuspension();
+  // Ends after the class has its final status and the lock on it is released.
+  app_stop::ScopedSharedInitializer shared_initializer(self);
   uint64_t t0;
   {
     ObjectLock<mirror::Class> lock(self, klass);
@@ -5255,6 +5257,9 @@ bool ClassLinker::InitializeClass(Thread* self, Handle<mirror::Class> klass,
     // require the a notification.
     klass->SetClinitThreadId(self->GetTid());
     mirror::Class::SetStatus(klass, ClassStatus::kInitializing, self);
+    if (runtime->IsOneProcess() && app_stop::IsSharedClass(klass.Get())) {
+      shared_initializer.Begin();
+    }
 
     t0 = NanoTime();
   }

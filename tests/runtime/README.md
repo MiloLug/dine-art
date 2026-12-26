@@ -34,11 +34,15 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     `java.library.path` (`dine-0002-jni-args`).
   - A test of ART's embedder API (`art_embedder.h`, `dine-0005-embedder-tag`) also links `-lart`:
     the shim linker that loads the `.so` resolves no libart symbol otherwise.
+  - `dine-0022-app-stop`: `-Donly=<group>` runs one group of its cases (the calls in `Main.main`);
+    `STOP_LOG=1` prints what the stop logs.
+  - `dine-0024-shared-initializers` says NEW for a boot class whose initializer may call an app:
+    its `info.txt` says what to do with one.
   - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
     which that platform grades against instead: a platform library's own messages are expected
     output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-25, 861 tests): **595 pass**, 20 expected failures, 246 skipped
+Current result (2026-12-26, 866 tests): **600 pass**, 20 expected failures, 246 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 2 need network).
 
 ## On the phone
@@ -57,9 +61,12 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   command line, ends its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and
   ends its output with a newline.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
-  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag`, `dine-0007-native-libs` and
-  `dine-0021-app-runs` have JNI code of their own and a `run` script, `dine-0009-no-dex2oat` a
-  `run` script: Linux-only (the superproject's :=general-todo::TOOL-14=:).
+  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag`, `dine-0007-native-libs`,
+  `dine-0021-app-runs`, `dine-0022-app-stop` and `dine-0023-same-code` have JNI code of their own
+  and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
+  :=general-todo::TOOL-14=:).
+- `dine-0024-shared-initializers` scans the boot jars with `dexdump` and `dine-0025-no-shared-initializers`
+  needs a VM without `-Xone-process`: Linux-only.
 - `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0020-host-zone` starts more `dalvikvm`s, each with a `TZ` of its own: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.

@@ -1,0 +1,2 @@
+The end of an app's threads (art_stop_app, -Xone-process): where a thread may be when its run ends, what still runs, and
+that shared objects and classes stay usable for the other app.

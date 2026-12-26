@@ -330,6 +330,8 @@ class Runtime {
   mirror::Throwable* GetPreAllocatedNoClassDefFoundError()
       REQUIRES_SHARED(Locks::mutator_lock_);
 
+  mirror::Throwable* GetPreAllocatedThreadDeath() REQUIRES_SHARED(Locks::mutator_lock_);
+
   const std::vector<std::string>& GetProperties() const {
     return properties_;
   }
@@ -936,6 +938,8 @@ class Runtime {
   GcRoot<mirror::Throwable> pre_allocated_OutOfMemoryError_when_throwing_oome_;
   GcRoot<mirror::Throwable> pre_allocated_OutOfMemoryError_when_handling_stack_overflow_;
   GcRoot<mirror::Throwable> pre_allocated_NoClassDefFoundError_;
+  // The end of an app's threads (app_stop.h); null without -Xone-process.
+  GcRoot<mirror::Throwable> pre_allocated_ThreadDeath_;
   ArtMethod* resolution_method_;
   ArtMethod* imt_conflict_method_;
   // Unresolved method has the same behavior as the conflict method, it is used by the class linker

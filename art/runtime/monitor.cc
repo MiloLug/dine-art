@@ -414,15 +414,24 @@ class ScopedAssertNotHeld {
 };
 
 template <LockReason reason>
-void Monitor::Lock(Thread* self) {
+bool Monitor::Lock(Thread* self, ArtMethod* interpreted) {
   ScopedAssertNotHeld sanh(self, monitor_lock_);
   bool called_monitors_callback = false;
+  bool acquired = true;
+  bool waits = false;
   monitor_lock_.Lock(self);
   while (true) {
     if (TryLockLocked(self)) {
       break;
     }
     // Contended.
+    const bool app_frame = interpreted != nullptr && Runtime::Current()->IsOneProcess() &&
+        !app_stop::IsSharedClass(interpreted->GetDeclaringClass());
+    // An owner is there and signals the next contender, so leaving loses no wakeup.
+    if (interpreted != nullptr && app_stop::LeavesMonitorEnter(self, app_frame)) {
+      acquired = false;
+      break;
+    }
     const bool log_contention = (lock_profiling_threshold_ != 0);
     uint64_t wait_start_ms = log_contention ? MilliTime() : 0;
     ArtMethod* owners_method = locking_method_;
@@ -466,14 +475,21 @@ void Monitor::Lock(Thread* self) {
       Runtime::Current()->GetRuntimeCallbacks()->MonitorContendedLocking(this);
     }
     self->SetMonitorEnterObject(GetObject().Ptr());
+    if (interpreted != nullptr && !waits) {
+      waits = true;
+      app_stop::WaitsForMonitor(self, app_frame);
+    }
     {
       ScopedThreadSuspension tsc(self, kBlocked);  // Change to blocked and give up mutator_lock_.
       uint32_t original_owner_thread_id = 0u;
       {
         // Reacquire monitor_lock_ without mutator_lock_ for Wait.
         MutexLock mu2(self, monitor_lock_);
-        if (owner_ != nullptr) {  // Did the owner_ give the lock up?
-          original_owner_thread_id = owner_->GetThreadId();
+        if (owner_ != nullptr &&  // Did the owner_ give the lock up?
+            !(interpreted != nullptr && app_stop::LeavesMonitorEnter(self, app_frame))) {
+          if (log_contention) {
+            original_owner_thread_id = owner_->GetThreadId();
+          }
           monitor_contenders_.Wait(self);  // Still contended so wait.
         }
       }
@@ -591,16 +607,25 @@ void Monitor::Lock(Thread* self) {
     --num_waiters_;
   }
   monitor_lock_.Unlock(self);
+  if (waits) {
+    app_stop::DoneWithMonitor(self);
+  }
   // We need to pair this with a single contended locking call. NB we match the RI behavior and call
   // this even if MonitorEnter failed.
   if (called_monitors_callback) {
     CHECK(reason == LockReason::kForLock);
     Runtime::Current()->GetRuntimeCallbacks()->MonitorContendedLocked(this);
   }
+  return acquired;
 }
 
-template void Monitor::Lock<LockReason::kForLock>(Thread* self);
-template void Monitor::Lock<LockReason::kForWait>(Thread* self);
+template bool Monitor::Lock<LockReason::kForLock>(Thread* self, ArtMethod* interpreted);
+template bool Monitor::Lock<LockReason::kForWait>(Thread* self, ArtMethod* interpreted);
+
+void Monitor::WakeContenders(Thread* self) {
+  MutexLock mu(self, monitor_lock_);
+  monitor_contenders_.Broadcast(self);
+}
 
 static void ThrowIllegalMonitorStateExceptionF(const char* fmt, ...)
                                               __attribute__((format(printf, 1, 2)));
@@ -724,8 +749,8 @@ bool Monitor::Unlock(Thread* self) {
   }
   // We don't own this, so we're not allowed to unlock it.
   // The JNI spec says that we should throw IllegalMonitorStateException in this case.
-  FailedUnlock(GetObject(), self->GetThreadId(), owner_thread_id, this);
   monitor_lock_.Unlock(self);
+  FailedUnlock(GetObject(), self->GetThreadId(), owner_thread_id, this);
   return false;
 }
 
@@ -853,7 +878,7 @@ void Monitor::Wait(Thread* self, int64_t ms, int32_t ns,
     SignalContendersAndReleaseMonitorLock(self);
 
     // Handle the case where the thread was interrupted before we called wait().
-    if (self->IsInterrupted()) {
+    if (interruptShouldThrow && self->IsInterrupted()) {
       was_interrupted = true;
     } else {
       // Wait for a notification or a timeout to occur.
@@ -920,12 +945,12 @@ void Monitor::Wait(Thread* self, int64_t ms, int32_t ns,
 
 void Monitor::Notify(Thread* self) {
   DCHECK(self != nullptr);
-  MutexLock mu(self, monitor_lock_);
-  // Make sure that we hold the lock.
-  if (owner_ != self) {
+  // Make sure that we hold the lock: only this thread can change whether it is the owner.
+  if (GetOwner() != self) {
     ThrowIllegalMonitorStateExceptionF("object not locked by thread before notify()");
     return;
   }
+  MutexLock mu(self, monitor_lock_);
   // Move one thread from waiters to wake set
   Thread* to_move = wait_set_;
   if (to_move != nullptr) {
@@ -937,12 +962,12 @@ void Monitor::Notify(Thread* self) {
 
 void Monitor::NotifyAll(Thread* self) {
   DCHECK(self != nullptr);
-  MutexLock mu(self, monitor_lock_);
-  // Make sure that we hold the lock.
-  if (owner_ != self) {
+  // Make sure that we hold the lock: only this thread can change whether it is the owner.
+  if (GetOwner() != self) {
     ThrowIllegalMonitorStateExceptionF("object not locked by thread before notifyAll()");
     return;
   }
+  MutexLock mu(self, monitor_lock_);
 
   // Move all threads from waiters to wake set
   Thread* to_move = wait_set_;
@@ -1079,7 +1104,8 @@ static ObjPtr<mirror::Object> FakeUnlock(ObjPtr<mirror::Object> obj)
 
 ObjPtr<mirror::Object> Monitor::MonitorEnter(Thread* self,
                                              ObjPtr<mirror::Object> obj,
-                                             bool trylock) {
+                                             bool trylock,
+                                             ArtMethod* interpreted) {
   DCHECK(self != nullptr);
   DCHECK(obj != nullptr);
   self->AssertThreadSuspensionIsAllowable();
@@ -1135,7 +1161,9 @@ ObjPtr<mirror::Object> Monitor::MonitorEnter(Thread* self,
             InflateThinLocked(self, h_obj, lock_word, 0);
           }
         } else {
-          if (trylock) {
+          if (trylock || (interpreted != nullptr && app_stop::LeavesMonitorEnter(
+                  self, UNLIKELY(self->ReadFlag(kStopping)) &&
+                      !app_stop::IsSharedClass(interpreted->GetDeclaringClass())))) {
             return nullptr;
           }
           // Contention.
@@ -1167,8 +1195,7 @@ ObjPtr<mirror::Object> Monitor::MonitorEnter(Thread* self,
         if (trylock) {
           return mon->TryLock(self) ? h_obj.Get() : nullptr;
         } else {
-          mon->Lock(self);
-          return h_obj.Get();  // Success!
+          return mon->Lock(self, interpreted) ? h_obj.Get() : nullptr;
         }
       }
       case LockWord::kHashCode:
@@ -1183,6 +1210,12 @@ ObjPtr<mirror::Object> Monitor::MonitorEnter(Thread* self,
       }
     }
   }
+}
+
+bool Monitor::TryEnterForInterpreter(Thread* self,
+                                     ObjPtr<mirror::Object> obj,
+                                     ArtMethod* method) {
+  return MonitorEnter(self, obj, /*trylock=*/ false, method) != nullptr;
 }
 
 bool Monitor::MonitorExit(Thread* self, ObjPtr<mirror::Object> obj) {
@@ -1259,7 +1292,8 @@ void Monitor::Wait(Thread* self,
   Handle<mirror::Object> h_obj(hs.NewHandle(obj));
 
   Runtime::Current()->GetRuntimeCallbacks()->ObjectWaitStart(h_obj, ms);
-  if (UNLIKELY(self->ObserveAsyncException() || self->IsExceptionPending())) {
+  if (UNLIKELY((interruptShouldThrow && self->ObserveAsyncException()) ||
+               self->IsExceptionPending())) {
     // See b/65558434 for information on handling of exceptions here.
     return;
   }
@@ -1444,13 +1478,8 @@ void Monitor::VisitLocks(StackVisitor* stack_visitor,
     return;
   }
 
-  // Is there any reason to believe there's any synchronization in this method?
   CHECK(m->GetCodeItem() != nullptr) << m->PrettyMethod();
   CodeItemDataAccessor accessor(m->DexInstructionData());
-  if (accessor.TriesSize() == 0) {
-    return;  // No "tries" implies no synchronization, so no held locks to report.
-  }
-
   // Get the dex pc. If abort_on_failure is false, GetDexPc will not abort in the case it cannot
   // find the dex pc, and instead return kDexNoIndex. Then bail out, as it indicates we have an
   // inconsistent stack anyways.

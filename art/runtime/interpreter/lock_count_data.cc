@@ -20,6 +20,7 @@
 #include <string>
 
 #include "android-base/logging.h"
+#include "app_stop.h"
 #include "mirror/object-inl.h"
 #include "thread.h"
 
@@ -101,6 +102,7 @@ bool LockCountData::CheckAllMonitorsReleasedOrThrow(Thread* self) {
 
       // To make sure this path is not triggered again, clean out the monitors.
       monitors_->clear();
+      app_stop::FrameMonitorsReleased(self);
 
       return false;
     }

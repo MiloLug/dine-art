@@ -46,7 +46,13 @@ class VMClassLoader {
 
                 // We assume all entries are zip or jar files.
                 URLStreamHandler urlStreamHandler =
-                        new ClassPathURLStreamHandler(bootClassPathEntry);
+                        new ClassPathURLStreamHandler(bootClassPathEntry) {
+                            // Shared code opens these; with several apps the factory is one app's.
+                            @Override public URLStreamHandler fileHandler() {
+                                return dalvik.system.VMRuntime.isOneProcess()
+                                        ? new sun.net.www.protocol.file.Handler() : null;
+                            }
+                        };
                 urlStreamHandlers.add(urlStreamHandler);
             } catch (IOException e) {
                 // Skip it
