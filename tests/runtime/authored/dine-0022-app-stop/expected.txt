@@ -70,6 +70,10 @@ WaitForInit: 1 while the class initializes, asleep
 WaitForInit: ended before the deadline
 WaitForInitLater: ended before the deadline
 class: 1
+HeldBehindMany: ended before the deadline [finished the block]
+HeldBehindManyLater: ended before the deadline [finished the block]
+PrivateMonitor: ended at the deadline
+searches cut short: 3
 TradeLocks: 2 after the deadline
 EnterInShared: 1, acquired 0
 HeldGroup: ended at the deadline

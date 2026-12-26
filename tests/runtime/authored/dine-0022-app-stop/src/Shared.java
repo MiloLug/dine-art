@@ -15,6 +15,7 @@ public class Shared {
     public static final CyclicBarrier BARRIER = new CyclicBarrier(3), LATE_BARRIER = new CyclicBarrier(3);
 
     public static volatile Object anApps, thrower;
+    public static volatile Object[] many;
 
     static {
         MAP.put("lock", new Object());

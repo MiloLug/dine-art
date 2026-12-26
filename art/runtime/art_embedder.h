@@ -42,9 +42,10 @@ bool art_set_default_attach_group(JNIEnv *env, jobject group);
  * over: native code that doesn't return, an endless initializer.
  * Present limits (MA4): a left-over thread keeps the shared objects it has locked. An object that
  * only a chain of more than four references or a weak one connects to a shared class doesn't count as
- * shared, so a thread can end in the middle of a block on it. After a shared method returns, a method
- * of the app goes on until its next call, backward branch or caught exception. An app's native method
- * that a shared method calls in a loop is called on.
+ * shared, so a thread can end in the middle of a block on it. When shared classes lead to very many
+ * objects, an app's own object may count as shared, which holds a thread in a block on it. After a
+ * shared method returns, a method of the app goes on until its next call, backward branch or caught
+ * exception. An app's native method that a shared method calls in a loop is called on.
  * Any attached thread may call it, any number of times. False without -Xone-process and for a group
  * without a tag or a CleanupDomain. */
 bool art_stop_app(JNIEnv *env, jobject group);

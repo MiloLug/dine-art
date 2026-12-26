@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
+import android.system.Os;
 import dalvik.system.PathClassLoader;
+import java.io.FileDescriptor;
+import java.io.FileInputStream;
 import java.lang.ref.CleanupDomain;
 import java.lang.reflect.Field;
 import java.nio.channels.spi.AbstractInterruptibleChannel;
@@ -11,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class Main {
     static final ThreadGroup OUTSIDE = Thread.currentThread().getThreadGroup();
+    static final String CODE = System.getProperty("java.class.path").replace(".jar", "-ex.jar"); // beside it, on the phone too
     static final AtomicInteger uncaught = new AtomicInteger();
     static long lastTag = 0xa0;
     static volatile boolean racing;
@@ -21,7 +25,7 @@ public class Main {
         final String name;
         final ThreadGroup group;
         final long tag = ++lastTag;
-        final ClassLoader loader = new PathClassLoader(System.getenv("DEX_LOCATION") + "/dine-0022-app-stop-ex.jar", Main.class.getClassLoader());
+        final ClassLoader loader = new PathClassLoader(CODE, Main.class.getClassLoader());
         final Probe probe = new Probe();
         long stoppedAt;
         volatile long endedAt;
@@ -159,6 +163,7 @@ public class Main {
             monitors();
             held();
             initializers();
+            beyondTheBound();
             untilTheDeadline();
         }
         System.out.println("uncaught: " + uncaught);
@@ -204,11 +209,13 @@ public class Main {
         System.out.println("AttachRace: " + unmarked + " attached to an ended run");
 
         // one that reaches no suspend point holds up neither the call nor another run
+        Run beside = run("LoopGoto").start().ready(1);
+        System.gc(); // one while the thread is in its native would wait for it, and all with it
         Run runnable = run("StaysRunnable").start();
         await(30, Main::isRunnable);
         runnable.stop();
         long ms = (System.nanoTime() - runnable.stoppedAt) / 1_000_000;
-        run("LoopGoto").start().ready(1).stop().report(false);
+        beside.stop().report(false);
         System.out.println("StaysRunnable: " + runnable.threads() + " meanwhile, the call took " + (ms < 5000 ? "no time" : ms + " ms"));
         leaveRunnable();
         runnable.report();
@@ -474,6 +481,37 @@ public class Main {
         System.out.println("class: " + Inits.Slow.touch());
     }
 
+    /** More references than the stop reads: a lock behind them counts as shared, and so does an app's own. */
+    static void beyondTheBound() throws Exception {
+        Shared.many = new Object[300_000];
+        Object last = Shared.many[Shared.many.length - 1] = new Object();
+        Run own = run("PrivateMonitor").start().ready(1);
+        Run behind = run("HeldBehindMany").start().ready(1);
+        int before = searchesCutShort();
+        own.stop().watch();
+        behind.stop();
+        int count = behind.probe.count;
+        await(20, () -> behind.probe.count > count + 1000);
+        behind.probe.go = true;
+        behind.report(false);
+        free("HeldBehindMany", last);
+        Run later = run("HeldBehindManyLater").start().ready(1).stop();
+        later.probe.go = true;
+        later.report(false);
+        free("HeldBehindManyLater", last);
+        own.report(true);
+        System.out.println("searches cut short: " + (searchesCutShort() - before));
+        Shared.many = null;
+    }
+
+    static int searchesCutShort() {
+        int lines = 0;
+        for (String line : log())
+            if (line.contains("the search for shared objects ended"))
+                lines++;
+        return lines;
+    }
+
     /** Side by side: each needs the five seconds. */
     static void untilTheDeadline() throws Exception {
         List<Run> held = new ArrayList<>();
@@ -506,8 +544,8 @@ public class Main {
         Run endless = run("InitEndless").start().ready(1);
         Run ownEnd = run("InitOwnEnd").start().ready(1);
         Run read = run("LeftOverRead");
-        Process process = new ProcessBuilder("cat").start();
-        read.probe.thing = process.getInputStream();
+        FileDescriptor[] pipe = Os.pipe();
+        read.probe.thing = new FileInputStream(pipe[0]);
         read.start().ready(1);
         Run trade = run("TradeLocks").start().start().ready(2);
         // Has the system's thread group: no new Run while it lives. It is stopped first, so that the
@@ -546,7 +584,7 @@ public class Main {
         endless.probe.go = true;
         endless.report();
         System.out.println("class: " + Inits.Endless.touch());
-        process.destroy();
+        Os.close(pipe[1]);
         read.report();
         free("held to the deadline", Shared.ENDLESS, Shared.MAP.get("lock"), Inits.class, Shared.NO_HANDLER, Shared.CHANNEL, Shared.READ, locks[0], locks[1], locks[2]);
         leftOver().forEach(System.out::println);

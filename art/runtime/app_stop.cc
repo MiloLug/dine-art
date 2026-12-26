@@ -42,7 +42,9 @@ namespace {
 // How far a static field of a shared class may be from an object that counts as shared. A present
 // limit, for the time of the search: objects further away are missed.
 constexpr uint8_t kMaxReferences = 4;
-constexpr size_t kObjectsBetweenSuspendChecks = 1000;
+constexpr size_t kReferencesBetweenSuspendChecks = 1000;
+// Where a search ends undecided.
+constexpr size_t kMaxSearchedReferences = 200'000;
 // How long art_stop_app and a kick wait for a thread to reach a suspend point.
 constexpr uint64_t kStopSuspendNs = MsToNs(100);
 constexpr uint64_t kKickSuspendNs = MsToNs(2);
@@ -65,6 +67,8 @@ ObjPtr<mirror::ClassLoader> SystemLoader(Thread* self) REQUIRES_SHARED(Locks::mu
 // field of a shared class, a Class of a shared loader, or a string constant. Lets itself be
 // suspended, allocates nothing on the heap and waits for no other thread, since the threads that
 // hold the objects are suspended meanwhile. The caller keeps the GC from moving objects.
+// After kMaxSearchedReferences it ends, and every object it hasn't found counts as shared: a block
+// on it holds the thread until the block's end or the deadline.
 class SharedObjectSearch {
  public:
   explicit SharedObjectSearch(Thread* self)
@@ -87,6 +91,16 @@ class SharedObjectSearch {
   }
 
   bool IsShared(size_t target) const { return shared_[target]; }
+  bool MayBeShared(size_t target) const { return shared_[target] || cut_short_; }
+
+  // Not while threads are suspended.
+  void LogIfCutShort() const {
+    if (cut_short_) {
+      LOG(WARNING) << "stop: the search for shared objects ended after " << references_
+                   << " references; " << targets_.size() - found_
+                   << " locked objects count as shared undecided";
+    }
+  }
 
   void Run() REQUIRES_SHARED(Locks::mutator_lock_) {
     for (size_t i = 0; i < targets_.size(); i++) {
@@ -128,7 +142,7 @@ class SharedObjectSearch {
       MemberOffset offset = klass->GetFirstReferenceStaticFieldOffset(pointer_size);
       for (uint32_t i = 0; i < klass->NumReferenceStaticFields(); i++) {
         Visit(klass->GetFieldObject<mirror::Object>(offset), kMaxReferences - 1);
-        if (found_ == targets_.size()) {
+        if (IsDone()) {
           return;
         }
         offset = MemberOffset(offset.Uint32Value() + sizeof(mirror::HeapReference<mirror::Object>));
@@ -136,7 +150,7 @@ class SharedObjectSearch {
     }
   }
 
-  size_t objects() const { return objects_; }
+  size_t references() const { return references_; }
 
  private:
   // The references of an object but those of weak kinds, of a Class to its statics, and of the VM.
@@ -159,6 +173,8 @@ class SharedObjectSearch {
     const uint8_t remaining_;
   };
 
+  bool IsDone() const { return found_ == targets_.size() || cut_short_; }
+
   void Found(size_t target) {
     if (!shared_[target]) {
       shared_[target] = true;
@@ -168,7 +184,21 @@ class SharedObjectSearch {
 
   // remaining: how many references may still be followed from object.
   void Visit(mirror::Object* object, uint8_t remaining) REQUIRES_SHARED(Locks::mutator_lock_) {
-    if (object == nullptr || found_ == targets_.size()) {
+    if (IsDone()) {
+      return;
+    }
+    if (++references_ == kMaxSearchedReferences) {
+      cut_short_ = true;
+      return;
+    }
+    path_[remaining].Assign(object);
+    if (references_ % kReferencesBetweenSuspendChecks == 0 &&
+        (self_->ReadFlag(kSuspendRequest) || self_->ReadFlag(kCheckpointRequest))) {
+      self_->CheckSuspend();
+      // a seen object may have been freed and its address taken by another
+      seen_.clear();
+    }
+    if (object == nullptr) {
       return;
     }
     for (size_t i = 0; i < targets_.size(); i++) {
@@ -176,7 +206,6 @@ class SharedObjectSearch {
         Found(i);
       }
     }
-    objects_++;
     if (remaining == 0) {
       return;
     }
@@ -185,14 +214,12 @@ class SharedObjectSearch {
       return;
     }
     seen_with = remaining;
-    path_[remaining].Assign(object);
-    if (++since_check_ >= kObjectsBetweenSuspendChecks) {
-      since_check_ = 0;
-      if (self_->ReadFlag(kSuspendRequest) || self_->ReadFlag(kCheckpointRequest)) {
-        self_->CheckSuspend();
-        // a seen object may have been freed and its address taken by another
-        seen_.clear();
+    if (object->IsObjectArray()) {  // VisitReferences would read the rest of it after the end
+      ObjPtr<mirror::ObjectArray<mirror::Object>> array = object->AsObjectArray<mirror::Object>();
+      for (int32_t i = 0; i < array->GetLength() && !IsDone(); i++) {
+        Visit(array->GetWithoutChecks(i).Ptr(), remaining - 1);
       }
+      return;
     }
     Fields fields(this, remaining - 1);
     object->VisitReferences</*kVisitNativeRoots=*/ false>(fields, fields);
@@ -205,7 +232,8 @@ class SharedObjectSearch {
   size_t found_ = 0;
   std::vector<MutableHandle<mirror::Object>> path_;
   std::unordered_map<mirror::Object*, uint8_t> seen_;
-  size_t since_check_ = 0, objects_ = 0;
+  size_t references_ = 0;
+  bool cut_short_ = false;
 };
 
 void CollectFrameMonitors(ShadowFrame* frame, std::vector<mirror::Object*>* monitors)
@@ -340,6 +368,19 @@ void LookAgain(Thread* self, bool without_top) REQUIRES_SHARED(Locks::mutator_lo
   ScopedNoException no_exception(self);
   ScopedNoMovingGC no_moving_gc(self);
   std::vector<mirror::Object*> monitors = CollectAppMonitors(self, without_top);
+  // The answer for an object holds as long as its monitor is held. Without this a search that ends
+  // undecided would run again at each exit from an inner block on the same object.
+  std::vector<mirror::Object*> still_held;
+  for (jobject held : self->GetStopState()->held_shared) {
+    ObjPtr<mirror::Object> object = self->DecodeJObject(held);
+    if (std::find(monitors.begin(), monitors.end(), object.Ptr()) != monitors.end()) {
+      still_held.push_back(object.Ptr());
+    }
+  }
+  if (!still_held.empty()) {
+    Decide(self, self, still_held);
+    return;
+  }
   if (DecideAtOnce(self, self, monitors)) {
     return;
   }
@@ -350,11 +391,12 @@ void LookAgain(Thread* self, bool without_top) REQUIRES_SHARED(Locks::mutator_lo
   search.Run();
   std::vector<mirror::Object*> shared;
   for (mirror::Object* object : monitors) {
-    if (search.IsShared(search.Add(object))) {
+    if (search.MayBeShared(search.Add(object))) {
       shared.push_back(object);
     }
   }
   Decide(self, self, shared);
+  search.LogIfCutShort();
 }
 
 // The ids of the threads of the run that aren't marked yet.
@@ -533,7 +575,7 @@ namespace {
 void MarkThreads(Thread* self, void* tag, const std::string& name, uint64_t suspend_ns)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   const uint64_t start = NanoTime();
-  size_t marked = 0, held = 0, objects = 0;
+  size_t marked = 0, held = 0, references = 0;
   uint64_t search_ns = 0;
   std::string held_by;
   std::vector<uint32_t> not_now;
@@ -598,11 +640,11 @@ void MarkThreads(Thread* self, void* tag, const std::string& name, uint64_t susp
       const uint64_t search_start = NanoTime();
       search.Run();
       search_ns += NanoTime() - search_start;
-      objects += search.objects();
+      references += search.references();
       for (const Waiting& entry : waiting) {
         std::vector<mirror::Object*> shared;
         for (size_t target : entry.monitors) {
-          if (search.IsShared(target)) {
+          if (search.MayBeShared(target)) {
             shared.push_back(search.Get(target));
           }
         }
@@ -612,13 +654,14 @@ void MarkThreads(Thread* self, void* tag, const std::string& name, uint64_t susp
           threads->Resume(entry.thread);
         }
       }
+      search.LogIfCutShort();
     }
   }
   if (marked != 0) {
     LOG(INFO) << "stop: " << marked << " threads of " << name << " in "
               << PrettyDuration(NanoTime() - start) << ", " << held << " held back"
-              << (held_by.empty() ? "" : " by") << held_by << "; the search: " << objects
-              << " objects in " << PrettyDuration(search_ns);
+              << (held_by.empty() ? "" : " by") << held_by << "; the search: " << references
+              << " references in " << PrettyDuration(search_ns);
   }
 }
 
@@ -918,8 +961,9 @@ void LogLeftOver(Thread* self, const Run& run, uint32_t id) REQUIRES_SHARED(Lock
       line << ", below the app's " << app;
     }
     for (const Locked& entry : locked) {
-      if (search.IsShared(entry.target)) {
-        line << "; holds a shared " << search.Get(entry.target)->PrettyTypeOf() << ", taken by "
+      if (search.MayBeShared(entry.target)) {
+        line << (search.IsShared(entry.target) ? "; holds a shared " : "; holds a perhaps shared ")
+             << search.Get(entry.target)->PrettyTypeOf() << ", taken by "
              << (entry.by_app ? "app" : "shared") << " code in " << entry.frame;
       }
     }

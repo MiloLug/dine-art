@@ -44,7 +44,8 @@ struct StopState {
   bool interrupt_put_aside = false;
   // The thread's own code has ended and it leaves the VM: no kick is for it any more.
   bool ended = false;
-  // Global references to shared objects whose monitors app frames hold.
+  // Global references to the locked objects that hold the thread back: those that the last search
+  // found shared or didn't decide.
   std::vector<jobject> held_shared;
 
   // The contended monitor-enter, written by the thread, and how many it has begun.

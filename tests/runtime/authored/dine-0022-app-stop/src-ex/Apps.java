@@ -633,6 +633,40 @@ public class Apps {
         }
     }
 
+    /** Each inner exit asks again whether the thread is held back. */
+    static class HeldBehindMany implements Probe.App {
+        @Override public void run(Probe probe) {
+            Object last = Shared.many[Shared.many.length - 1];
+            synchronized (last) {
+                ready(probe);
+                while (!probe.go) {
+                    synchronized (last) {
+                        probe.count++;
+                    }
+                }
+                probe.say("finished the block");
+            }
+            probe.say("went on after the block");
+        }
+    }
+
+    /** The first search comes at the exit of the inner block: a Class needs none. */
+    static class HeldBehindManyLater implements Probe.App {
+        @Override public void run(Probe probe) {
+            synchronized (Shared.many[Shared.many.length - 1]) {
+                synchronized (Shared.class) {
+                    ready(probe);
+                    while (!probe.go)
+                        i++;
+                }
+                for (int n = 0; n < 1000; n++)
+                    i++;
+                probe.say("finished the block");
+            }
+            probe.say("went on after the block");
+        }
+    }
+
     static class HeldInMap implements Probe.App {
         @Override public void run(Probe probe) {
             synchronized (Shared.MAP.get("lock")) {
