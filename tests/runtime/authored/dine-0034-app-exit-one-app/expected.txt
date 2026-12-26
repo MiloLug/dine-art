@@ -1,0 +1,63 @@
+starts as the last one: true
+a's got two's
+woken: true
+VM exit
+  shutdown hook
+  exit status: 3
+  its file: gone
+VM halt
+  exit status: 4
+  its file: there
+VM uncaught
+  FATAL EXCEPTION: main
+  java.lang.IllegalStateException: on purpose
+  exit status: 10
+  its file: there
+VM hooked exit
+  hook: exit(3), handled nothing
+  shutdown hook
+  exit status: 3
+  its file: gone
+VM hooked exit of no app
+  hook: exit(3), handled nothing
+  shutdown hook
+  exit status: 3
+  its file: gone
+VM hooked halt
+  hook: halt(4), handled nothing
+  exit status: 4
+  its file: there
+VM hooked failure
+  FATAL EXCEPTION: Thread-1
+  java.lang.AssertionError: on purpose
+  hook: uncaught a throwable
+  exit status: 10
+  its file: there
+VM hooked failure of no app
+  FATAL EXCEPTION: main
+  java.lang.IllegalStateException: on purpose
+  hook: uncaught a throwable
+  exit status: 10
+  its file: there
+VM cleaner
+  java.lang.Error: Cleaner terminated abnormally
+  Caused by: java.lang.IllegalStateException: of a Cleaner
+  shutdown hook
+  exit status: 1
+  its file: gone
+VM finalizer, no handler
+  log: Main$Hangs.finalize() timed out after 10 seconds
+  log: java.util.concurrent.TimeoutException: Main$Hangs.finalize() timed out after 10 seconds
+  shutdown hook
+  exit status: 2
+  its file: gone
+VM finalizer, handler
+  on FinalizerWatchdogDaemon: Main$Hangs.finalize() timed out after 10 seconds
+  exit status: 5
+  its file: there
+VM hooked finalizer
+  FATAL EXCEPTION: FinalizerWatchdogDaemon
+  java.util.concurrent.TimeoutException: Main$Hangs.finalize() timed out after 10 seconds
+  hook: timed out a throwable
+  exit status: 10
+  its file: there

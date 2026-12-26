@@ -71,6 +71,7 @@ non_openjdk_javadoc_files := \
   libart/src/main/java/dalvik/system/VMStack.java \
   dalvik/src/main/java/dalvik/system/ZygoteHooks.java \
   libart/src/main/java/java/lang/AndroidHardcodedSystemProperties.java \
+  libart/src/main/java/java/lang/AppEnd.java \
   libart/src/main/java/java/lang/Daemons.java \
   libart/src/main/java/java/lang/SharedInitializers.java \
   libart/src/main/java/java/lang/DexCache.java \
@@ -80,9 +81,13 @@ non_openjdk_javadoc_files := \
   libart/src/main/java/java/lang/invoke/FieldVarHandle.java \
   luni/src/main/java/java/lang/FindBugsSuppressWarnings.java \
   libart/src/main/java/java/lang/VMClassLoader.java \
+  luni/src/main/java/java/lang/ShutdownHooks.java \
   luni/src/main/java/java/lang/ref/CleanupDomain.java \
+  luni/src/main/java/java/lang/ref/CleanupWorker.java \
   luni/src/main/java/java/lang/ref/FinalizerReference.java \
   luni/src/main/java/java/lang/ref/PerApp.java \
+  luni/src/main/java/java/lang/ref/WatchedWork.java \
+  luni/src/main/java/java/lang/ref/Watchdog.java \
   luni/src/main/java/java/net/DefaultFileNameMap.java \
   luni/src/main/java/java/nio/NIOAccess.java \
   luni/src/main/java/java/nio/NioUtils.java \

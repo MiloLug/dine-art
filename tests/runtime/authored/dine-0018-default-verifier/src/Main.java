@@ -9,7 +9,7 @@ import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSession;
 
-public class Main {
+public class Main extends Embedder {
     static final class Lax implements HostnameVerifier {
         final String owner;
 
@@ -21,10 +21,6 @@ public class Main {
         @Override public String toString() { return owner + "'s"; }
     }
 
-    interface Work {
-        void run() throws Exception;
-    }
-
     public static void main(String[] args) throws Exception {
         // Dine may have run apps before.
         boolean apps = CleanupDomain.any();
@@ -32,9 +28,8 @@ public class Main {
         set("main");
         System.out.println("set where no app ever ran: " + (apps ? "main's, main's" : verifiers()));
 
-        ThreadGroup a = new ThreadGroup("a"), b = new ThreadGroup("b");
-        new CleanupDomain(a);
-        new CleanupDomain(b);
+        begin("defaultverifier", app -> {});
+        Run a = new Run("a"), b = new Run("b");
         show("two apps, only main has set", a, b);
         in(a, () -> set("a"));
         show("a has set", a, b);
@@ -57,9 +52,9 @@ public class Main {
         show("b has set", a, b);
 
         WeakReference<HostnameVerifier> old = current(a);
-        new CleanupDomain(a);
+        a.finish();
+        a = new Run("a");
         show("a has started anew", a, b);
-        // a's idle cleanup thread holds the old domain for ten seconds
         for (int i = 0; i < 1000 && old.get() != null; i++) {
             Runtime.getRuntime().gc();
             Thread.sleep(20);
@@ -68,14 +63,14 @@ public class Main {
         System.out.println("done");
     }
 
-    static WeakReference<HostnameVerifier> current(ThreadGroup group) throws Exception {
+    static WeakReference<HostnameVerifier> current(Run run) throws Exception {
         WeakReference<?>[] current = {null};
-        in(group, () -> current[0] = new WeakReference<>(HttpsURLConnection.getDefaultHostnameVerifier()));
+        in(run, () -> current[0] = new WeakReference<>(HttpsURLConnection.getDefaultHostnameVerifier()));
         @SuppressWarnings("unchecked") WeakReference<HostnameVerifier> result = (WeakReference<HostnameVerifier>) current[0];
         return result;
     }
 
-    static void show(String when, ThreadGroup a, ThreadGroup b) throws Exception {
+    static void show(String when, Run a, Run b) throws Exception {
         String[] seen = new String[2];
         in(a, () -> seen[0] = verifiers());
         in(b, () -> seen[1] = verifiers());
@@ -96,7 +91,11 @@ public class Main {
         return verifier instanceof Lax ? verifier.toString() : verifier.getClass().getSimpleName();
     }
 
-    static void in(ThreadGroup group, Work work) throws Exception {
+    static void in(Run run, Body work) throws Exception {
+        in(run.group, work);
+    }
+
+    static void in(ThreadGroup group, Body work) throws Exception {
         Thread thread = new Thread(group, () -> {
             try {
                 work.run();

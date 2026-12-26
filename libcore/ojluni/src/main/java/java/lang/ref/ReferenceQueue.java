@@ -67,11 +67,11 @@ public class ReferenceQueue<T> {
             return false;
         }
 
-        if (r instanceof Cleaner && !(this instanceof CleanupDomain.Queue)) {
+        if (r instanceof Cleaner && !(this instanceof CleanupWorker.Queue)) {
             // If this reference is a Cleaner, then simply invoke the clean method instead
             // of enqueueing it in the queue. Cleaners are associated with dummy queues that
-            // are never polled and objects are never enqueued on them. An app's Cleaner waits
-            // for its CleanupDomain's thread.
+            // are never polled and objects are never enqueued on them. A Cleaner with a
+            // CleanupWorker waits for its thread.
             Cleaner cl = (sun.misc.Cleaner) r;
             cl.clean();
 
@@ -115,8 +115,8 @@ public class ReferenceQueue<T> {
             }
             lock.notifyAll();
         }
-        if (this instanceof CleanupDomain.Queue) {
-            ((CleanupDomain.Queue) this).domain.enqueued();
+        if (this instanceof CleanupWorker.Queue) {
+            ((CleanupWorker.Queue) this).worker.enqueued();
         }
         return true;
     }
@@ -216,12 +216,16 @@ public class ReferenceQueue<T> {
     /**
      * Enqueue the given list of currently pending (unenqueued) references.
      *
+     * @param work the caller's, which moves with each reference; or null
      * @hide
      */
-    public static void enqueuePending(Reference<?> list) {
+    public static void enqueuePending(Reference<?> list, WatchedWork work) {
         Reference<?> start = list;
         do {
             ReferenceQueue queue = list.queue;
+            if (work != null) {
+                work.moved();
+            }
             if (queue == null) {
                 Reference<?> next = list.pendingNext;
 
@@ -246,11 +250,14 @@ public class ReferenceQueue<T> {
                         list.pendingNext = list;
                         queue.enqueueLocked(list);
                         list = next;
+                        if (work != null) {
+                            work.moved();
+                        }
                     } while (list != start && list.queue == queue);
                     queue.lock.notifyAll();
                 }
-                if (queue instanceof CleanupDomain.Queue) {
-                    ((CleanupDomain.Queue) queue).domain.enqueued();
+                if (queue instanceof CleanupWorker.Queue) {
+                    ((CleanupWorker.Queue) queue).worker.enqueued();
                 }
             }
         } while (list != start);
@@ -258,13 +265,19 @@ public class ReferenceQueue<T> {
 
     /**
      * List of references that the GC says need to be enqueued.
-     * Protected by ReferenceQueue.class lock.
+     * Protected by PENDING_LOCK.
      * @hide
      */
     public static Reference<?> unenqueued = null;
 
+    /**
+     * Not the class, which an app could lock and so stop every other app's references.
+     * @hide
+     */
+    public static final Object PENDING_LOCK = new Object();
+
     static void add(Reference<?> list) {
-        synchronized (ReferenceQueue.class) {
+        synchronized (PENDING_LOCK) {
             if (unenqueued == null) {
                 unenqueued = list;
             } else {
@@ -281,7 +294,7 @@ public class ReferenceQueue<T> {
                 }
                 last.pendingNext = unenqueued;
             }
-            ReferenceQueue.class.notifyAll();
+            PENDING_LOCK.notifyAll();
         }
     }
 }

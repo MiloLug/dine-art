@@ -1,0 +1,86 @@
+System.exit: exit(2) on "exits"
+Exits: ended
+Exits: [another thread runs]
+Runtime.exit: exit(3) on "exits"
+Exits: ended
+Exits: [another thread runs]
+Runtime.halt: halt(4) on "exits"
+Exits: ended
+Exits: [another thread runs]
+in a finally: exit(5) on "exits"
+Exits: ended
+Exits: [another thread runs]
+a hook that throws: exit(2) on "exits"
+Exits: ended
+no app: exit(1) on a thread of no app
+no app: exit(1) on a thread of no app
+in a handler: exit(1), handled java.lang.AssertionError: one on "throws"
+ExitInHandler: ended [handler got one]
+beside a handler: exit(1), handled java.lang.AssertionError: two on "helper"
+ExitBesideHandler: ended [handler returns]
+after it returned: exit(2) on "later"
+shared monitor: exit(0), may not wait on "exits"
+MayWait: ended
+own monitor: exit(0) on "exits"
+MayWait: ended
+shared monitor, halt: halt(0) on "exits"
+MayWait: ended
+below a shared method: exit(0), may not wait on "exits"
+MayWait: ended
+no handler: uncaught java.lang.AssertionError: on purpose in "throws"
+no handler: [another thread runs]
+  err: java.lang.Error: of the hook
+  err: FATAL EXCEPTION: throws
+  err: java.lang.AssertionError: on purpose
+default handler: [handled on purpose, another thread runs]
+passes on: uncaught java.lang.AssertionError: on purpose in "throws"
+passes on: [passes on on purpose, another thread runs]
+  err: FATAL EXCEPTION: throws
+  err: java.lang.AssertionError: on purpose
+thread's handler: [handled on purpose, another thread runs]
+null: [another thread runs]
+  err: Exception in thread "throws" java.lang.AssertionError: on purpose
+unprintable: uncaught Apps$Uncaught$1: on purpose in "throws"
+unprintable: [another thread runs]
+no app: uncaught java.lang.IllegalStateException: of no app in "service"
+  err: FATAL EXCEPTION: service
+  err: java.lang.IllegalStateException: of no app
+two: [goes on]
+System.err is locked: uncaught java.lang.AssertionError: on purpose in "throws"
+  err: FATAL EXCEPTION: throws
+  err: java.lang.AssertionError: on purpose
+InEndedRun: ended
+InEndedRun: ended
+its hook ends the run: uncaught java.lang.AssertionError: on purpose in "throws"
+Uncaught: ended
+nothing keeps what it waited for: true
+  err: FATAL EXCEPTION: throws
+  err: java.lang.AssertionError: on purpose
+the VM's handler: true
+own handler 0: [0 handles of 0]
+own handler 1: [1 handles of 1]
+hooks run 0: [0 handles of 0, hook 0]
+  file 0: false
+  file 1: true
+one more: [0 handles of 0, hook 0, threw java.lang.IllegalStateException: VM already shutting down]
+hooks run 1: [1 handles of 1, hook 1]
+  file 0: false
+  file 1: false
+one more: [1 handles of 1, hook 1, threw java.lang.IllegalStateException: VM already shutting down]
+VM fullHeap
+  hook: uncaught OutOfMemoryError
+  two goes on
+  the VM's hook
+  exit status: 5
+VM noHookFailure
+  FATAL EXCEPTION: service
+  java.lang.IllegalStateException: of no app
+  exit status: 10
+VM onlyFailedHook
+  the VM's hook
+  exit status: 6
+VM exitVm
+  the VM's hook
+  exit status: 7
+uncaught: 0
+monitors that nobody will release: 0

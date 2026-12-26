@@ -38,6 +38,11 @@ public abstract class PerApp<T> {
             if (domain != null)
                 return domain.valueOf(this);
         }
+        return getForVm();
+    }
+
+    /** The VM's own value, on any thread. */
+    public final T getForVm() {
         T value = ofVm;
         return value != null ? value : makeForVm();
     }

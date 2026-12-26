@@ -347,6 +347,7 @@ libart_defaults_SRCS     =  \
         native/java_lang_String.cc \
         native/java_lang_StringFactory.cc \
         native/java_lang_System.cc \
+        native/java_lang_AppEnd.cc \
         native/java_lang_Thread.cc \
         native/java_lang_Throwable.cc \
         native/java_lang_VMClassLoader.cc \

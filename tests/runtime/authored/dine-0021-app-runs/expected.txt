@@ -12,7 +12,7 @@ objects
  made in a subgroup: finalized in a
  made in a group of no app: finalized in a
  of a package that doesn't run: finalized in a
- of an ended run: finalized in null
+ of a shared class and an ended run: finalized in system
  of the other run: finalized in b
 ended
  in: true true true

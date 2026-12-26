@@ -147,6 +147,17 @@ public class Apps {
         }
     }
 
+    /** The run's handler, which has a finalizer: the VM's list of those leads to the run and back to it. */
+    static class KeepsItself implements Probe.App, Thread.UncaughtExceptionHandler {
+        @Override public void run(Probe probe) {
+            Thread.setDefaultUncaughtExceptionHandler(new KeepsItself()); // made on a thread of the run
+        }
+
+        @Override public void uncaughtException(Thread thread, Throwable e) {}
+
+        @Override protected void finalize() {}
+    }
+
     /** Waits for tasks outside a pool: the caller has to find them in its own run's. */
     static class Tasks implements Probe.App {
         static class Sum extends RecursiveTask<Integer> {

@@ -44,6 +44,7 @@
 #include "android-base/strings.h"
 
 #include "aot_class_linker.h"
+#include "app_stop.h"
 #include "arch/arm/registers_arm.h"
 #include "arch/arm64/registers_arm64.h"
 #include "arch/context.h"
@@ -126,6 +127,7 @@
 #include "native/java_lang_String.h"
 #include "native/java_lang_StringFactory.h"
 #include "native/java_lang_System.h"
+#include "native/java_lang_AppEnd.h"
 #include "native/java_lang_Thread.h"
 #include "native/java_lang_Throwable.h"
 #include "native/java_lang_VMClassLoader.h"
@@ -922,6 +924,9 @@ bool Runtime::Start() {
   }
 
   StartDaemonThreads();
+  if (IsOneProcess() && !app_stop::StartKicks()) {
+    return false;
+  }
 
   // Make sure the environment is still clean (no lingering local refs from starting daemon
   // threads).
@@ -1958,6 +1963,7 @@ void Runtime::RegisterRuntimeNativeMethods(JNIEnv* env) {
   register_java_lang_String(env);
   register_java_lang_StringFactory(env);
   register_java_lang_System(env);
+  register_java_lang_AppEnd(env);
   register_java_lang_Thread(env);
   register_java_lang_Throwable(env);
   register_java_lang_VMClassLoader(env);

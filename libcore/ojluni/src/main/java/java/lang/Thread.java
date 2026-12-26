@@ -1883,17 +1883,8 @@ class Thread implements Runnable {
     // null unless explicitly set
     private volatile UncaughtExceptionHandler uncaughtExceptionHandler;
 
-    // null unless explicitly set*
-    // *HACK: Android sets this for every app thread, probably using some zygote magic.
-    // we will do it here instead.
-    private static class hacky_uncaught_exception_handler implements UncaughtExceptionHandler {
-        public void uncaughtException(Thread t, Throwable e) {
-            System.out.println("hacky_uncaught_exception_handler: Thread: "+t.getName()+", Exception: ");
-            e.printStackTrace();
-            System.exit(10);
-        }
-    }
-    private static volatile UncaughtExceptionHandler defaultUncaughtExceptionHandler = new hacky_uncaught_exception_handler();
+    // Android sets a handler that ends the process for every app; here it is the VM's own.
+    private static volatile UncaughtExceptionHandler defaultUncaughtExceptionHandler = AppEnd.LAST_HANDLER;
 
     /**
      * Set the default handler invoked when a thread abruptly terminates
@@ -1930,7 +1921,12 @@ class Thread implements Runnable {
      * @since 1.5
      */
     public static void setDefaultUncaughtExceptionHandler(UncaughtExceptionHandler eh) {
-         defaultUncaughtExceptionHandler = eh;
+        CleanupDomain domain = CleanupDomain.ONE_PROCESS ? currentCleanupDomain() : null;
+        if (domain != null) {
+            domain.defaultUncaughtExceptionHandler = eh;
+        } else {
+            defaultUncaughtExceptionHandler = eh;
+        }
      }
 
     /**
@@ -1942,7 +1938,8 @@ class Thread implements Runnable {
      * @return the default uncaught exception handler for all threads
      */
     public static UncaughtExceptionHandler getDefaultUncaughtExceptionHandler(){
-        return defaultUncaughtExceptionHandler;
+        CleanupDomain domain = CleanupDomain.ONE_PROCESS ? currentCleanupDomain() : null;
+        return domain != null ? domain.defaultUncaughtExceptionHandler : defaultUncaughtExceptionHandler;
     }
 
     // Android-changed: Added concept of an uncaughtExceptionPreHandler for use by platform.
@@ -2009,6 +2006,22 @@ class Thread implements Runnable {
      */
     // @VisibleForTesting (would be package-private if not for tests)
     public final void dispatchUncaughtException(Throwable e) {
+        CleanupDomain domain = currentCleanupDomain();
+        if (domain == null) {
+            callHandlers(e);
+            return;
+        }
+        // Not yet marked, but its run has ended: e can be the ThreadDeath of a thread it waited for.
+        AppEnd.stopIfEnded(domain);
+        domain.uncaught.set(e);
+        try {
+            callHandlers(e);
+        } finally {
+            domain.uncaught.compareAndSet(e, null);
+        }
+    }
+
+    private void callHandlers(Throwable e) {
         Thread.UncaughtExceptionHandler initialUeh =
                 Thread.getUncaughtExceptionPreHandler();
         if (initialUeh != null) {

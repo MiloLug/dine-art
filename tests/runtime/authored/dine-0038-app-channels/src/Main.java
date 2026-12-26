@@ -169,6 +169,19 @@ public class Main extends Embedder {
     /** A connection comes between the stop and the close: the group's own thread can't give it to the app's pool. */
     static void lateEvent() throws Exception {
         Map<String, Integer> before = descriptors();
+        connectLate();
+        if (!await(5, () -> descriptors().get(EPOLL).equals(before.get(EPOLL))))
+            System.out.println("lateEvent: THE PORT IS OPEN");
+        // the rest is the finalizers', which nobody of the run is left to run
+        await(5, () -> {
+            Runtime.getRuntime().gc();
+            return descriptors().equals(before);
+        });
+        sameDescriptors("lateEvent", before);
+    }
+
+    // a method of its own: main's frame would keep the channels
+    static void connectLate() throws Exception {
         Run a = run("PendingInOwnPool").start().ready(1);
         AsynchronousServerSocketChannel server = (AsynchronousServerSocketChannel) ((Object[]) a.probe.thing)[1];
         SocketAddress address = server.getLocalAddress();
@@ -178,8 +191,6 @@ public class Main extends Embedder {
             a.domain.closeServices();
             a.report(false);
         }
-        if (!await(5, () -> descriptors().get(EPOLL).equals(before.get(EPOLL))))
-            System.out.println("lateEvent: THE PORT IS OPEN");
     }
 
     static final String EPOLL = "anon_inode:[eventpoll]";

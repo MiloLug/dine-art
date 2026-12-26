@@ -79,6 +79,10 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     int nthreads;
     Thread threads[];
 
+    // Guards this group's state. Not the group itself, which an app can lock and so hold up every
+    // thread that starts or ends in it; and nothing but this class runs under it.
+    private final Object lock = new Object();
+
     int ngroups;
     ThreadGroup groups[];
 
@@ -221,8 +225,10 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      * @return  true if this object is destroyed
      * @since   JDK1.1
      */
-    public synchronized boolean isDestroyed() {
-        return destroyed;
+    public boolean isDestroyed() {
+        synchronized (lock) {
+            return destroyed;
+        }
     }
 
     /**
@@ -280,7 +286,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     public final void setMaxPriority(int pri) {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        synchronized (lock) {
             checkAccess();
             // Android-changed: Clamp to MIN_PRIORITY, MAX_PRIORITY.
             // if (pri < Thread.MIN_PRIORITY || pri > Thread.MAX_PRIORITY) {
@@ -364,7 +370,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
         // while our children are computing.
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 return 0;
             }
@@ -450,7 +456,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     private int enumerate(Thread list[], int n, boolean recurse) {
         int ngroupsSnapshot = 0;
         ThreadGroup[] groupsSnapshot = null;
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 return 0;
             }
@@ -498,7 +504,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     public int activeGroupCount() {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 return 0;
             }
@@ -584,7 +590,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     private int enumerate(ThreadGroup list[], int n, boolean recurse) {
         int ngroupsSnapshot = 0;
         ThreadGroup[] groupsSnapshot = null;
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 return 0;
             }
@@ -658,17 +664,19 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     public final void interrupt() {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        Thread[] threadsSnapshot;
+        synchronized (lock) {
             checkAccess();
-            for (int i = 0 ; i < nthreads ; i++) {
-                threads[i].interrupt();
-            }
+            threadsSnapshot = threads != null ? Arrays.copyOf(threads, nthreads) : new Thread[0];
             ngroupsSnapshot = ngroups;
             if (groups != null) {
                 groupsSnapshot = Arrays.copyOf(groups, ngroupsSnapshot);
             } else {
                 groupsSnapshot = null;
             }
+        }
+        for (Thread thread : threadsSnapshot) {
+            thread.interrupt();
         }
         for (int i = 0 ; i < ngroupsSnapshot ; i++) {
             groupsSnapshot[i].interrupt();
@@ -714,7 +722,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
         Thread us = Thread.currentThread();
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot = null;
-        synchronized (this) {
+        synchronized (lock) {
             checkAccess();
             for (int i = 0 ; i < nthreads ; i++) {
                 if (threads[i]==us)
@@ -762,7 +770,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     public final void resume() {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        synchronized (lock) {
             checkAccess();
             for (int i = 0 ; i < nthreads ; i++) {
                 threads[i].resume();
@@ -797,7 +805,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     public final void destroy() {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
+        synchronized (lock) {
             checkAccess();
             if (destroyed || (nthreads > 0)) {
                 throw new IllegalThreadStateException();
@@ -830,7 +838,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      * @exception IllegalThreadStateException If the Thread group has been destroyed.
      */
     private final void add(ThreadGroup g){
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 throw new IllegalThreadStateException();
             }
@@ -853,7 +861,8 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      * @return if this Thread has already been destroyed.
      */
     private void remove(ThreadGroup g) {
-        synchronized (this) {
+        final boolean noThreads;
+        synchronized (lock) {
             if (destroyed) {
                 return;
             }
@@ -867,13 +876,34 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
                     break;
                 }
             }
-            if (nthreads == 0) {
-                notifyAll();
+            noThreads = nthreads == 0;
+        }
+        if (noThreads) {
+            withoutThreads();
+        }
+    }
+
+    /** This group had no thread left a moment ago: a daemon group goes, and whoever waits for that wakes. */
+    private void withoutThreads() {
+        boolean goes;
+        synchronized (lock) {
+            goes = daemon && !destroyed && nthreads == 0 && nUnstartedThreads == 0 && ngroups == 0
+                    && parent != null;
+            if (goes) {
+                destroyed = true;
+                groups = null;
+                threads = null;
             }
-            if (daemon && (nthreads == 0) &&
-                (nUnstartedThreads == 0) && (ngroups == 0))
-            {
-                destroy();
+        }
+        if (goes) {
+            parent.remove(this);
+        }
+        // Code outside waits on the group itself. An app can hold that monitor for good, so with
+        // several apps no thread that others need takes it, and none that is being stopped.
+        if (!CleanupDomain.ONE_PROCESS
+                || (Thread.currentCleanupDomain() != null && !AppEnd.isStopping())) {
+            synchronized (this) {
+                notifyAll();
             }
         }
     }
@@ -887,7 +917,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      * them are not destroyed.
      */
     void addUnstarted() {
-        synchronized(this) {
+        synchronized (lock) {
             if (destroyed) {
                 throw new IllegalThreadStateException();
             }
@@ -909,7 +939,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      *          if the Thread group has been destroyed
      */
     void add(Thread t) {
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 throw new IllegalThreadStateException();
             }
@@ -945,7 +975,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      *         the Thread whose start method was invoked
      */
     void threadStartFailed(Thread t) {
-        synchronized(this) {
+        synchronized (lock) {
             remove(t);
             nUnstartedThreads++;
         }
@@ -963,17 +993,13 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      *         the Thread that has terminated
      */
     void threadTerminated(Thread t) {
-        synchronized (this) {
+        final boolean noThreads;
+        synchronized (lock) {
             remove(t);
-
-            if (nthreads == 0) {
-                notifyAll();
-            }
-            if (daemon && (nthreads == 0) &&
-                (nUnstartedThreads == 0) && (ngroups == 0))
-            {
-                destroy();
-            }
+            noThreads = nthreads == 0;
+        }
+        if (noThreads) {
+            withoutThreads();
         }
     }
 
@@ -985,7 +1011,7 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
      *         the Thread to be removed
      */
     private void remove(Thread t) {
-        synchronized (this) {
+        synchronized (lock) {
             if (destroyed) {
                 return;
             }
@@ -1013,24 +1039,26 @@ class ThreadGroup implements Thread.UncaughtExceptionHandler {
     void list(PrintStream out, int indent) {
         int ngroupsSnapshot;
         ThreadGroup[] groupsSnapshot;
-        synchronized (this) {
-            for (int j = 0 ; j < indent ; j++) {
-                out.print(" ");
-            }
-            out.println(this);
-            indent += 4;
-            for (int i = 0 ; i < nthreads ; i++) {
-                for (int j = 0 ; j < indent ; j++) {
-                    out.print(" ");
-                }
-                out.println(threads[i]);
-            }
+        Thread[] threadsSnapshot;
+        synchronized (lock) {
+            threadsSnapshot = threads != null ? Arrays.copyOf(threads, nthreads) : new Thread[0];
             ngroupsSnapshot = ngroups;
             if (groups != null) {
                 groupsSnapshot = Arrays.copyOf(groups, ngroupsSnapshot);
             } else {
                 groupsSnapshot = null;
             }
+        }
+        for (int j = 0 ; j < indent ; j++) {
+            out.print(" ");
+        }
+        out.println(this);
+        indent += 4;
+        for (Thread thread : threadsSnapshot) {
+            for (int j = 0 ; j < indent ; j++) {
+                out.print(" ");
+            }
+            out.println(thread);
         }
         for (int i = 0 ; i < ngroupsSnapshot ; i++) {
             groupsSnapshot[i].list(out, indent);

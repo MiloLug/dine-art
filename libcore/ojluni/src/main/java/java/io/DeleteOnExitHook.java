@@ -24,6 +24,7 @@
  */
 package java.io;
 
+import java.lang.ref.PerApp;
 import java.util.*;
 import java.io.File;
 
@@ -33,35 +34,56 @@ import java.io.File;
  * quick removal.
  */
 
+// Android-changed: one per run of an app with -Xone-process, which its own exit runs.
 class DeleteOnExitHook {
-    private static LinkedHashSet<String> files = new LinkedHashSet<>();
-    static {
-        // BEGIN Android-changed: Use Runtime.addShutdownHook() rather than SharedSecrets.
-        Runtime.getRuntime().addShutdownHook(new Thread() {
-            public void run() {
-                runHooks();
-            }
-        });
-        // END Android-changed: Use Runtime.addShutdownHook() rather than SharedSecrets.
-    }
+    private static final PerApp<DeleteOnExitHook> HOOK = new PerApp<DeleteOnExitHook>() {
+        @Override protected DeleteOnExitHook make() {
+            return new DeleteOnExitHook();
+        }
+
+        @Override protected void close(DeleteOnExitHook hook) {}
+    };
+
+    private LinkedHashSet<String> files; // guarded by this
+    private boolean ran;
 
     private DeleteOnExitHook() {}
 
-    static synchronized void add(String file) {
-        if(files == null) {
+    static void add(String file) {
+        // as Runtime.addShutdownHook picks the list
+        boolean ofRun = AppEnd.handlesExits() && Thread.currentCleanupDomain() != null;
+        (ofRun ? HOOK.get() : HOOK.getForVm()).addFile(file, ofRun);
+    }
+
+    private synchronized void addFile(String file, boolean ofRun) {
+        if (ran) {
             // DeleteOnExitHook is running. Too late to add a file
             throw new IllegalStateException("Shutdown in progress");
         }
 
+        if (files == null) {
+            // BEGIN Android-changed: Use Runtime.addShutdownHook() rather than SharedSecrets.
+            Runnable hook = new Runnable() {
+                public void run() {
+                    runHooks();
+                }
+            };
+            // The VM's outlives the run that asks first, so its thread is of no app.
+            Runtime.getRuntime().addShutdownHook(
+                    ofRun ? new Thread(hook) : new Thread(hook, "DeleteOnExitHook", 0));
+            // END Android-changed: Use Runtime.addShutdownHook() rather than SharedSecrets.
+            files = new LinkedHashSet<>();
+        }
         files.add(file);
     }
 
-    static void runHooks() {
+    private void runHooks() {
         LinkedHashSet<String> theFiles;
 
-        synchronized (DeleteOnExitHook.class) {
+        synchronized (this) {
             theFiles = files;
             files = null;
+            ran = true;
         }
 
         ArrayList<String> toBeDeleted = new ArrayList<>(theFiles);

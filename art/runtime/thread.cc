@@ -2494,6 +2494,10 @@ void Thread::Destroy() {
     }
     // We may need to call user-supplied managed code, do this before final clean-up.
     HandleUncaughtExceptions(soa);
+    if (ReadFlag(kStopping)) {
+      // It may have ended its run in there.
+      app_stop::ThreadEnds(self);
+    }
     RemoveFromThreadGroup(soa);
     Runtime* runtime = Runtime::Current();
     if (runtime != nullptr) {

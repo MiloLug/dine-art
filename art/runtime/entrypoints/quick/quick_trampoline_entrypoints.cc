@@ -2405,33 +2405,32 @@ extern "C" TwoWordReturn artQuickGenericJniTrampoline(Thread* self, ArtMethod** 
     jit->MethodEntered(self, called);
   }
 
+  void const* nativeCode;
   uint32_t cookie;
   uint32_t* sp32;
-  // Skip calling JniMethodStart for @CriticalNative.
+  // @CriticalNative has no start.
   if (LIKELY(!critical_native)) {
-    // Start JNI, save the cookie.
     if (called->IsSynchronized()) {
       DCHECK(normal_native) << " @FastNative and synchronize is not supported";
-      cookie = JniMethodStartSynchronized(visitor.GetFirstHandleScopeJObject(), self);
+      self->DecodeJObject(visitor.GetFirstHandleScopeJObject())->MonitorEnter(self);
       if (self->IsExceptionPending()) {
         self->PopHandleScope();
         // A negative value denotes an error.
         return GetTwoWordFailureValue();
       }
+    }
+    nativeCode = called->GetEntryPointFromJni();
+    // Start JNI, save the cookie.
+    if (fast_native) {
+      cookie = JniMethodFastStart(self);
     } else {
-      if (fast_native) {
-        cookie = JniMethodFastStart(self);
-      } else {
-        DCHECK(normal_native);
-        cookie = JniMethodStart(self);
-      }
+      nativeCode = GenericJniMethodStart(self, nativeCode, &cookie);
     }
     sp32 = reinterpret_cast<uint32_t*>(sp);
     *(sp32 - 1) = cookie;
+  } else {
+    nativeCode = called->GetEntryPointFromJni();
   }
-
-  // Retrieve the stored native code.
-  void const* nativeCode = called->GetEntryPointFromJni();
 
   // There are two cases for the content of nativeCode:
   // 1) Pointer to the native function.

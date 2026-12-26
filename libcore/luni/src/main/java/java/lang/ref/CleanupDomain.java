@@ -4,18 +4,14 @@ package java.lang.ref;
 import dalvik.system.VMRuntime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.HostnameVerifier;
-import sun.misc.Cleaner;
 
 /**
- * One app's cleanup thread, in the app's ThreadGroup: it runs the finalizers and Cleaners of the
- * app's objects, so they see the app and a slow one holds up only that app. An object belongs to
- * its class loader's domain ({@link Owner}), else to the domain of its creating thread's run,
- * else to none (ART's daemons clean it). The thread starts with the first object to clean and
- * exits after IDLE_MILLIS without one.
- *
- * It is also libcore's one object per app, so an app's own values of VM-wide defaults live here, and
- * with -Xone-process its own instances of shared services ({@link PerApp}).
+ * libcore's one object per run of an app: whose objects are whose, so that a run's own thread cleans
+ * them ({@link CleanupWorker}); the run's own values of VM-wide defaults; and with -Xone-process its
+ * own instances of shared services ({@link PerApp}). An object belongs to its class loader's domain
+ * ({@link Owner}), else to the domain of its creating thread's run, else to none.
  *
  * @hide
  */
@@ -35,18 +31,21 @@ public final class CleanupDomain {
     /** Whether the VM option -Xone-process is set: the embedder runs several apps in this VM. */
     public static final boolean ONE_PROCESS = VMRuntime.isOneProcess();
 
-    private static final long IDLE_MILLIS = 10_000;
     private static volatile boolean any;
 
     /** The app's HttpsURLConnection.setDefaultHostnameVerifier; null while it set none. */
     public volatile HostnameVerifier defaultHostnameVerifier;
 
-    final Queue finalizers = new Queue(this);
-    final Queue cleaners = new Queue(this);
-    private final ThreadGroup group;
-    private final Object lock = new Object();
-    private Thread thread; // null while idle; guarded by lock
-    private boolean signalled; // an enqueue since the thread last found both queues empty
+    /** With -Xone-process the run's Thread.setDefaultUncaughtExceptionHandler; null when it set that. */
+    public volatile Thread.UncaughtExceptionHandler defaultUncaughtExceptionHandler = AppEnd.LAST_HANDLER;
+    /** The exception that a handler of the run is dealing with now. */
+    public final AtomicReference<Throwable> uncaught = new AtomicReference<>();
+    /** AppEnd's: the last piece of the run's work that was over its limit. */
+    public volatile AppEnd.TimedOut timedOut;
+
+    final ThreadGroup group;
+    private final CleanupWorker worker;
+    volatile boolean unwatched; // a finalizer was over its limit: as on Android nothing watches from then on
     private volatile boolean ended; // set by ART's art_stop_app, never cleared
 
     private final Object servicesLock = new Object(); // a leaf: only this class's own code runs under it
@@ -58,6 +57,7 @@ public final class CleanupDomain {
     /** The domain of group's threads and of the subgroups made after it. */
     public CleanupDomain(ThreadGroup group) {
         this.group = group;
+        worker = new CleanupWorker(this);
         any = true;
         group.setCleanupDomain(this);
     }
@@ -149,12 +149,15 @@ public final class CleanupDomain {
         service.close(valueOf(service));
     }
 
-    static final class Queue extends ReferenceQueue<Object> {
-        final CleanupDomain domain;
-
-        Queue(CleanupDomain domain) {
-            this.domain = domain;
-        }
+    /**
+     * Has a thread of no app clean the objects that the run left, and lets go of the run, which can stay
+     * in memory for good without it. The embedder calls it once the run's threads are gone, since one of
+     * them may have been the cleanup thread in the middle of its work.
+     */
+    public void cleanUpEnded() {
+        if (!ended)
+            throw new IllegalStateException("the run of " + group + " hasn't ended");
+        worker.cleanUpEnded();
     }
 
     private static CleanupDomain of(Object referent) {
@@ -167,67 +170,21 @@ public final class CleanupDomain {
         return Thread.currentCleanupDomain();
     }
 
-    /** FinalizerReference.add's queue for referent: its domain's, else null. */
+    // null: ART's daemons clean referent
+    private static CleanupWorker workerFor(Object referent) {
+        CleanupDomain domain = of(referent);
+        return domain != null ? domain.worker : CleanupWorker.VM;
+    }
+
+    /** FinalizerReference.add's queue for referent; null for FinalizerDaemon's. */
     static ReferenceQueue<Object> finalizerQueueFor(Object referent) {
-        CleanupDomain domain = of(referent);
-        return domain != null ? domain.finalizers : null;
+        CleanupWorker worker = workerFor(referent);
+        return worker != null ? worker.finalizers : null;
     }
 
-    /** Cleaner's queue for referent: its domain's, else null (the Cleaner runs where it's enqueued). */
+    /** Cleaner's queue for referent; null: the Cleaner runs where it's enqueued. */
     public static ReferenceQueue<Object> cleanerQueueFor(Object referent) {
-        CleanupDomain domain = of(referent);
-        return domain != null ? domain.cleaners : null;
-    }
-
-    // after the reference is on its queue: run() polls again after each signal, so none is missed
-    void enqueued() {
-        // Objects of shared classes stay uncleaned with the app's: a present limit (:=MA3::T8=:).
-        if (ended)
-            return;
-        synchronized (lock) {
-            signalled = true;
-            if (thread != null) {
-                lock.notifyAll();
-                return;
-            }
-            // made by whichever thread enqueues (ReferenceQueueDaemon): nothing may come from it
-            try {
-                Thread started = new Thread(group, this::run, "CleanupDaemon");
-                started.setDaemon(true);
-                started.setPriority(Thread.NORM_PRIORITY);
-                started.start();
-                thread = started;
-            } catch (Throwable e) { // no thread now (OOM, shutdown): the next enqueue tries again
-                System.logE("CleanupDomain: can't start a cleanup thread", e);
-            }
-        }
-    }
-
-    private void run() {
-        while (!ended) {
-            Reference<?> reference = finalizers.poll();
-            if (reference != null) {
-                Daemons.finalizeReference((FinalizerReference<?>) reference);
-                continue;
-            }
-            reference = cleaners.poll();
-            if (reference != null) {
-                ((Cleaner) reference).clean();
-                continue;
-            }
-            synchronized (lock) {
-                if (!signalled) {
-                    try {
-                        lock.wait(IDLE_MILLIS);
-                    } catch (InterruptedException ignored) {
-                    }
-                }
-                if (!signalled) {
-                    thread = null;
-                    return;
-                }
-                signalled = false;
-            }
-        }
+        CleanupWorker worker = workerFor(referent);
+        return worker != null ? worker.cleaners : null;
     }
 }

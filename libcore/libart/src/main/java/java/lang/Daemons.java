@@ -19,9 +19,13 @@ package java.lang;
 import android.system.Os;
 import android.system.OsConstants;
 import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.CleanupWorker;
 import java.lang.ref.FinalizerReference;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WatchedWork;
+import java.lang.ref.Watchdog;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.TimeoutException;
@@ -40,11 +44,17 @@ public final class Daemons {
     private static final long MAX_FINALIZE_NANOS = 10L * NANOS_PER_SECOND;
 
     public static void start() {
+        // Its first use may come with a full heap.
+        AppEnd.isStopping();
         ReferenceQueueDaemon.INSTANCE.start();
-        FinalizerDaemon.INSTANCE.start();
+        if (CleanupDomain.ONE_PROCESS) {
+            CleanupWorker.VM.start();
+        } else {
+            FinalizerDaemon.INSTANCE.start();
+        }
         FinalizerWatchdogDaemon.INSTANCE.start();
         HeapTaskDaemon.INSTANCE.start();
-        if (VMRuntime.isOneProcess()) {
+        if (CleanupDomain.ONE_PROCESS) {
             SharedInitializers.run();
         }
     }
@@ -59,13 +69,17 @@ public final class Daemons {
     public static void stop() {
         HeapTaskDaemon.INSTANCE.stop();
         ReferenceQueueDaemon.INSTANCE.stop();
-        FinalizerDaemon.INSTANCE.stop();
+        if (CleanupDomain.ONE_PROCESS) {
+            CleanupWorker.VM.stop();
+        } else {
+            FinalizerDaemon.INSTANCE.stop();
+        }
         FinalizerWatchdogDaemon.INSTANCE.stop();
     }
 
     private static void waitForDaemonStart() throws Exception {}
 
-    /** @hide Runs the reference's finalizer: FinalizerDaemon's and CleanupDomain's. */
+    /** @hide Runs the reference's finalizer: FinalizerDaemon's and CleanupWorker's. */
     @FindBugsSuppressWarnings("FI_EXPLICIT_INVOCATION")
     public static void finalizeReference(FinalizerReference<?> reference) {
         FinalizerReference.remove(reference);
@@ -74,6 +88,9 @@ public final class Daemons {
         try {
             object.finalize();
         } catch (Throwable ex) {
+            if (ex instanceof ThreadDeath && AppEnd.isStopping()) {
+                return;
+            }
             // The RI silently swallows these, but Android has always logged.
             System.logE("Uncaught exception thrown by finalizer", ex);
         }
@@ -168,6 +185,10 @@ public final class Daemons {
             }
         }
 
+        synchronized Thread thread() {
+            return thread;
+        }
+
         /**
          * Returns the current stack trace of the thread, or an empty stack trace
          * if the thread is not currently running.
@@ -189,12 +210,13 @@ public final class Daemons {
         }
 
         @Override public void runInternal() {
+            Moving work = CleanupDomain.ONE_PROCESS ? new Moving() : null;
             while (isRunning()) {
                 Reference<?> list;
                 try {
-                    synchronized (ReferenceQueue.class) {
+                    synchronized (ReferenceQueue.PENDING_LOCK) {
                         while (ReferenceQueue.unenqueued == null) {
-                            ReferenceQueue.class.wait();
+                            ReferenceQueue.PENDING_LOCK.wait();
                         }
                         list = ReferenceQueue.unenqueued;
                         ReferenceQueue.unenqueued = null;
@@ -204,7 +226,44 @@ public final class Daemons {
                 } catch (OutOfMemoryError e) {
                     continue;
                 }
-                ReferenceQueue.enqueuePending(list);
+                if (work == null) {
+                    ReferenceQueue.enqueuePending(list, null);
+                    continue;
+                }
+                try {
+                    work.begin(work);
+                    work.watch();
+                    ReferenceQueue.enqueuePending(list, work);
+                } catch (Throwable e) {
+                    AppEnd.serviceFailed(e);
+                } finally {
+                    work.end();
+                    Watchdog.VM.remove(work);
+                }
+            }
+        }
+
+        // The daemon runs no foreign code. Where it stands still all the same another thread would too.
+        private static class Moving extends WatchedWork {
+            private final Thread thread = Thread.currentThread();
+
+            void watch() {
+                try {
+                    Watchdog.VM.add(this);
+                } catch (OutOfMemoryError e) { // the references go first
+                }
+            }
+
+            @Override protected Runnable hangs(Object item) {
+                Throwable late;
+                try {
+                    late = new TimeoutException(thread.getName() + " stands still");
+                    late.setStackTrace(thread.getStackTrace());
+                } catch (OutOfMemoryError e) {
+                    late = e;
+                }
+                AppEnd.serviceLost(thread, late);
+                return null;
             }
         }
     }
@@ -284,7 +343,26 @@ public final class Daemons {
             super("FinalizerWatchdogDaemon");
         }
 
+        @Override public void stop() {
+            Watchdog.VM.close();
+            super.stop();
+        }
+
+        private void watch() {
+            while (isRunning()) {
+                try {
+                    Watchdog.VM.run();
+                } catch (Throwable e) { // an embedder's or a default handler's
+                    AppEnd.serviceFailed(e);
+                }
+            }
+        }
+
         @Override public void runInternal() {
+            if (CleanupDomain.ONE_PROCESS) {
+                watch();
+                return;
+            }
             while (isRunning()) {
                 if (!sleepUntilNeeded()) {
                     // We have been interrupted, need to see if this daemon has been stopped.
@@ -412,7 +490,6 @@ public final class Daemons {
             Exception syntheticException = new TimeoutException(message);
             // We use the stack from where finalize() was running to show where it was stuck.
             syntheticException.setStackTrace(FinalizerDaemon.INSTANCE.getStackTrace());
-            Thread.UncaughtExceptionHandler h = Thread.getDefaultUncaughtExceptionHandler();
             // Send SIGQUIT to get native stack traces.
             try {
                 Os.kill(Os.getpid(), OsConstants.SIGQUIT);
@@ -423,7 +500,7 @@ public final class Daemons {
             } catch (OutOfMemoryError ignored) {
                 // May occur while trying to allocate the exception.
             }
-            if (h == null) {
+            if (Thread.getDefaultUncaughtExceptionHandler() == null) {
                 // If we have no handler, log and exit.
                 System.logE(message, syntheticException);
                 System.exit(2);
@@ -431,7 +508,7 @@ public final class Daemons {
             // Otherwise call the handler to do crash reporting.
             // We don't just throw because we're not the thread that
             // timed out; we're the thread that detected it.
-            h.uncaughtException(Thread.currentThread(), syntheticException);
+            AppEnd.timedOut(new AppEnd.TimedOut(FinalizerDaemon.INSTANCE.thread(), syntheticException));
         }
     }
 
@@ -469,8 +546,15 @@ public final class Daemons {
                   VMRuntime.getRuntime().startHeapTaskProcessor();
                 }
             }
-            // This runs tasks until we are stopped and there is no more pending task.
-            VMRuntime.getRuntime().runHeapTasks();
+            while (true) {
+                try {
+                    // This runs tasks until we are stopped and there is no more pending task.
+                    VMRuntime.getRuntime().runHeapTasks();
+                    return;
+                } catch (Throwable e) { // a GC calls ReferenceQueue.add
+                    AppEnd.serviceFailed(e);
+                }
+            }
         }
     }
 }

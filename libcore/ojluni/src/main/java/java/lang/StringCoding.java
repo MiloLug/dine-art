@@ -27,6 +27,7 @@
 package java.lang;
 
 import java.io.UnsupportedEncodingException;
+import java.lang.ref.CleanupDomain;
 import java.lang.ref.SoftReference;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -272,6 +273,8 @@ class StringCoding {
                              + x.toString());
             // If we can not find ISO-8859-1 (a required encoding) then things
             // are seriously wrong with the installation.
+            if (CleanupDomain.ONE_PROCESS)
+                throw new InternalError("ISO-8859-1 charset not available", x);
             System.exit(1);
             return null;
         }
@@ -407,6 +410,8 @@ class StringCoding {
                              + x.toString());
             // If we can not find ISO-8859-1 (a required encoding) then things
             // are seriously wrong with the installation.
+            if (CleanupDomain.ONE_PROCESS)
+                throw new InternalError("ISO-8859-1 charset not available", x);
             System.exit(1);
             return null;
         }

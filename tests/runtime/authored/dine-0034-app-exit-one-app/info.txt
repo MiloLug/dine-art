@@ -1,0 +1,2 @@
+Exits and uncaught exceptions without -Xone-process: the process ends as Android's does, with an embedder's hooks
+(art_set_app_hooks) and without, each time in a VM of its own.

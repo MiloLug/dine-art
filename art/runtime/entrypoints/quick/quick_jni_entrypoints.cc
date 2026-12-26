@@ -79,6 +79,28 @@ extern uint32_t JniMethodStart(Thread* self) {
   return saved_local_ref_cookie;
 }
 
+static uint64_t NotCalled() { return 0; }
+
+static NO_INLINE const void* GenericJniMethodStartSlow(Thread* self, const void* code)
+    NO_THREAD_SAFETY_ANALYSIS {
+  // The exception waits in the thread until the generic JNI end delivers it, as one that code throws.
+  if (self->ReadFlag(kStopping) && self->ObserveAsyncException()) {
+    code = reinterpret_cast<const void*>(&NotCalled);
+  }
+  self->TransitionFromRunnableToSuspended(kNative);
+  return code;
+}
+
+// Called on entry to a native method that is neither fast nor critical, by the generic JNI trampoline.
+// Returns what to call: code, or a function that does nothing for an app's method on a thread that is
+// being stopped.
+extern const void* GenericJniMethodStart(Thread* self, const void* code, uint32_t* cookie) {
+  JNIEnvExt* env = self->GetJniEnv();
+  *cookie = bit_cast<uint32_t>(env->GetLocalRefCookie());
+  env->SetLocalRefCookie(env->GetLocalsSegmentState());
+  return LIKELY(self->TryTransitionToNative()) ? code : GenericJniMethodStartSlow(self, code);
+}
+
 extern uint32_t JniMethodStartSynchronized(jobject to_lock, Thread* self) {
   self->DecodeJObject(to_lock)->MonitorEnter(self);
   return JniMethodStart(self);

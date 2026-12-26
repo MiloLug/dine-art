@@ -46,8 +46,8 @@ bool art_set_default_attach_group(JNIEnv *env, jobject group);
  * doesn't count as shared, so a thread can end in the middle of a block on it. When shared classes
  * lead to very many objects, an app's own object may count as shared, which holds a thread in a
  * block on it. After a shared method returns, a method of the app goes on until its next call,
- * backward branch or caught exception. An app's native method that a shared method calls in a loop
- * is called on.
+ * backward branch or caught exception. An app's @FastNative or @CriticalNative method that a shared
+ * method calls still runs.
  * Any attached thread may call it, any number of times. False without -Xone-process and for a group
  * without a tag or a CleanupDomain. */
 bool art_stop_app(JNIEnv *env, jobject group);
@@ -66,6 +66,36 @@ bool art_thread_is_stopping(void);
  * each one's name, valid during the call; it may call into the VM. */
 size_t art_app_threads(JNIEnv *env, const void *tag, void (*visit)(const char *name, void *data),
                        void *data);
+
+/* What came of an app's code, for art_app_hooks.failed. */
+enum art_app_failure {
+  ART_APP_UNCAUGHT,     /* an exception that no handler of the app dealt with */
+  ART_APP_TIMED_OUT,    /* a finalizer, or a Cleaner of no app, over its limit of ten seconds */
+  ART_APP_SERVICE_LOST, /* a thread that every app needs stands still and has no replacement */
+};
+
+/* The ends of Java code. A hook is called on the thread that exits or fails, in native code without a
+ * pending exception, and never for a run that art_stop_app has ended. It can come more than once for a
+ * run, from several threads at a time. Threads that all apps need may wait for it: return soon.
+ *
+ * With -Xone-process and on a thread of a run the thread is stopped when the hook returns, as by
+ * art_stop_current_thread; ending the rest of the run is the embedder's. Without the option the process
+ * ends when it returns, as without a hook. */
+struct art_app_hooks {
+  /* Runtime.exit (run_hooks) or halt. Exit hooks: Runtime.runShutdownHooks on a thread of the run.
+   * handled: the uncaught exception that a handler of the run is dealing with, else NULL.
+   * may_wait: false when the caller may hold a lock that other apps need. Not called on a thread of no
+   * app with -Xone-process: that gets an IllegalStateException. Runtime.exitVm ends the process on any
+   * thread. NULL: every exit ends the process. */
+  void (*exit)(JNIEnv *env, int status, bool run_hooks, jthrowable handled, bool may_wait);
+  /* thread is the one that failed or hangs, which for a timeout isn't the caller. With -Xone-process and
+   * on a thread of no app the VM goes on, but for ART_APP_SERVICE_LOST: that ends the process with 10,
+   * always. NULL: the process ends with 10. */
+  void (*failed)(JNIEnv *env, enum art_app_failure what, jobject thread, jthrowable exception);
+};
+
+/* Before the first app; the struct is copied. */
+void art_set_app_hooks(const struct art_app_hooks *hooks);
 
 /* The Java_* names the native library (its file's stem: "javacore" for libjavacore.so) may
  * resolve, replacing an earlier list; names are copied. Any time, also before the VM. On Apple,

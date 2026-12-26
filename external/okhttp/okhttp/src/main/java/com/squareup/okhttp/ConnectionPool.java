@@ -263,7 +263,11 @@ public final class ConnectionPool {
 
   private void runCleanupUntilPoolIsEmpty() {
     while (true) {
-      if (!performCleanup()) return; // Halt cleanup.
+      try {
+        if (!performCleanup()) return; // Halt cleanup.
+      } catch (Throwable e) {
+        AppEnd.serviceFailed(e);
+      }
     }
   }
 
@@ -336,7 +340,11 @@ public final class ConnectionPool {
     // Actually do the eviction. Note that we avoid synchronized() when closing sockets.
     for (int i = 0, size = evictableConnections.size(); i < size; i++) {
       Connection expiredConnection = evictableConnections.get(i);
-      Util.closeQuietly(expiredConnection.getSocket());
+      try {
+        Util.closeQuietly(expiredConnection.getSocket());
+      } catch (Throwable e) { // the others are out of the pool already
+        AppEnd.serviceFailed(e);
+      }
     }
 
     return true; // Cleanup continues.

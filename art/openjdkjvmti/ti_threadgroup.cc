@@ -228,11 +228,17 @@ jvmtiError ThreadGroupUtil::GetThreadGroupChildren(jvmtiEnv* env,
     return ERR(INVALID_THREAD_GROUP);
   }
 
-  art::StackHandleScope<1> hs(soa.Self());
+  art::StackHandleScope<2> hs(soa.Self());
   art::Handle<art::mirror::Object> thread_group = hs.NewHandle(
       soa.Decode<art::mirror::Object>(group));
 
-  art::ObjectLock<art::mirror::Object> thread_group_lock(soa.Self(), thread_group);
+  // Its private lock: an app can hold the group's own monitor.
+  art::ArtField* lock_field = art::jni::DecodeArtField(
+      soa.Env()->GetFieldID(art::WellKnownClasses::java_lang_ThreadGroup, "lock",
+                            "Ljava/lang/Object;"));
+  CHECK(lock_field != nullptr);
+  art::ObjectLock<art::mirror::Object> thread_group_lock(
+      soa.Self(), hs.NewHandle(lock_field->GetObject(thread_group.Get())));
 
   std::vector<art::ObjPtr<art::mirror::Object>> thread_peers;
   GetThreads(thread_group, &thread_peers);

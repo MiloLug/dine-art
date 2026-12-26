@@ -1,0 +1,2 @@
+Finalizers, Cleaners and the VM's shared threads with several apps (-Xone-process): their failures and hangs, whom they are
+reported for, and that everything goes on for the others. Each group of cases runs in a VM of its own.

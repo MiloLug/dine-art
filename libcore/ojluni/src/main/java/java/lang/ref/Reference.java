@@ -78,7 +78,7 @@ public abstract class Reference<T> {
     /**
      * The pendingNext field is initially set by the GC. After the GC forms a
      * complete circularly linked list, the list is handed off to the
-     * ReferenceQueueDaemon using the ReferenceQueue.class lock. The
+     * ReferenceQueueDaemon using the ReferenceQueue.PENDING_LOCK. The
      * ReferenceQueueDaemon can then read the pendingNext fields without
      * additional synchronization.
      */

@@ -353,6 +353,8 @@ public class AsyncTimeout extends Timeout {
           // Close the timed out node.
           timedOut.timedOut();
         } catch (InterruptedException ignored) {
+        } catch (Throwable e) {
+          AppEnd.serviceFailed(e);
         }
       }
     }

@@ -5,9 +5,12 @@ import com.android.okhttp.ConnectionPool;
 import com.android.okhttp.okio.AsyncTimeout;
 import java.io.FileDescriptor;
 import java.lang.ref.CleanupDomain;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -42,6 +45,7 @@ public class Main extends Embedder {
             noAppCode();
             hangingSocket();
             firstSubmission();
+            letGo();
         }
         end();
     }
@@ -164,6 +168,39 @@ public class Main extends Embedder {
         boolean late = timeout.exit();
         Thread.sleep(2500);
         System.out.println("a timeout left on another thread: " + (late ? "LATE" : "in time") + ", fired " + fired);
+    }
+
+    /** A run that has used everything here and ended is garbage, with its app's code. */
+    static void letGo() throws Exception {
+        List<WeakReference<?>> of = ended();
+        boolean gone = await(30, () -> {
+            Runtime.getRuntime().gc();
+            Thread.sleep(20);
+            return of.get(0).get() == null && of.get(1).get() == null;
+        });
+        System.out.println("an ended run is let go: " + gone);
+    }
+
+    static List<WeakReference<?>> ended() throws Exception {
+        Run a = new Run("KeepsItself").start().joined();
+        use("letGo", a);
+        Server server = new Server();
+        call(a, server::get);
+        unborn(a);
+        a.finish();
+        return Arrays.asList(new WeakReference<>(a.domain), new WeakReference<>(a.loader));
+    }
+
+    /** A cleanup thread that ART never let run, since the run ended while it was born. */
+    static void unborn(Run run) throws Exception {
+        Field field = CleanupDomain.class.getDeclaredField("worker");
+        field.setAccessible(true);
+        Object worker = field.get(run.domain);
+        Field loop = worker.getClass().getDeclaredField("loop");
+        loop.setAccessible(true);
+        Constructor<?> made = loop.getType().getDeclaredConstructor(worker.getClass(), CleanupDomain.class);
+        made.setAccessible(true);
+        loop.set(worker, made.newInstance(worker, run.domain));
     }
 
     static int listeners() throws Exception {

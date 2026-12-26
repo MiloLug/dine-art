@@ -1,0 +1,144 @@
+VM failures
+  java.lang.Error: Cleaner terminated abnormally
+  Caused by: java.lang.IllegalStateException: of an app
+  an app's Cleaner throws: uncaught java.lang.Error: Cleaner terminated abnormally in "CleanupDaemon"
+  after it: the rest goes on
+  CleanerLoops: ended
+  behind it: true
+  after it: the rest goes on
+  java.lang.Error: Cleaner terminated abnormally
+  Caused by: java.lang.IllegalStateException: of no app
+  no app's Cleaner throws: uncaught java.lang.Error: Cleaner terminated abnormally in "FinalizerDaemon"
+  after it: the rest goes on
+  log: Uncaught exception thrown by finalizer
+  log: Main$1
+  no app's finalizer throws: the rest goes on
+  no app's cleanup thread: uncaught java.lang.ClassCastException: java.lang.ref.WeakReference cannot be cast to java.lang.ref.FinalizerReference in "FinalizerDaemon"
+  after it: the rest goes on
+  exit status: 0
+VM daemonFails
+  ReferenceQueueDaemon: uncaught java.lang.NullPointerException: Attempt to read from field 'java.lang.ref.ReferenceQueue java.lang.ref.Reference.queue' on a null object reference in "ReferenceQueueDaemon"
+  after it: the rest goes on
+  exit status: 0
+VM okhttp
+  okio: uncaught java.lang.IllegalStateException: of a timeout in "Okio Watchdog"
+  fired: true
+  ConnectionPool: uncaught java.lang.IllegalStateException: of a socket in "OkHttp ConnectionPool"
+  the other is closed: true
+  a later one: true
+  a round of ConnectionPool: uncaught java.lang.IllegalStateException: of isClosed in "OkHttp ConnectionPool"
+  the next round: true
+  exit status: 0
+VM groupLocks
+  the last thread of a group of no app: ended
+  its groups locked: the rest goes on
+  for long: the rest goes on
+  a hanging interrupt(): the rest goes on
+  InterruptHangs: ended
+  waits for a group: [woken]
+  exit status: 0
+VM fullHeap
+  full: [for 3000 ms]
+  a full heap: the rest goes on
+  exit status: 0
+VM hangsInFullHeap
+  full: [for 12000 ms]
+  the hang: timed out java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds in "FinalizerDaemon" on "FinalizerWatchdogDaemon"
+  no app: told 1; the run: told 1
+  a full heap: the rest goes on
+  exit status: 0
+VM natives
+  CallsNatives: ended
+  natives before: 1, after: 0, stopped: 5
+  exit status: 0
+VM afterEnd
+  Leaves: ended
+  open: true true
+  closed: true, the app's subclass true
+  a Cleaner: true
+  a finalizer that calls the app: true
+  the app's code:, natives 0, threads 0
+  after it: the rest goes on
+  FinalizerLoops, behind it: true
+  HangsInNative, behind it: true
+  collected after the end: true
+  exit status: 0
+VM hangsAfterEnd
+  a: ended
+  hangs: true
+  meanwhile: the rest goes on
+  what the VM waits for: [main]
+  behind it: true, threads 0
+  log: CleanupWorker: left behind after an app's end
+  log: java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds
+  exit status: 0
+VM oneKicker
+  a thread for the kicks: true
+  Loops: ended
+  Loops: ended
+  the same: true
+  exit status: 0
+VM runTimeouts
+  log: no default handler for this
+  log: java.util.concurrent.TimeoutException: Apps$Finalized.finalize() timed out after 10 seconds
+  what the VM waits for: [main]
+  no handler: timed out java.util.concurrent.TimeoutException: Apps$Finalized.finalize() timed out after 10 seconds in "CleanupDaemon" on "FinalizerWatchdogDaemon"
+  no handler:
+  passes on: timed out java.util.concurrent.TimeoutException: Apps$Finalized.finalize() timed out after 10 seconds in "CleanupDaemon" on "FinalizerWatchdogDaemon"
+  passes on: [passes on]
+  null: timed out java.util.concurrent.TimeoutException: Apps$Finalized.finalize() timed out after 10 seconds in "CleanupDaemon" on "FinalizerWatchdogDaemon"
+  null:
+  deals with it: [FinalizerWatchdogDaemon: Apps$Finalized.finalize() timed out after 10 seconds]
+  after them: the rest goes on
+  exit status: 0
+VM slowInTime
+  done: true
+  exit status: 0
+VM noThreadForRun
+  log: CleanupWorker: can't start a cleanup thread
+  log: java.lang.OutOfMemoryError: pthread_create (1040KB stack) failed: Resource temporarily unavailable
+  behind it: true
+  threads again: the rest goes on
+  finalized: 1
+  exit status: 0
+VM hangs with the VM's handler
+  FATAL EXCEPTION: FinalizerWatchdogDaemon
+  java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds
+  hangs with the VM's handler: timed out java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds in "FinalizerDaemon" on "FinalizerWatchdogDaemon"
+  after it: the rest goes on
+  it still hangs: true
+  cleanup threads: [FinalizerDaemon]
+  exit status: 0
+VM hangs, the handler throws
+  handler: Shared$Finalized.finalize() timed out after 10 seconds
+  hangs, the handler throws: uncaught java.lang.IllegalStateException: of the handler in "FinalizerWatchdogDaemon"
+  after it: the rest goes on
+  it still hangs: true
+  cleanup threads: [FinalizerDaemon]
+  exit status: 0
+VM hangs without a handler
+  log: no default handler for this
+  log: java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds
+  hangs without a handler: timed out java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds in "FinalizerDaemon" on "FinalizerWatchdogDaemon"
+  after it: the rest goes on
+  it still hangs: true
+  cleanup threads: [FinalizerDaemon]
+  exit status: 0
+VM a Cleaner hangs
+  FATAL EXCEPTION: FinalizerWatchdogDaemon
+  java.util.concurrent.TimeoutException: Shared$Hangs (Cleaner) timed out after 10 seconds
+  a Cleaner hangs: timed out java.util.concurrent.TimeoutException: Shared$Hangs (Cleaner) timed out after 10 seconds in "FinalizerDaemon" on "FinalizerWatchdogDaemon"
+  after it: the rest goes on
+  it still hangs: true
+  cleanup threads: [FinalizerDaemon]
+  exit status: 0
+VM daemonHangs
+  log: the VM can't go on without "ReferenceQueueDaemon"
+  log: java.util.concurrent.TimeoutException: ReferenceQueueDaemon stands still
+  hook: service lost a throwable
+  exit status: 10
+VM noMoreThreads
+  log: the VM can't go on without "FinalizerDaemon"
+  log: java.util.concurrent.TimeoutException: Shared$Finalized.finalize() timed out after 10 seconds
+  hook: service lost a throwable
+  exit status: 10

@@ -31,6 +31,7 @@ import java.io.*;
 import java.util.StringTokenizer;
 import sun.reflect.CallerSensitive;
 import java.lang.ref.FinalizerReference;
+import java.lang.ref.PerApp;
 import java.util.ArrayList;
 import java.util.List;
 import dalvik.system.BaseDexClassLoader;
@@ -59,9 +60,15 @@ public class Runtime {
     private static Runtime currentRuntime = new Runtime();
 
     /**
-     * Holds the list of threads to run when the VM terminates
+     * The threads to run when the VM or an app's run terminates
      */
-    private List<Thread> shutdownHooks = new ArrayList<Thread>();
+    private static final PerApp<ShutdownHooks> HOOKS = new PerApp<ShutdownHooks>() {
+        @Override protected ShutdownHooks make() {
+            return new ShutdownHooks();
+        }
+
+        @Override protected void close(ShutdownHooks hooks) {}
+    };
 
     /**
      * Reflects whether finalization should be run for all objects
@@ -80,6 +87,9 @@ public class Runtime {
     private boolean tracingMethods;
 
     private static native void nativeExit(int code);
+
+    // Not the Runtime, which an app can lock and so keep the process from ending.
+    private static final Object EXIT_LOCK = new Object();
 
     /**
      * Returns the runtime object associated with the current Java application.
@@ -137,41 +147,49 @@ public class Runtime {
      * @see #halt(int)
      */
     public void exit(int status) {
+        AppEnd.exit(status, /* runHooks= */ true);
+        exitVm(status);
+    }
+
+    /**
+     * Ends the process, on any thread and past the embedder's hooks: its own way out.
+     * @hide
+     */
+    public void exitVm(int status) {
         // Make sure we don't try this several times
-        synchronized(this) {
+        synchronized(EXIT_LOCK) {
             if (!shuttingDown) {
                 shuttingDown = true;
 
-                Thread[] hooks;
-                synchronized (shutdownHooks) {
-                    // create a copy of the hooks
-                    hooks = new Thread[shutdownHooks.size()];
-                    shutdownHooks.toArray(hooks);
-                }
+                try {
+                    HOOKS.getForVm().run();
 
-                // Start all shutdown hooks concurrently
-                for (Thread hook : hooks) {
-                    hook.start();
-                }
-
-                // Wait for all shutdown hooks to finish
-                for (Thread hook : hooks) {
-                    try {
-                        hook.join();
-                    } catch (InterruptedException ex) {
-                        // Ignore, since we are at VM shutdown.
+                    // Ensure finalization on exit, if requested
+                    if (finalizeOnExit) {
+                        runFinalization();
                     }
+                } finally {
+                    // Get out of here finally...
+                    nativeExit(status);
                 }
-
-                // Ensure finalization on exit, if requested
-                if (finalizeOnExit) {
-                    runFinalization();
-                }
-
-                // Get out of here finally...
-                nativeExit(status);
             }
         }
+    }
+
+    /**
+     * Runs the exit hooks of the calling thread's run and waits for them. The embedder calls it on a
+     * thread of the run, since a hook's start() is the app's code.
+     * @hide
+     */
+    public void runShutdownHooks() {
+        if (Thread.currentCleanupDomain() == null)
+            throw new IllegalStateException("not on a thread of an app");
+        HOOKS.get().run();
+    }
+
+    // An app's exit reaches its own hooks only through the embedder; without its hook only the VM's run.
+    private static ShutdownHooks hooks() {
+        return AppEnd.handlesExits() ? HOOKS.get() : HOOKS.getForVm();
     }
 
     /**
@@ -269,26 +287,7 @@ public class Runtime {
      * @since 1.3
      */
     public void addShutdownHook(Thread hook) {
-        // Sanity checks
-        if (hook == null) {
-            throw new NullPointerException("hook == null");
-        }
-
-        if (shuttingDown) {
-            throw new IllegalStateException("VM already shutting down");
-        }
-
-        if (hook.started) {
-            throw new IllegalArgumentException("Hook has already been started");
-        }
-
-        synchronized (shutdownHooks) {
-            if (shutdownHooks.contains(hook)) {
-                throw new IllegalArgumentException("Hook already registered.");
-            }
-
-            shutdownHooks.add(hook);
-        }
+        hooks().add(hook);
     }
 
     /**
@@ -312,18 +311,7 @@ public class Runtime {
      * @since 1.3
      */
     public boolean removeShutdownHook(Thread hook) {
-        // Sanity checks
-        if (hook == null) {
-            throw new NullPointerException("hook == null");
-        }
-
-        if (shuttingDown) {
-            throw new IllegalStateException("VM already shutting down");
-        }
-
-        synchronized (shutdownHooks) {
-            return shutdownHooks.remove(hook);
-        }
+        return hooks().remove(hook);
     }
 
     /**
@@ -355,6 +343,15 @@ public class Runtime {
      * @since 1.3
      */
     public void halt(int status) {
+        AppEnd.exit(status, /* runHooks= */ false);
+        haltVm(status);
+    }
+
+    /**
+     * {@link #exitVm} without exit hooks.
+     * @hide
+     */
+    public void haltVm(int status) {
         nativeExit(status);
     }
 

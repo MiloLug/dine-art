@@ -102,11 +102,7 @@ public class Main {
         a.call(() -> Finalizable.kept = new Finalizable());
         stop(a.group);
         Finalizable.kept = null;
-        for (int i = 0; i < 3; i++) {
-            collect();
-            Thread.sleep(100);
-        }
-        System.out.println(" of an ended run: finalized in " + Finalizable.in);
+        finalized("of a shared class and an ended run");
         b.call(Main::makeFinalizable);
         finalized("of the other run");
     }

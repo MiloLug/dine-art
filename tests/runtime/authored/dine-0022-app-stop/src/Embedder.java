@@ -8,6 +8,12 @@ public class Embedder {
     static final ThreadGroup OUTSIDE = Thread.currentThread().getThreadGroup();
     static final String CODE = System.getProperty("java.class.path").replace(".jar", "-ex.jar"); // beside it, on the phone too
     static final AtomicInteger uncaught = new AtomicInteger();
+    static boolean countsUncaught = true; // before begin
+    /** The default handler of each run and of the VM. */
+    static final Thread.UncaughtExceptionHandler COUNTS = (thread, e) -> {
+        System.out.println("UNCAUGHT " + e);
+        uncaught.incrementAndGet();
+    };
     static long lastTag = 0xa0;
     private static Loaded loaded;
     static Run two; // the app beside all the others
@@ -20,6 +26,7 @@ public class Embedder {
         final ClassLoader loader = new PathClassLoader(CODE, Embedder.class.getClassLoader());
         final Probe probe = new Probe();
         final CleanupDomain domain;
+        Thread last; // that thread() made
         long stoppedAt;
         volatile long endedAt;
 
@@ -27,6 +34,8 @@ public class Embedder {
             this.name = name;
             group = new ThreadGroup(OUTSIDE.getParent(), name);
             domain = new CleanupDomain(group);
+            if (countsUncaught)
+                domain.defaultUncaughtExceptionHandler = COUNTS;
             setTag(group, tag);
         }
 
@@ -48,6 +57,7 @@ public class Embedder {
                 }
             });
             thread.setDaemon(true); // one may be left over at the end
+            last = thread;
             thread.start();
             return this;
         }
@@ -64,12 +74,29 @@ public class Embedder {
             return this;
         }
 
+        /** All that an embedder does at a run's end. Nothing of the VM keeps the run after it. */
+        void finish() throws InterruptedException {
+            stop().domain.closeServices();
+            if (!ends(30))
+                System.out.println(name + ": STILL THERE");
+            domain.cleanUpEnded();
+            group.destroy();
+        }
+
         int threads() {
             return Embedder.threads(tag);
         }
 
         boolean ends(int seconds) throws InterruptedException {
             return await(seconds, () -> threads() == 0);
+        }
+
+        /** Until the last thread of thread() or start() has ended. */
+        Run joined() throws InterruptedException {
+            last.join(30_000);
+            if (last.isAlive())
+                System.out.println(name + ": STILL RUNS");
+            return this;
         }
 
         // stopped, and where it had to get its threads out of, it did
@@ -148,10 +175,8 @@ public class Embedder {
     static void begin(String library, Loaded loaded) {
         Embedder.loaded = loaded;
         System.loadLibrary(library);
-        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
-            System.out.println("UNCAUGHT " + e);
-            uncaught.incrementAndGet();
-        });
+        if (countsUncaught)
+            Thread.setDefaultUncaughtExceptionHandler(COUNTS);
         two = new Run("two");
     }
 

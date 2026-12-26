@@ -35,5 +35,6 @@ Hangs: 2 threads left
 b: ended before the deadline
 Hangs: ended
 firstSubmission: 0 pools open, 0 runs stay
+an ended run is let go: true
 uncaught: 0
 monitors that nobody will release: 0

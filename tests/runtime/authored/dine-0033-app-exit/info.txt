@@ -1,0 +1,2 @@
+Exits and uncaught exceptions of apps (art_set_app_hooks, -Xone-process): what the embedder's hooks are called with, what
+of the caller still runs, and that handlers, shutdown hooks and deleteOnExit files are each run's own.

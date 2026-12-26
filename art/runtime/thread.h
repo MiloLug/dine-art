@@ -325,6 +325,10 @@ class Thread {
       REQUIRES(!Locks::thread_suspend_count_lock_)
       SHARED_LOCK_FUNCTION(Locks::mutator_lock_);
 
+  // The same to kNative for a method that is about to run, unless a checkpoint is due or the thread is
+  // to stop: false then, and it is still runnable.
+  ALWAYS_INLINE bool TryTransitionToNative() NO_THREAD_SAFETY_ANALYSIS;
+
   // Transition from runnable into a state where mutator privileges are denied. Releases share of
   // mutator lock.
   ALWAYS_INLINE void TransitionFromRunnableToSuspended(ThreadState new_state)

@@ -14,3 +14,5 @@ dine-0018-default-verifier
 dine-0019-timezone
 dine-0022-app-stop
 dine-0023-same-code
+dine-0036-app-stop-juc
+dine-0040-cached-overflow

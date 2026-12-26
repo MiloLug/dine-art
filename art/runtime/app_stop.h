@@ -64,9 +64,20 @@ namespace app_stop {
 void StopRun(Thread* self, void* tag, const std::string& name)
     REQUIRES(!Locks::thread_list_lock_, !Locks::mutator_lock_);
 
+// Starts the thread of the later kicks, once per VM.
+bool StartKicks();
+
 // Marks the calling thread; monitors don't hold it back. Doesn't return while the initializer of a
 // shared class is on the stack: a failed one would break the class for every app.
 void StopCurrentThread(Thread* self) REQUIRES(!Locks::mutator_lock_);
+
+// Marks the calling thread, one of no app that works for a run that has ended: each app frame ends
+// before its first instruction. Nothing kicks it.
+void RunNoAppCode(Thread* self) REQUIRES(!Locks::mutator_lock_);
+
+// Whether the calling thread may hold a lock that other apps need: an app frame has a shared object
+// locked, or called shared code that called the app again.
+bool MayHoldShared(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
 
 // Whether klass is of the boot or the system loader: a class that all apps use.
 bool IsSharedClass(ObjPtr<mirror::Class> klass) REQUIRES_SHARED(Locks::mutator_lock_);

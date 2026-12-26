@@ -225,6 +225,28 @@ inline void Thread::PassActiveSuspendBarriers() {
   }
 }
 
+inline bool Thread::TryTransitionToNative() {
+  AssertThreadSuspensionIsAllowable();
+  PoisonObjectPointersIfDebug();
+  DCHECK_EQ(this, Thread::Current());
+  DCHECK_EQ(GetState(), kRunnable);
+  union StateAndFlags old_state_and_flags;
+  union StateAndFlags new_state_and_flags;
+  do {
+    old_state_and_flags.as_int = tls32_.state_and_flags.as_int;
+    if (UNLIKELY((old_state_and_flags.as_struct.flags &
+                  (kCheckpointRequest | kEmptyCheckpointRequest | kStopping)) != 0)) {
+      return false;
+    }
+    new_state_and_flags.as_struct.flags = old_state_and_flags.as_struct.flags;
+    new_state_and_flags.as_struct.state = kNative;
+  } while (UNLIKELY(!tls32_.state_and_flags.as_atomic_int.CompareAndSetWeakRelease(
+      old_state_and_flags.as_int, new_state_and_flags.as_int)));
+  Locks::mutator_lock_->TransitionFromRunnableToSuspended(this);
+  PassActiveSuspendBarriers();
+  return true;
+}
+
 inline void Thread::TransitionFromRunnableToSuspended(ThreadState new_state) {
   AssertThreadSuspensionIsAllowable();
   PoisonObjectPointersIfDebug();

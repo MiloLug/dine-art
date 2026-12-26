@@ -111,7 +111,7 @@ public class Cleaner
 
     private final Runnable thunk;
 
-    // an app's Cleaner runs on its CleanupDomain's thread, the others on ReferenceQueueDaemon
+    // a Cleaner with a CleanupWorker runs on its thread, the others on ReferenceQueueDaemon
     private static ReferenceQueue<Object> queueFor(Object referent) {
         ReferenceQueue<Object> queue = CleanupDomain.cleanerQueueFor(referent);
         return queue != null ? queue : dummyQueue;
@@ -148,6 +148,10 @@ public class Cleaner
         try {
             thunk.run();
         } catch (final Throwable x) {
+            if (CleanupDomain.ONE_PROCESS) {
+                failed(x);
+                return;
+            }
             AccessController.doPrivileged(new PrivilegedAction<Void>() {
                     public Void run() {
                         if (System.err != null)
@@ -157,6 +161,24 @@ public class Cleaner
                         return null;
                     }});
         }
+    }
+
+    // Returns where the VM goes on: on a thread of no app, or after a run's end.
+    private static void failed(Throwable x) {
+        if (AppEnd.isStopping()) {
+            if (x instanceof ThreadDeath)
+                throw (ThreadDeath) x;
+            System.logE("Cleaner terminated abnormally", x);
+            return;
+        }
+        Error error = new Error("Cleaner terminated abnormally", x);
+        AppEnd.print(null, error);
+        AppEnd.failed(Thread.currentThread(), error);
+    }
+
+    /** @hide What {@link #clean} runs, for the name in a report. */
+    public Runnable thunk() {
+        return thunk;
     }
 
 }
