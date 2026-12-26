@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
+import android.system.Os;
 import dalvik.system.PathClassLoader;
+import java.io.FileDescriptor;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.lang.ref.CleanupDomain;
 import java.util.function.BiConsumer;
 
 public class Main {
+    static final String CODE = System.getProperty("java.class.path").replace(".jar", "-ex.jar"); // beside it, on the phone too
     static long lastTag = 0xb0;
 
     /** What a run and Main tell each other. */
@@ -24,7 +28,7 @@ public class Main {
             group = new ThreadGroup(Thread.currentThread().getThreadGroup().getParent(), "same");
             new CleanupDomain(group);
             setTag(group, tag);
-            ClassLoader loader = new PathClassLoader(System.getenv("DEX_LOCATION") + "/dine-0023-same-code-ex.jar", Main.class.getClassLoader());
+            ClassLoader loader = new PathClassLoader(CODE, Main.class.getClassLoader());
             @SuppressWarnings("unchecked")
             BiConsumer<Object, InputStream> app = (BiConsumer<Object, InputStream>) loader.loadClass("App").getDeclaredConstructor().newInstance();
             new Thread(group, () -> app.accept(probe, in)).start();
@@ -52,10 +56,10 @@ public class Main {
     public static void main(String[] args) throws Exception {
         System.loadLibrary("samecode");
         Thread.setDefaultUncaughtExceptionHandler((thread, e) -> System.out.println("UNCAUGHT " + e));
-        Process process = new ProcessBuilder("cat").start();
+        FileDescriptor[] pipe = Os.pipe();
 
         Run other = new Run(null);
-        Run hung = new Run(process.getInputStream());
+        Run hung = new Run(new FileInputStream(pipe[0]));
         System.out.println("the reader hangs: " + await(() -> hung.probe.hangs));
         Run run = hung;
         for (int round = 1; round <= 10; round++) {
@@ -72,7 +76,7 @@ public class Main {
                     + ", the old one stands still: " + (stopped.probe.beats == beats));
         }
         System.out.println("the first one's threads: " + threads(hung.tag));
-        process.destroy();
+        Os.close(pipe[1]);
         Run last = run;
         stop(last.group);
         stop(other.group);

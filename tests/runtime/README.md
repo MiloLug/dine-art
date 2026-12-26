@@ -47,30 +47,32 @@ Current result (2026-12-26, 866 tests): **600 pass**, 20 expected failures, 246 
 
 ## On the phone
 
-`corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`) and what
-`tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011, 0013 to
-0015 and 0017 to 0019 (0003 and 0017 only with `--network`).
+`corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`, with its `-ex.jar` if it has one)
+and what `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011,
+0013 to 0015, 0017 to 0019, 0022 and 0023 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
 1, a Dine that's gone a crash). `--network`, `-f`, `--timeout` and `--update-expectations` work as
 on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
 
-- Dine's VM, not dalvikvm's command line: no `[run].vm_args` (it has `-Xint`, `-Xcheck:jni`), no
-  `main_args`, `java.class.path` ".", ART at `[run].log_tags`. A test there takes nothing from the
-  command line, ends its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and
-  ends its output with a newline.
+- Dine's VM, not dalvikvm's command line: no `[run].vm_args` (it has `-Xint`, `-Xcheck:jni`,
+  `-Xone-process`), no `main_args`, no `DEX_LOCATION`, ART at `[run].log_tags`. `java.class.path` is
+  the test's jar and `Main` is the system loader's class, as on Linux; an `-ex.jar` lies beside that
+  jar. A process can't start other processes. A test there takes nothing from the command line, ends
+  its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and ends its output with
+  a newline.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
-  (only `dine-0002-jni-args`'s is). `dine-0005-embedder-tag`, `dine-0007-native-libs`,
-  `dine-0021-app-runs`, `dine-0022-app-stop` and `dine-0023-same-code` have JNI code of their own
-  and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
+  (that of `dine-0002-jni-args`, `dine-0022-app-stop` and `dine-0023-same-code` is).
+  `dine-0005-embedder-tag`, `dine-0007-native-libs` and `dine-0021-app-runs` have JNI code of their
+  own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
   :=general-todo::TOOL-14=:).
 - `dine-0024-shared-initializers` scans the boot jars with `dexdump` and `dine-0025-no-shared-initializers`
   needs a VM without `-Xone-process`: Linux-only.
 - `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0020-host-zone` starts more `dalvikvm`s, each with a `TZ` of its own: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.
-- Dine's art screen runs the same jars by hand, reruns in one VM included.
+- Dine's art screen runs the same jars by hand, reruns of one jar in its VM included; another jar needs a relaunch.
 
 ## Expectations
 
