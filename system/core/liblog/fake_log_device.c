@@ -26,6 +26,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <unistd.h>
 
 #ifdef HAVE_PTHREADS
 #include <pthread.h>
@@ -314,29 +315,6 @@ static const char* getPriorityString(int priority)
     return priorityStrings[idx];
 }
 
-#ifndef HAVE_WRITEV
-/*
- * Some platforms like WIN32 do not have writev().
- * Make up something to replace it.
- */
-static ssize_t fake_writev(int fd, const struct iovec *iov, int iovcnt) {
-    int result = 0;
-    struct iovec* end = iov + iovcnt;
-    for (; iov < end; iov++) {
-        int w = write(fd, iov->iov_base, iov->iov_len);
-        if (w != iov->iov_len) {
-            if (w < 0)
-                return w;
-            return result + w;
-        }
-        result += w;
-    }
-    return result;
-}
-
-#define writev fake_writev
-#endif
-
 #define FORMAT_RESET            "\033[0m"
 #define FORMAT_COLOR_BLACK      "\033[30m"
 #define FORMAT_COLOR_RED        "\033[31m"
@@ -534,12 +512,10 @@ static void showLog(LogState *state,
      */
     p = msg;
     struct iovec* v = vec;
-    int totalLen = 0;
     while (numLines > 0 && p < end) {
         if (prefixLen > 0) {
             v->iov_base = prefixBuf;
             v->iov_len = prefixLen;
-            totalLen += prefixLen;
             v++;
         }
         const char* start = p;
@@ -547,14 +523,12 @@ static void showLog(LogState *state,
         if ((p-start) > 0) {
             v->iov_base = (void*)start;
             v->iov_len = p-start;
-            totalLen += p-start;
             v++;
         }
         if (*p == '\n') p++;
         if (suffixLen > 0) {
             v->iov_base = suffixBuf;
             v->iov_len = suffixLen;
-            totalLen += suffixLen;
             v++;
         }
         numLines -= 1;
@@ -574,11 +548,19 @@ static void showLog(LogState *state,
      * somewhat by wrapping the writev call in the Mutex.
      */
 
-    for(;;) {
-        int cc = writev(fileno(stderr), vec, v-vec);
+    /* writev() refuses more pieces than this: a longer message takes several calls. */
+    const long maxVecs = sysconf(_SC_IOV_MAX);
+    for (struct iovec* rest = vec; rest < v; ) {
+        int count = v-rest < maxVecs ? v-rest : maxVecs;
+        ssize_t len = 0;
+        for (int i = 0; i < count; i++) len += rest[i].iov_len;
 
-        if (cc == totalLen) break;
-        
+        ssize_t cc = writev(fileno(stderr), rest, count);
+
+        if (cc == len) {
+            rest += count;
+            continue;
+        }
         if (cc < 0) {
             if(errno == EINTR) continue;
             
@@ -587,7 +569,7 @@ static void showLog(LogState *state,
             break;
         } else {
                 /* shouldn't happen when writing to file or tty */
-            fprintf(stderr, "+++ LOG: write partial (%d of %d)\n", cc, totalLen);
+            fprintf(stderr, "+++ LOG: write partial (%zd of %zd)\n", cc, len);
             break;
         }
     }
