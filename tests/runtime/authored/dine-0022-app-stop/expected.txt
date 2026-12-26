@@ -98,7 +98,7 @@ class: 1
 LeftOverRead: ended
 stop: thread "a thread" of EnterInShared is left over: Blocked in void Shared.enter(java.lang.Object, Probe), below the app's void Apps$EnterInShared.run(Probe)
 stop: thread "a thread" of InitEndless is left over: anywhere in its loop, below the app's void Apps$InitEndless.run(Probe); in the initializer of java.lang.Class<Inits$Endless>
-stop: thread "a thread" of InitOwnEnd is left over: Native in boolean Main.stopCurrent(), below the app's void Apps$InitOwnEnd.lambda$run$0(Probe); in the initializer of java.lang.Class<Inits$OwnEnd>
+stop: thread "a thread" of InitOwnEnd is left over: Native in boolean Embedder.stopCurrent(), below the app's void Apps$InitOwnEnd.lambda$run$0(Probe); in the initializer of java.lang.Class<Inits$OwnEnd>
 stop: thread "a thread" of LeftOverRead is left over: Native in int libcore.io.Linux.readBytes(java.io.FileDescriptor, java.lang.Object, int, int), below the app's void Apps$LeftOverRead.run(Probe); holds a shared java.lang.Object, taken by app code in void Apps$LeftOverRead.run(Probe)
 uncaught: 0
 monitors that nobody will release: 0

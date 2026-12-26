@@ -828,6 +828,30 @@ void ThreadList::ResumeAll() {
   }
 }
 
+bool ThreadList::KeepSuspended(Thread* self, Thread* thread) {
+  DCHECK_NE(thread, self);
+  {
+    MutexLock mu(self, *Locks::thread_suspend_count_lock_);
+    if (thread->GetState() == kRunnable ||
+        !thread->ModifySuspendCount(self, +1, nullptr, SuspendReason::kInternal)) {
+      return false;
+    }
+    // Only a look after the count is raised says that it stays so.
+    if (thread->IsSuspended()) {
+      return true;
+    }
+  }
+  LetRun(self, thread);
+  return false;
+}
+
+void ThreadList::LetRun(Thread* self, Thread* thread) {
+  MutexLock mu(self, *Locks::thread_suspend_count_lock_);
+  bool updated = thread->ModifySuspendCount(self, -1, nullptr, SuspendReason::kInternal);
+  DCHECK(updated);
+  Thread::resume_cond_->Broadcast(self);
+}
+
 bool ThreadList::Resume(Thread* thread, SuspendReason reason) {
   // This assumes there was an ATraceBegin when we suspended the thread.
   ATraceEnd();

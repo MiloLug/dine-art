@@ -223,7 +223,12 @@ public class LinkedBlockingQueue<E> extends AbstractQueue<E>
      */
     void fullyLock() {
         putLock.lock();
-        takeLock.lock();
+        try {
+            takeLock.lock();
+        } catch (Throwable t) { // the thread's app has ended
+            putLock.unlock();
+            throw t;
+        }
     }
 
     /**

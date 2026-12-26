@@ -1,0 +1,69 @@
+OwnWaits: ended before the deadline [threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException, threw java.lang.InterruptedException]
+OwnDeadlock: ended before the deadline
+Owner: ended before the deadline
+Owner: ended before the deadline
+Owner: ended before the deadline
+Owner: ended before the deadline
+Owner: ended before the deadline
+Owner: ended before the deadline
+IdleExecutor: ended before the deadline
+IdlePool: ended before the deadline
+BusyPool: ended before the deadline
+noSpareWorker: java.lang.IllegalStateException: no spare
+noSpareWorker: none active
+JoinInPool: ended before the deadline
+OwnerReleases: 201 of 201
+SignalWins: 0 wrong
+Handover: 0 stuck
+PoolStarting: 0 stay
+CachedDeath: 0 threads
+CachedDeath: InitsJuc$Derived: static final long serialVersionUID = 8L;
+OpenWithTimed: 1 after the deadline
+TradeLocks: 2 after the deadline
+LockInShared: 1 after the deadline
+Reacquire: 1 after the deadline
+QueueBothWant: 2 after the deadline
+QueueBothWant: app two took it
+OpenWithTimed: ended [has both]
+TradeLocks: ended [traded, traded]
+LockInShared: ended [got it]
+Reacquire: ended [took it back]
+QueueBothWant: ended [done, done]
+app two timed out
+Join: ended at the deadline
+PhaserWait: ended at the deadline
+AwaitUninterruptibly: ended at the deadline
+Stamped: ended at the deadline
+StampedBehind: ended at the deadline
+HeldLock: ended at the deadline
+SharedDeadlock: ended at the deadline [has both]
+ThreeLocks: ended at the deadline [has both, has both]
+LongDeadlock: ended at the deadline [has both]
+ReadDeadlock: ended at the deadline [has both]
+LockAndMonitor: ended at the deadline [has both]
+CycleWithTwo: ended at the deadline [has both]
+TwoRunsOneCycle: ended at the deadline [has both]
+the other of the two: ended at the deadline
+ReacquireInCycle: ended at the deadline [took it back]
+InitLock: ended at the deadline [has both]
+CycleInQueue: ended at the deadline
+CycleWithPut: ended at the deadline
+StampedLock goes on
+CycleInQueue: app two drained, took second
+CycleWithPut: app two drained, took second
+class: good
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 2 threads
+stop: a deadlock of 3 threads
+WaiterAndRunnable: ended [got it, took it back]
+WaiterAndRunnable: the others go on
+uncaught: 0
+monitors that nobody will release: 0

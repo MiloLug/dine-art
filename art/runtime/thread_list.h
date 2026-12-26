@@ -106,6 +106,13 @@ class ThreadList {
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::thread_list_lock_, !Locks::thread_suspend_count_lock_);
 
+  // Keeps a thread that isn't runnable from becoming so until LetRun, without waiting for one that
+  // is: false then.
+  bool KeepSuspended(Thread* self, Thread* thread) REQUIRES(Locks::thread_list_lock_)
+      REQUIRES(!Locks::thread_suspend_count_lock_);
+  void LetRun(Thread* self, Thread* thread) REQUIRES(Locks::thread_list_lock_)
+      REQUIRES(!Locks::thread_suspend_count_lock_);
+
   // Find an existing thread (or self) by its thread id (not tid).
   Thread* FindThreadByThreadId(uint32_t thread_id) REQUIRES(Locks::thread_list_lock_);
 

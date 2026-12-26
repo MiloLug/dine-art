@@ -34,22 +34,24 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     `java.library.path` (`dine-0002-jni-args`).
   - A test of ART's embedder API (`art_embedder.h`, `dine-0005-embedder-tag`) also links `-lart`:
     the shim linker that loads the `.so` resolves no libart symbol otherwise.
-  - `dine-0022-app-stop`: `-Donly=<group>` runs one group of its cases (the calls in `Main.main`);
-    `STOP_LOG=1` prints what the stop logs.
+  - `dine-0022-app-stop`, `dine-0036-app-stop-juc`: `-Donly=<group>` runs one group of the cases (the calls
+    in `Main.main`); `STOP_LOG=1` prints what the stop logs. What an embedder does with runs of apps, `Embedder`,
+    `Probe` and `embedder.{h,cc}`, lies in 0022; another test takes them in its `build` and names them in
+    its `build-inputs`.
   - `dine-0024-shared-initializers` says NEW for a boot class whose initializer may call an app:
     its `info.txt` says what to do with one.
   - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
     which that platform grades against instead: a platform library's own messages are expected
     output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-26, 866 tests): **600 pass**, 20 expected failures, 246 skipped
+Current result (2026-12-26, 868 tests): **602 pass**, 20 expected failures, 246 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 2 need network).
 
 ## On the phone
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`, with its `-ex.jar` if it has one)
 and what `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011,
-0013 to 0015, 0017 to 0019, 0022 and 0023 (0003 and 0017 only with `--network`).
+0013 to 0015, 0017 to 0019, 0022, 0023, 0036 and 0040 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
@@ -63,7 +65,8 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   its threads before `main` returns (dalvikvm waits for them, Dine doesn't) and ends its output with
   a newline.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
-  (that of `dine-0002-jni-args`, `dine-0022-app-stop` and `dine-0023-same-code` is).
+  (that of `dine-0002-jni-args`, `dine-0022-app-stop`, `dine-0023-same-code` and
+  `dine-0036-app-stop-juc` is).
   `dine-0005-embedder-tag`, `dine-0007-native-libs` and `dine-0021-app-runs` have JNI code of their
   own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
   :=general-todo::TOOL-14=:).

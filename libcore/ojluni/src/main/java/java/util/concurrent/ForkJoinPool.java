@@ -35,6 +35,8 @@
 
 package java.util.concurrent;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.security.AccessControlContext;
 import java.security.Permissions;
@@ -1622,6 +1624,12 @@ public class ForkJoinPool extends AbstractExecutorService {
         return w;
     }
 
+    /** A loop that may spin for good asks this: no interruption reaches it. */
+    private static void leaveIfEnded() {
+        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false))
+            throw new ThreadDeath();
+    }
+
     /**
      * Final callback from terminating worker, as well as upon failure
      * to construct or start a worker.  Removes record of worker from
@@ -1798,7 +1806,11 @@ public class ForkJoinPool extends AbstractExecutorService {
         int stat = 0;
         if (w != null && w.scanState < 0) {
             long c = ctl;
-            if ((int)(c >> AC_SHIFT) + (config & SMASK) <= 0)
+            // Only the top of the idle stack may go: signalWork stops at an entry without a worker.
+            if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(true) &&
+                (int)c == w.scanState && preDeregister(w, c))
+                stat = -1;
+            else if ((int)(c >> AC_SHIFT) + (config & SMASK) <= 0)
                 stat = timedAwaitWork(w, c);     // possibly quiescent
             else if ((runState & STOP) != 0)
                 stat = w.qlock = -1;             // pool terminating
@@ -1833,7 +1845,7 @@ public class ForkJoinPool extends AbstractExecutorService {
                          System.currentTimeMillis());
         if ((runState >= 0 || (stat = tryTerminate(false, false)) > 0) &&
             w != null && w.scanState < 0) {
-            int ss; AuxState aux;
+            int ss;
             w.parker = Thread.currentThread();
             if (w.scanState < 0)
                 LockSupport.parkUntil(this, deadline);
@@ -1841,28 +1853,43 @@ public class ForkJoinPool extends AbstractExecutorService {
             if ((runState & STOP) != 0)
                 stat = w.qlock = -1;         // pool terminating
             else if ((ss = w.scanState) < 0 && !Thread.interrupted() &&
-                     (int)c == ss && (aux = auxState) != null && ctl == c &&
-                     deadline - System.currentTimeMillis() <= TIMEOUT_SLOP_MS) {
-                aux.lock();
-                try {                        // pre-deregister
-                    WorkQueue[] ws;
-                    int cfg = w.config, idx = cfg & SMASK;
-                    long nc = ((UC_MASK & (c - TC_UNIT)) |
-                               (SP_MASK & w.stackPred));
-                    if ((runState & STOP) == 0 &&
-                        (ws = workQueues) != null &&
-                        idx < ws.length && idx >= 0 && ws[idx] == w &&
-                        U.compareAndSwapLong(this, CTL, c, nc)) {
-                        ws[idx] = null;
-                        w.config = cfg | UNREGISTERED;
-                        stat = w.qlock = -1;
-                    }
-                } finally {
-                    aux.unlock();
-                }
-            }
+                     (int)c == ss && ctl == c &&
+                     deadline - System.currentTimeMillis() <= TIMEOUT_SLOP_MS &&
+                     preDeregister(w, c))
+                stat = -1;
         }
         return stat;
+    }
+
+    /**
+     * Takes idle worker w, the top of the stack in ctl value c, out of
+     * the pool. The worker must then terminate.
+     *
+     * @return false if the pool changed or is stopping
+     */
+    private boolean preDeregister(WorkQueue w, long c) {
+        AuxState aux = auxState;
+        if (aux == null)
+            return false;
+        aux.lock();
+        try {
+            WorkQueue[] ws;
+            int cfg = w.config, idx = cfg & SMASK;
+            long nc = ((AC_MASK & c) | (TC_MASK & (c - TC_UNIT)) |
+                       (SP_MASK & w.stackPred));
+            if ((runState & STOP) == 0 &&
+                (ws = workQueues) != null &&
+                idx < ws.length && idx >= 0 && ws[idx] == w &&
+                U.compareAndSwapLong(this, CTL, c, nc)) {
+                ws[idx] = null;
+                w.config = cfg | UNREGISTERED;
+                w.qlock = -1;
+                return true;
+            }
+            return false;
+        } finally {
+            aux.unlock();
+        }
     }
 
     /**
@@ -2205,8 +2232,15 @@ public class ForkJoinPool extends AbstractExecutorService {
             else {                                  // similar to tryAddWorker
                 boolean isSpare = (tc >= pc);
                 long nc = (AC_MASK & c) | (TC_MASK & (c + TC_UNIT));
-                canBlock = (U.compareAndSwapLong(this, CTL, c, nc) &&
-                            createWorker(isSpare)); // throws on exception
+                canBlock = false;
+                if (U.compareAndSwapLong(this, CTL, c, nc)) {
+                    try {
+                        canBlock = createWorker(isSpare); // throws on exception
+                    } finally {
+                        if (!canBlock) // it was to take over the caller's count
+                            U.getAndAddLong(this, CTL, AC_UNIT);
+                    }
+                }
             }
         }
         return canBlock;
@@ -2243,9 +2277,14 @@ public class ForkJoinPool extends AbstractExecutorService {
                     else if ((ms = TimeUnit.NANOSECONDS.toMillis(ns)) <= 0L)
                         ms = 1L;
                     if (tryCompensate(w)) {
-                        task.internalWait(ms);
-                        U.getAndAddLong(this, CTL, AC_UNIT);
+                        try {
+                            task.internalWait(ms);
+                        } finally {
+                            U.getAndAddLong(this, CTL, AC_UNIT);
+                        }
                     }
+                    else
+                        leaveIfEnded();
                     if ((s = task.status) < 0)
                         break;
                 }
@@ -2319,6 +2358,10 @@ public class ForkJoinPool extends AbstractExecutorService {
             else if ((int)((c = ctl) >> AC_SHIFT) + (config & SMASK) <= 0 &&
                      U.compareAndSwapLong(this, CTL, c, c + AC_UNIT))
                 break;
+            else if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false)) {
+                U.getAndAddLong(this, CTL, AC_UNIT);
+                throw new ThreadDeath();
+            }
         }
     }
 
@@ -3293,6 +3336,7 @@ public class ForkJoinPool extends AbstractExecutorService {
             if (!found) {
                 if ((System.nanoTime() - startTime) > nanos)
                     return false;
+                leaveIfEnded();
                 Thread.yield(); // cannot block
             }
             found = false;

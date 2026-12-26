@@ -13,6 +13,7 @@
 #include "base/mutex-inl.h"
 #include "base/time_utils.h"
 #include "arch/context.h"
+#include "android-base/strings.h"
 #include "class_linker.h"
 #include "gc/heap.h"
 #include "handle_scope-inl.h"
@@ -285,6 +286,84 @@ std::vector<mirror::Object*> CollectAppMonitors(Thread* thread, bool without_top
   return monitors;
 }
 
+bool IsLocksClass(ObjPtr<mirror::Class> klass) REQUIRES_SHARED(Locks::mutator_lock_) {
+  std::string storage;
+  const char* descriptor = klass->GetDescriptor(&storage);
+  return klass->GetClassLoader() == nullptr &&
+      (android::base::StartsWith(descriptor, "Ljava/util/concurrent/locks/") ||
+       android::base::StartsWith(descriptor, "Ljava/util/concurrent/Semaphore"));
+}
+
+// A thread's wait in an untimed acquire of java.util.concurrent.
+struct Acquire {
+  // kReacquire: a condition takes its lock back.
+  enum Kind { kNone, kAcquire, kReacquire, kInterruptible } kind = kNone;
+  // The code that called java.util.concurrent.locks is an app's.
+  bool for_app = false;
+};
+
+// The acquire that the thread is in: parked there, or the calling thread in the native that asks.
+Acquire AcquireOf(Thread* thread, bool parked) REQUIRES_SHARED(Locks::mutator_lock_) {
+  static constexpr const char* kPark[] = {"park", "park", "parkAndCheckInterrupt"};
+  Acquire acquire;
+  size_t at = 0;
+  const size_t acquires_at = parked ? arraysize(kPark) : 1;
+  std::unique_ptr<Context> context(Context::Create());
+  StackVisitor::WalkStack(
+      [&](const StackVisitor* visitor) REQUIRES_SHARED(Locks::mutator_lock_) {
+        ArtMethod* method = visitor->GetMethod();
+        if (method == nullptr || method->IsRuntimeMethod()) {
+          return true;
+        }
+        ObjPtr<mirror::Class> klass = method->GetDeclaringClass();
+        const size_t frame = at++;
+        if (frame < acquires_at) {
+          return !parked || strcmp(method->GetName(), kPark[frame]) == 0;
+        }
+        if (frame == acquires_at) {
+          if (!IsLocksClass(klass)) {
+            return false;
+          }
+          const std::string_view name = method->GetName();
+          acquire.kind = name == "acquireQueued" || name == "doAcquireShared" ? Acquire::kAcquire :
+              name == "doAcquireInterruptibly" || name == "doAcquireSharedInterruptibly"
+                  ? Acquire::kInterruptible : Acquire::kNone;
+          return acquire.kind != Acquire::kNone;
+        }
+        if (frame == acquires_at + 1 && acquire.kind == Acquire::kAcquire &&
+            android::base::EndsWith(method->GetDeclaringClassDescriptor(), "$ConditionObject;")) {
+          acquire.kind = Acquire::kReacquire;
+        }
+        if (IsLocksClass(klass)) {
+          return true;
+        }
+        acquire.for_app = !IsSharedClass(klass);
+        return false;
+      },
+      thread,
+      context.get(),
+      StackVisitor::StackWalkKind::kIncludeInlinedFrames);
+  return acquire;
+}
+
+ObjPtr<mirror::Object> OwnerOf(ObjPtr<mirror::Object> sync) REQUIRES_SHARED(Locks::mutator_lock_) {
+  return jni::DecodeArtField(
+      WellKnownClasses::java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread)
+      ->GetObject(sync);
+}
+
+Thread* NativePeer(ObjPtr<mirror::Object> peer) REQUIRES_SHARED(Locks::mutator_lock_) {
+  return reinterpret_cast64<Thread*>(
+      jni::DecodeArtField(WellKnownClasses::java_lang_Thread_nativePeer)->GetLong(peer));
+}
+
+// Whether the thread that owns sync has ended, and so never releases it. A thread that releases it
+// and then ends has given up the ownership first: hence the second read.
+bool HasEndedOwner(ObjPtr<mirror::Object> sync) REQUIRES_SHARED(Locks::mutator_lock_) {
+  ObjPtr<mirror::Object> owner = OwnerOf(sync);
+  return owner != nullptr && NativePeer(owner) == nullptr && OwnerOf(sync) == owner;
+}
+
 // Sets the pending exception aside and puts it back.
 class ScopedNoException {
  public:
@@ -480,19 +559,34 @@ void FrameMonitorsReleased(Thread* self) {
 
 bool LeavesMonitorEnter(Thread* self, bool app_frame) {
   StopState* state = self->GetStopState();
-  return UNLIKELY(self->ReadFlag(kStopping)) && state->free && (app_frame || state->leave_enter);
+  return UNLIKELY(self->ReadFlag(kStopping)) && state->free && (app_frame || state->leave_wait);
 }
 
 void WaitsForMonitor(Thread* self, bool app_frame) {
   StopState* state = self->GetStopState();
-  state->enters++;
   state->enter = app_frame ? MonitorEnterOf::kAppFrame : MonitorEnterOf::kSharedFrame;
 }
 
 void DoneWithMonitor(Thread* self) {
   StopState* state = self->GetStopState();
   state->enter = MonitorEnterOf::kNone;
-  state->leave_enter = false;
+  state->leave_wait = false;
+}
+
+bool LeavesWait(Thread* self, bool at_once) {
+  StopState* state = self->GetStopState();
+  return UNLIKELY(self->ReadFlag(kStopping)) && state->free && (at_once || !state->monitors_count);
+}
+
+bool LeavesAcquire(Thread* self, ObjPtr<mirror::Object> sync) {
+  if (!LeavesWait(self, /*at_once=*/ true)) {
+    return false;
+  }
+  if (self->GetStopState()->leave_wait.exchange(false)) {
+    return true;
+  }
+  const Acquire acquire = AcquireOf(self, /*parked=*/ false);
+  return acquire.for_app || (acquire.kind != Acquire::kReacquire && HasEndedOwner(sync));
 }
 
 void MayEndInterruption(Thread* self) {
@@ -744,39 +838,88 @@ Monitor* FatMonitorOf(mirror::Object* object) REQUIRES_SHARED(Locks::mutator_loc
   return word.GetState() == LockWord::kFatLocked ? word.FatLockMonitor() : nullptr;
 }
 
-// The threads of a deadlock that start, blocked in a monitor-enter of a shared frame, is part of:
-// each waits for the next one's monitor and none gives up by itself. Empty for none. Threads that
-// run on meanwhile make the answer a guess.
-std::vector<Thread*> FindDeadlock(Thread* start, const std::list<Thread*>& alive)
+// The lock a thread waits for without an end, and its owner.
+struct LockWait {
+  mirror::Object* lock = nullptr;  // null: no such wait, or one that ends by itself
+  Thread* owner = nullptr;
+  bool may_give_up = false;
+};
+
+LockWait LockWaitOf(Thread* thread)
     REQUIRES_SHARED(Locks::mutator_lock_) REQUIRES(Locks::thread_list_lock_) {
-  if (!start->GetStopState()->free ||
-      start->GetStopState()->enter != MonitorEnterOf::kSharedFrame) {
-    return {};
+  StopState* state = thread->GetStopState();
+  LockWait wait;
+  if (state->leave_wait) {
+    return wait;
+  }
+  if (mirror::Object* object = thread->GetMonitorEnterObject()) {
+    if (state->free && state->enter == MonitorEnterOf::kAppFrame) {
+      return wait;
+    }
+    LockWord word = object->GetLockWord(/*as_volatile=*/ true);
+    wait.lock = object;
+    wait.owner = word.GetState() == LockWord::kThinLocked
+        ? Runtime::Current()->GetThreadList()->FindThreadByThreadId(word.ThinLockOwner())
+        : word.GetState() == LockWord::kFatLocked ? word.FatLockMonitor()->GetOwner() : nullptr;
+    wait.may_give_up = state->free && state->enter == MonitorEnterOf::kSharedFrame;
+    return wait;
+  }
+  mirror::Object* peer = thread->IsStillStarting() ? nullptr : thread->GetPeerFromOtherThread();
+  ObjPtr<mirror::Object> sync = peer == nullptr ? nullptr :
+      jni::DecodeArtField(WellKnownClasses::java_lang_Thread_parkBlocker)->GetObject(peer);
+  if (sync == nullptr || !sync->InstanceOf(jni::DecodeArtField(
+          WellKnownClasses::java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread)
+          ->GetDeclaringClass())) {
+    return wait;
+  }
+  ObjPtr<mirror::Object> owner = OwnerOf(sync);
+  if (owner == nullptr) {
+    return wait;
+  }
+  Thread* self = Thread::Current();
+  ThreadList* threads = Runtime::Current()->GetThreadList();
+  Acquire acquire;
+  if (threads->KeepSuspended(self, thread)) {
+    acquire = AcquireOf(thread, /*parked=*/ true);
+    threads->LetRun(self, thread);
+  }
+  if (acquire.kind == Acquire::kNone ||
+      (state->free && (acquire.for_app || acquire.kind == Acquire::kInterruptible))) {
+    return wait;
+  }
+  wait.lock = sync.Ptr();
+  wait.owner = NativePeer(owner);
+  wait.may_give_up = state->free && acquire.kind == Acquire::kAcquire;
+  return wait;
+}
+
+// How many threads are in the deadlock that start is part of and may give up its wait in: each waits
+// for the next one's lock and none gives up by itself. 0 for none. Certain with all threads
+// suspended.
+size_t DeadlockOf(Thread* start, const std::list<Thread*>& alive)
+    REQUIRES_SHARED(Locks::mutator_lock_) REQUIRES(Locks::thread_list_lock_) {
+  if (!LockWaitOf(start).may_give_up) {
+    return 0;
   }
   std::vector<Thread*> chain;
   Thread* thread = start;
   do {
-    StopState* state = thread->GetStopState();
-    mirror::Object* object = thread->GetMonitorEnterObject();
-    if (object == nullptr || state->leave_enter ||
-        (state->free && state->enter == MonitorEnterOf::kAppFrame)) {
-      return {};
+    const LockWait wait = LockWaitOf(thread);
+    if (wait.lock == nullptr) {
+      return 0;
     }
     chain.push_back(thread);
-    LockWord word = object->GetLockWord(/*as_volatile=*/ true);
-    thread = word.GetState() == LockWord::kThinLocked
-        ? Runtime::Current()->GetThreadList()->FindThreadByThreadId(word.ThinLockOwner())
-        : word.GetState() == LockWord::kFatLocked ? word.FatLockMonitor()->GetOwner() : nullptr;
+    thread = wait.owner;
     // An owner that isn't in the list has ended.
     if (std::find(alive.begin(), alive.end(), thread) == alive.end() ||
         (thread != start && std::find(chain.begin(), chain.end(), thread) != chain.end())) {
-      return {};
+      return 0;
     }
   } while (thread != start);
-  return chain;
+  return chain.size();
 }
 
-// Tells one thread of each deadlock that these are part of to give up its monitor-enter.
+// Tells one thread of each deadlock that these are part of to give up its wait.
 void BreakDeadlocks(Thread* self, const std::vector<uint32_t>& ids)
     REQUIRES(!Locks::mutator_lock_) {
   ScopedSuspendAll suspended("A deadlock of threads that end");
@@ -785,27 +928,64 @@ void BreakDeadlocks(Thread* self, const std::vector<uint32_t>& ids)
   const std::list<Thread*> alive = threads->GetList();
   for (uint32_t id : ids) {
     Thread* thread = threads->FindThreadByThreadId(id);
-    const size_t length = thread == nullptr ? 0 : FindDeadlock(thread, alive).size();
+    const size_t length = thread == nullptr ? 0 : DeadlockOf(thread, alive);
     if (length == 0) {
       continue;
     }
-    thread->GetStopState()->leave_enter = true;
+    mirror::Object* lock = LockWaitOf(thread).lock;
     LOG(WARNING) << "stop: a deadlock of " << length << " threads, "
-                 << thread->GetNameOfPeer() << " gives up "
-                 << thread->GetMonitorEnterObject()->PrettyTypeOf();
-    if (Monitor* monitor = FatMonitorOf(thread->GetMonitorEnterObject())) {
+                 << thread->GetNameOfPeer() << " gives up " << lock->PrettyTypeOf();
+    thread->GetStopState()->leave_wait = true;
+    if (thread->GetMonitorEnterObject() == nullptr) {
+      // Parked: the first thing it does now is to ask LeavesAcquire, so the order can't be another
+      // wait's.
+      thread->KickInterrupt(self);
+    } else if (Monitor* monitor = FatMonitorOf(lock)) {
       monitor->WakeContenders(self);
     }
+  }
+}
+
+// Frees the threads that monitors hold past the deadline, and breaks the deadlocks of the free ones.
+// Comes before the kicks: a thread that one has just woken isn't in its wait.
+void PastDeadline(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
+  std::vector<uint32_t> deadlocked;
+  {
+    ScopedObjectAccess soa(self);
+    MutexLock mu(self, *Locks::thread_list_lock_);
+    const std::list<Thread*> alive = Runtime::Current()->GetThreadList()->GetList();
+    for (Thread* thread : alive) {
+      StopState* state = thread->GetStopState();
+      if (thread->GetEmbedderTag() != run->tag || !thread->ReadFlag(kStopping) || state->ended) {
+        continue;
+      }
+      {
+        MutexLock wait(self, *thread->GetWaitMutex());
+        if (state->monitors_count) {
+          state->monitors_count = false;
+          if (state->shared_initializers == 0) {
+            SetFree(state);
+          }
+        }
+      }
+      if (DeadlockOf(thread, alive) != 0) {
+        deadlocked.push_back(thread->GetThreadId());
+      }
+    }
+  }
+  if (!deadlocked.empty()) {
+    BreakDeadlocks(self, deadlocked);
   }
 }
 
 // Kicks each thread of the run that is free. False when none is left.
 bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
   const uint64_t now = NanoTime();
-  const bool past_deadline = now - run->ended_at >= kDeadlineNs;
+  if (now - run->ended_at >= kDeadlineNs) {
+    PastDeadline(self, run);
+  }
   size_t threads_left = 0;
   std::vector<std::unique_ptr<Helper>> helpers;
-  std::vector<uint32_t> deadlocked;
   {
     ScopedObjectAccess soa(self);
     JavaVMExt* vm = Runtime::Current()->GetJavaVM();
@@ -825,12 +1005,6 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
         }
         {
           MutexLock wait(self, *thread->GetWaitMutex());
-          if (past_deadline && state->monitors_count) {
-            state->monitors_count = false;
-            if (state->shared_initializers == 0) {
-              SetFree(state);
-            }
-          }
           if (!state->free) {
             continue;
           }
@@ -843,17 +1017,10 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
           to_delete.push_back(state->handled_blocker);
           state->handled_blocker = nullptr;
         }
-        mirror::Object* entered = thread->GetMonitorEnterObject();
-        if (entered != nullptr) {
+        if (mirror::Object* entered = thread->GetMonitorEnterObject()) {
           if (Monitor* monitor = FatMonitorOf(entered)) {
             monitor->WakeContenders(self);
           }
-          const uint32_t enters = state->enters;
-          if (past_deadline && enters == state->enters_at_kick &&
-              !FindDeadlock(thread, alive).empty()) {
-            deadlocked.push_back(thread->GetThreadId());
-          }
-          state->enters_at_kick = enters;
         }
         mirror::Object* peer =
             thread->IsStillStarting() ? nullptr : thread->GetPeerFromOtherThread();
@@ -880,9 +1047,6 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
     } else {
       self->GetJniEnv()->DeleteGlobalRef(target);
     }
-  }
-  if (!deadlocked.empty()) {
-    BreakDeadlocks(self, deadlocked);
   }
   return threads_left != 0;
 }

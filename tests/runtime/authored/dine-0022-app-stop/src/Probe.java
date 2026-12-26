@@ -39,6 +39,6 @@ public class Probe {
     }
 
     public static void endRun() {
-        Main.stopCurrent();
+        Embedder.stopCurrent();
     }
 }

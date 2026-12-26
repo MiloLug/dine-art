@@ -1,0 +1,2 @@
+The end of an app's threads (art_stop_app, -Xone-process) that are in java.util.concurrent: where they may be, and that what
+other apps use too stays usable.

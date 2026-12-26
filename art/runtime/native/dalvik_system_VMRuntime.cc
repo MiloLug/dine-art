@@ -29,6 +29,7 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 
+#include "app_stop.h"
 #include "arch/instruction_set.h"
 #include "art_method-inl.h"
 #include "base/enums.h"
@@ -258,6 +259,15 @@ static jboolean VMRuntime_isCheckJniEnabled(JNIEnv* env, jobject) {
 
 static jboolean VMRuntime_isOneProcess(JNIEnv*, jclass) {
   return Runtime::Current()->IsOneProcess();
+}
+
+static jboolean VMRuntime_leavesAcquire(JNIEnv* env, jclass, jobject sync) {
+  ScopedFastNativeObjectAccess soa(env);
+  return app_stop::LeavesAcquire(soa.Self(), soa.Decode<mirror::Object>(sync));
+}
+
+static jboolean VMRuntime_leavesWait(JNIEnv* env, jclass, jboolean at_once) {
+  return app_stop::LeavesWait(static_cast<JNIEnvExt*>(env)->GetSelf(), at_once);
 }
 
 static void VMRuntime_setTargetSdkVersionNative(JNIEnv*, jobject, jint target_sdk_version) {
@@ -747,6 +757,8 @@ static JNINativeMethod gMethods[] = {
   FAST_NATIVE_METHOD(VMRuntime, newUnpaddedArray, "(Ljava/lang/Class;I)Ljava/lang/Object;"),
   NATIVE_METHOD(VMRuntime, properties, "()[Ljava/lang/String;"),
   FAST_NATIVE_METHOD(VMRuntime, isOneProcess, "()Z"),
+  FAST_NATIVE_METHOD(VMRuntime, leavesAcquire, "(Ljava/util/concurrent/locks/AbstractOwnableSynchronizer;)Z"),
+  FAST_NATIVE_METHOD(VMRuntime, leavesWait, "(Z)Z"),
   NATIVE_METHOD(VMRuntime, setTargetSdkVersionNative, "(I)V"),
   NATIVE_METHOD(VMRuntime, registerNativeAllocation, "(J)V"),
   NATIVE_METHOD(VMRuntime, registerNativeFree, "(J)V"),

@@ -620,3 +620,5 @@ dine-0022-app-stop
 dine-0023-same-code
 dine-0024-shared-initializers
 dine-0025-no-shared-initializers
+dine-0036-app-stop-juc
+dine-0040-cached-overflow

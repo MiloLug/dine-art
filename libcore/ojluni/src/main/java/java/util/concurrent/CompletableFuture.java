@@ -35,6 +35,8 @@
 
 package java.util.concurrent;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -1690,6 +1692,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
         final long deadline;           // non-zero if timed
         final boolean interruptible;
         boolean interrupted;
+        boolean leaves;                // the thread's app has ended
         volatile Thread thread;
 
         Signaller(boolean interruptible, long nanos, long deadline) {
@@ -1707,9 +1710,12 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
             return null;
         }
         public boolean isReleasable() {
-            if (Thread.interrupted())
+            if (Thread.interrupted()) {
                 interrupted = true;
-            return ((interrupted && interruptible) ||
+                leaves = CleanupDomain.ONE_PROCESS && !interruptible &&
+                    VMRuntime.leavesWait(false);
+            }
+            return ((interrupted && interruptible) || leaves ||
                     (deadline != 0L &&
                      (nanos <= 0L ||
                       (nanos = deadline - System.nanoTime()) <= 0L)) ||
@@ -1751,21 +1757,23 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
                 } catch (InterruptedException ie) { // currently cannot happen
                     q.interrupted = true;
                 }
-                if (q.interrupted && interruptible)
+                if ((q.interrupted && interruptible) || q.leaves)
                     break;
             }
         }
         if (q != null) {
             q.thread = null;
             if (q.interrupted) {
-                if (interruptible)
+                if (interruptible || q.leaves)
                     cleanStack();
-                else
+                if (!interruptible)
                     Thread.currentThread().interrupt();
             }
         }
         if (r != null)
             postComplete();
+        else if (q.leaves)
+            throw new ThreadDeath();
         return r;
     }
 

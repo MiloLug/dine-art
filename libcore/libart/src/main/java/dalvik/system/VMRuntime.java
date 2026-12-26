@@ -19,6 +19,7 @@ package dalvik.system;
 import java.lang.ref.FinalizerReference;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.locks.AbstractOwnableSynchronizer;
 import java.util.function.Consumer;
 
 import dalvik.annotation.optimization.FastNative;
@@ -492,4 +493,15 @@ public final class VMRuntime {
      */
     @FastNative
     public static native boolean isOneProcess();
+
+    /**
+     * Whether the calling thread, whose app has ended, gives up its wait for sync, a lock or
+     * another synchronizer it was woken from. The caller then leaves the queue and throws ThreadDeath.
+     */
+    @FastNative
+    public static native boolean leavesAcquire(AbstractOwnableSynchronizer sync);
+
+    /** The same for a wait that no lock's owner ends; atOnce: before the stop's deadline too. */
+    @FastNative
+    public static native boolean leavesWait(boolean atOnce);
 }

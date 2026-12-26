@@ -48,15 +48,12 @@ struct StopState {
   // found shared or didn't decide.
   std::vector<jobject> held_shared;
 
-  // The contended monitor-enter, written by the thread, and how many it has begun.
+  // The contended monitor-enter, written by the thread.
   std::atomic<MonitorEnterOf> enter{MonitorEnterOf::kNone};
-  std::atomic<uint32_t> enters{0};
-  // This monitor-enter gives up, to break a deadlock. Set with all threads suspended.
-  std::atomic<bool> leave_enter{false};
+  // This monitor-enter or acquire gives up, to break a deadlock. Set with all threads suspended.
+  std::atomic<bool> leave_wait{false};
 
-  // The kicks' own: the enters at the last kick, and a global reference to the Thread.blocker that
-  // has a helper.
-  uint32_t enters_at_kick = 0;
+  // The kicks' own: a global reference to the Thread.blocker that has a helper.
   jobject handled_blocker = nullptr;
 };
 
@@ -100,6 +97,13 @@ void FrameMonitorsReleased(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
 bool LeavesMonitorEnter(Thread* self, bool app_frame);
 void WaitsForMonitor(Thread* self, bool app_frame);
 void DoneWithMonitor(Thread* self);
+
+// Whether the calling thread, woken in an uninterruptible acquire of sync, a synchronizer of
+// java.util.concurrent, gives it up.
+bool LeavesAcquire(Thread* self, ObjPtr<mirror::Object> sync) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// The same for an uninterruptible wait that no owner ends; at_once: before the deadline too.
+bool LeavesWait(Thread* self, bool at_once);
 
 // The objects whose monitors the frame that visitor is at holds, one entry for each time it entered;
 // at a monitor-enter or -exit those before the instruction. Allocates nothing on the heap.

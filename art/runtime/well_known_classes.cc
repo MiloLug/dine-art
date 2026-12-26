@@ -139,6 +139,7 @@ jfieldID WellKnownClasses::java_lang_Thread_nativePeer;
 jfieldID WellKnownClasses::java_lang_Thread_systemDaemon;
 jfieldID WellKnownClasses::java_lang_Thread_unparkedBeforeStart;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_cleanupDomain;
+jfieldID WellKnownClasses::java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_embedderTag;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_groups;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_ngroups;
@@ -400,6 +401,9 @@ void WellKnownClasses::Init(JNIEnv* env) {
   java_lang_Thread_systemDaemon = CacheField(env, java_lang_Thread, false, "systemDaemon", "Z");
   java_lang_Thread_unparkedBeforeStart = CacheField(env, java_lang_Thread, false, "unparkedBeforeStart", "Z");
   java_lang_ThreadGroup_cleanupDomain = CacheField(env, java_lang_ThreadGroup, false, "cleanupDomain", "Ljava/lang/ref/CleanupDomain;");
+  ScopedLocalRef<jclass> java_util_concurrent_locks_AbstractOwnableSynchronizer(
+      env, env->FindClass("java/util/concurrent/locks/AbstractOwnableSynchronizer"));
+  java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread = CacheField(env, java_util_concurrent_locks_AbstractOwnableSynchronizer.get(), false, "exclusiveOwnerThread", "Ljava/lang/Thread;");
   java_lang_ThreadGroup_embedderTag = CacheField(env, java_lang_ThreadGroup, false, "embedderTag", "J");
   java_lang_ThreadGroup_groups = CacheField(env, java_lang_ThreadGroup, false, "groups", "[Ljava/lang/ThreadGroup;");
   java_lang_ThreadGroup_ngroups = CacheField(env, java_lang_ThreadGroup, false, "ngroups", "I");
@@ -557,6 +561,7 @@ void WellKnownClasses::Clear() {
   java_lang_Thread_runGroup = nullptr;
   java_lang_Thread_nativePeer = nullptr;
   java_lang_ThreadGroup_cleanupDomain = nullptr;
+  java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread = nullptr;
   java_lang_ThreadGroup_embedderTag = nullptr;
   java_lang_ThreadGroup_groups = nullptr;
   java_lang_ThreadGroup_ngroups = nullptr;

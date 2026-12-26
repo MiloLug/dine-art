@@ -148,6 +148,7 @@ struct WellKnownClasses {
   static jfieldID java_lang_Thread_systemDaemon;
   static jfieldID java_lang_Thread_unparkedBeforeStart;
   static jfieldID java_lang_ThreadGroup_cleanupDomain;
+  static jfieldID java_util_concurrent_locks_AbstractOwnableSynchronizer_exclusiveOwnerThread;
   static jfieldID java_lang_ThreadGroup_embedderTag;
   static jfieldID java_lang_ThreadGroup_groups;
   static jfieldID java_lang_ThreadGroup_ngroups;

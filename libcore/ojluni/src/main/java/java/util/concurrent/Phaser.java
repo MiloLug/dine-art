@@ -35,6 +35,8 @@
 
 package java.util.concurrent;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
@@ -1071,8 +1073,12 @@ public class Phaser {
                 node.thread = null;       // avoid need for unpark()
             if (node.wasInterrupted && !node.interruptible)
                 Thread.currentThread().interrupt();
-            if (p == phase && (p = (int)(state >>> PHASE_SHIFT)) == phase)
-                return abortWait(phase); // possibly clean up on abort
+            if (p == phase && (p = (int)(state >>> PHASE_SHIFT)) == phase) {
+                p = abortWait(phase);    // possibly clean up on abort
+                if (node.leaves)
+                    throw new ThreadDeath();
+                return p;
+            }
         }
         releaseWaiters(phase);
         return p;
@@ -1087,6 +1093,7 @@ public class Phaser {
         final boolean interruptible;
         final boolean timed;
         boolean wasInterrupted;
+        boolean leaves; // the thread's app has ended
         long nanos;
         final long deadline;
         volatile Thread thread; // nulled to cancel wait
@@ -1110,9 +1117,12 @@ public class Phaser {
                 thread = null;
                 return true;
             }
-            if (Thread.interrupted())
+            if (Thread.interrupted()) {
                 wasInterrupted = true;
-            if (wasInterrupted && interruptible) {
+                leaves = CleanupDomain.ONE_PROCESS && !interruptible &&
+                    VMRuntime.leavesWait(false);
+            }
+            if ((wasInterrupted && interruptible) || leaves) {
                 thread = null;
                 return true;
             }

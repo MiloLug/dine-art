@@ -35,6 +35,8 @@
 
 package java.util.concurrent.locks;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -1123,6 +1125,10 @@ public class StampedLock implements java.io.Serializable {
                         if (interruptible)
                             return cancelWaiter(node, node, true);
                         wasInterrupted = true;
+                        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false)) {
+                            cancelWaiter(node, node, true);
+                            throw new ThreadDeath();
+                        }
                     }
                 }
             }
@@ -1232,6 +1238,10 @@ public class StampedLock implements java.io.Serializable {
                             if (interruptible)
                                 return cancelWaiter(node, p, true);
                             wasInterrupted = true;
+                            if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false)) {
+                                cancelWaiter(node, p, true);
+                                throw new ThreadDeath();
+                            }
                         }
                     }
                 }
@@ -1308,6 +1318,10 @@ public class StampedLock implements java.io.Serializable {
                         if (interruptible)
                             return cancelWaiter(node, node, true);
                         wasInterrupted = true;
+                        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false)) {
+                            cancelWaiter(node, node, true);
+                            throw new ThreadDeath();
+                        }
                     }
                 }
             }

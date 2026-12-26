@@ -35,6 +35,8 @@
 
 package java.util.concurrent.locks;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -431,8 +433,11 @@ public abstract class AbstractQueuedLongSynchronizer
                     return interrupted;
                 }
                 if (shouldParkAfterFailedAcquire(p, node) &&
-                    parkAndCheckInterrupt())
+                    parkAndCheckInterrupt()) {
                     interrupted = true;
+                    if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesAcquire(this))
+                        throw new ThreadDeath();
+                }
             }
         } catch (Throwable t) {
             cancelAcquire(node);
@@ -524,8 +529,11 @@ public abstract class AbstractQueuedLongSynchronizer
                     }
                 }
                 if (shouldParkAfterFailedAcquire(p, node) &&
-                    parkAndCheckInterrupt())
+                    parkAndCheckInterrupt()) {
                     interrupted = true;
+                    if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesAcquire(this))
+                        throw new ThreadDeath();
+                }
             }
         } catch (Throwable t) {
             cancelAcquire(node);
@@ -1528,13 +1536,26 @@ public abstract class AbstractQueuedLongSynchronizer
             Node node = addConditionWaiter();
             long savedState = fullyRelease(node);
             boolean interrupted = false;
+            boolean leaves = false;
             while (!isOnSyncQueue(node)) {
                 LockSupport.park(this);
-                if (Thread.interrupted())
+                if (Thread.interrupted()) {
                     interrupted = true;
+                    // After a signal the wait ends as usual: the signal would be lost.
+                    if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false) &&
+                        transferAfterCancelledWait(node)) {
+                        leaves = true;
+                        break;
+                    }
+                }
             }
             if (acquireQueued(node, savedState) || interrupted)
                 selfInterrupt();
+            if (leaves) {
+                if (node.nextWaiter != null) // clean up if cancelled
+                    unlinkCancelledWaiters();
+                throw new ThreadDeath();
+            }
         }
 
         /*
