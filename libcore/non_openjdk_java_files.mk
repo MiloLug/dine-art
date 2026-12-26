@@ -82,6 +82,7 @@ non_openjdk_javadoc_files := \
   libart/src/main/java/java/lang/VMClassLoader.java \
   luni/src/main/java/java/lang/ref/CleanupDomain.java \
   luni/src/main/java/java/lang/ref/FinalizerReference.java \
+  luni/src/main/java/java/lang/ref/PerApp.java \
   luni/src/main/java/java/net/DefaultFileNameMap.java \
   luni/src/main/java/java/nio/NIOAccess.java \
   luni/src/main/java/java/nio/NioUtils.java \

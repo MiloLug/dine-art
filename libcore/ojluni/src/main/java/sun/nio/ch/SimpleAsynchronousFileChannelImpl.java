@@ -25,6 +25,7 @@
 
 package sun.nio.ch;
 
+import java.lang.ref.PerApp;
 import java.nio.channels.*;
 import java.util.concurrent.*;
 import java.nio.ByteBuffer;
@@ -41,11 +42,16 @@ import java.io.IOException;
 public class SimpleAsynchronousFileChannelImpl
     extends AsynchronousFileChannelImpl
 {
-    // lazy initialization of default thread pool for file I/O
-    private static class DefaultExecutorHolder {
-        static final ExecutorService defaultExecutor =
-            ThreadPool.createDefault().executor();
-    }
+    // default thread pool for file I/O
+    private static final PerApp<ThreadPoolExecutor> DEFAULT_EXECUTOR = new PerApp<ThreadPoolExecutor>() {
+        @Override protected ThreadPoolExecutor make() {
+            return (ThreadPoolExecutor)ThreadPool.createDefault().executor();
+        }
+
+        @Override protected void close(ThreadPoolExecutor executor) {
+            executor.runEnded();
+        }
+    };
 
     // Used to make native read and write calls
     private static final FileDispatcher nd = new FileDispatcherImpl();
@@ -69,7 +75,7 @@ public class SimpleAsynchronousFileChannelImpl
     {
         // Executor is either default or based on pool parameters
         ExecutorService executor = (pool == null) ?
-            DefaultExecutorHolder.defaultExecutor : pool.executor();
+            DEFAULT_EXECUTOR.get() : pool.executor();
         return new SimpleAsynchronousFileChannelImpl(fdo, reading, writing, executor);
     }
 

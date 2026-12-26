@@ -19,13 +19,14 @@ public class Embedder {
         final long tag = ++lastTag;
         final ClassLoader loader = new PathClassLoader(CODE, Embedder.class.getClassLoader());
         final Probe probe = new Probe();
+        final CleanupDomain domain;
         long stoppedAt;
         volatile long endedAt;
 
         Run(String name) {
             this.name = name;
             group = new ThreadGroup(OUTSIDE.getParent(), name);
-            new CleanupDomain(group);
+            domain = new CleanupDomain(group);
             setTag(group, tag);
         }
 

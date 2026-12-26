@@ -25,6 +25,7 @@
 
 package sun.nio.ch;
 
+import java.lang.ref.CleanupDomain;
 import java.nio.channels.Channel;
 import java.nio.channels.AsynchronousChannelGroup;
 import java.nio.channels.spi.AsynchronousChannelProvider;
@@ -68,6 +69,9 @@ abstract class AsynchronousChannelGroupImpl
     private final AtomicBoolean shutdown = new AtomicBoolean();
     private final Object shutdownNowLock = new Object();
     private volatile boolean terminateInitiated;
+
+    // the run of an app whose threads serve this group; null without -Xone-process
+    final CleanupDomain run = CleanupDomain.ONE_PROCESS ? Thread.currentCleanupDomain() : null;
 
     AsynchronousChannelGroupImpl(AsynchronousChannelProvider provider,
                                  ThreadPool pool)
@@ -146,6 +150,10 @@ abstract class AsynchronousChannelGroupImpl
         }
     }
 
+    final boolean hasRunEnded() {
+        return run != null && run.hasEnded();
+    }
+
     final int threadCount() {
         return threadCount.get();
     }
@@ -154,7 +162,7 @@ abstract class AsynchronousChannelGroupImpl
      * Invoked by tasks as they terminate
      */
     final int threadExit(Runnable task, boolean replaceMe) {
-        if (replaceMe) {
+        if (replaceMe && !hasRunEnded()) {
             try {
                 if (Invoker.isBoundToAnyGroup()) {
                     // submit new task to replace this thread
@@ -182,6 +190,9 @@ abstract class AsynchronousChannelGroupImpl
      * pool.
      */
     final void executeOnPooledThread(Runnable task) {
+        // A finalizer that closes a channel of the run comes here with its CompletionHandler.
+        if (hasRunEnded())
+            throw new RejectedExecutionException();
         if (isFixedThreadPool()) {
             executeOnHandlerTask(task);
         } else {
@@ -246,6 +257,9 @@ abstract class AsynchronousChannelGroupImpl
     abstract void shutdownHandlerTasks();
 
     private void shutdownExecutors() {
+        // Their threads end with the run, and the pool may be the app's own class.
+        if (hasRunEnded())
+            return;
         AccessController.doPrivileged(new PrivilegedAction<Void>() {
             public Void run() {
                 pool.executor().shutdown();

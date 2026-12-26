@@ -1,0 +1,25 @@
+DefaultGroup: handlers on its threads
+DefaultGroup: ended before the deadline [on its threads]
+FixedGroup: handlers on its threads
+FixedGroup: ended before the deadline [on its threads]
+CachedGroup: handlers on its threads
+CachedGroup: ended before the deadline [on its threads]
+UNCAUGHT java.lang.IllegalStateException: on purpose
+UNCAUGHT java.lang.IllegalStateException: on purpose
+Failing: ended before the deadline
+Closes: ended before the deadline
+Starts: ended before the deadline
+Starts: ended before the deadline
+Starts: ended before the deadline
+Pending: ended before the deadline
+Pending: later []
+PendingInOwnPool: ended before the deadline
+PendingInOwnPool: later []
+PendingInOwnPool: ended before the deadline
+Watches: ended before the deadline
+DefaultGroup: ended before the deadline [on its threads]
+others: 2 answered on their own threads
+b: ended before the deadline
+a: ended before the deadline [closed, closed, closed]
+uncaught: 0
+monitors that nobody will release: 0

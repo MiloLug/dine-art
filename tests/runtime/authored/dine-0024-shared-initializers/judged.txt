@@ -206,10 +206,8 @@ sun.nio.ch.AsynchronousServerSocketChannelImpl$DefaultOptionsHolder
 sun.nio.ch.AsynchronousSocketChannelImpl$DefaultOptionsHolder
 sun.nio.ch.DatagramChannelImpl$DefaultOptionsHolder
 sun.nio.ch.ServerSocketChannelImpl$DefaultOptionsHolder
-sun.nio.ch.SimpleAsynchronousFileChannelImpl$DefaultExecutorHolder
 sun.nio.ch.SocketChannelImpl$DefaultOptionsHolder
 sun.nio.ch.SocketOptionRegistry$LazyInitialization
-sun.nio.ch.ThreadPool$DefaultThreadPoolHolder
 sun.nio.fs.AbstractBasicFileAttributeView
 sun.nio.fs.LinuxDosFileAttributeView
 sun.nio.fs.LinuxFileSystem$SupportedFileFileAttributeViewsHolder

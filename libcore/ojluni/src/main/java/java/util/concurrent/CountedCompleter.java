@@ -710,7 +710,7 @@ public abstract class CountedCompleter<T> extends ForkJoinTask<T> {
                 (wt = (ForkJoinWorkerThread)t).pool.
                     helpComplete(wt.workQueue, this, maxTasks);
             else
-                ForkJoinPool.common.externalHelpComplete(this, maxTasks);
+                ForkJoinPool.common().externalHelpComplete(this, maxTasks);
         }
     }
 

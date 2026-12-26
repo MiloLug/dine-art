@@ -1,0 +1,39 @@
+COMMON_POOL: 7 for 6 runs and the VM
+PARALLEL_STREAM: 7 for 6 runs and the VM
+SUPPLY_ASYNC: 7 for 6 runs and the VM
+DELAYED_EXECUTOR: 7 for 6 runs and the VM
+OR_TIMEOUT: 7 for 6 runs and the VM
+ASYNCHRONOUS_FILE: 7 for 6 runs and the VM
+OKIO_TIMEOUT: 7 for 6 runs and the VM
+ConfigAwareConnectionPool: 7
+ConnectionPool: 7
+parallelism 1, a thread per task
+parallelism above 1, a worker
+Tasks: join 55, get 55, get in time 55, unforked, completed 1, stream 499500
+parallelism 1, a thread per task
+parallelism above 1, a worker
+Tasks: join 55, get 55, get in time 55, unforked, completed 1, stream 499500
+an app's shutdown: without effect, terminated: false
+a timeout left on another thread: in time, fired 0
+connections of a a b b a: 1 1 2 2 2
+listeners left: 0
+a: ended
+b: ended
+Busy: ended before the deadline
+Busy: the others ran 24 of 24
+REENTRANT: free free free
+SEMAPHORE: free free free
+STAMPED_WRITE: free free free
+STAMPED_READ: free free free
+a run that goes on isn't closed
+a: ended before the deadline
+unused: ended before the deadline
+Leaves: 1 task, 1 connection
+Leaves: ended before the deadline
+Hangs: closed
+Hangs: 2 threads left
+b: ended before the deadline
+Hangs: ended
+firstSubmission: 0 pools open, 0 runs stay
+uncaught: 0
+monitors that nobody will release: 0

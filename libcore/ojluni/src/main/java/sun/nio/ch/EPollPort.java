@@ -25,6 +25,8 @@
 
 package sun.nio.ch;
 
+import java.lang.ref.CleanupDomain;
+import java.nio.channels.ShutdownChannelGroupException;
 import java.nio.channels.spi.AsynchronousChannelProvider;
 import java.io.IOException;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -37,7 +39,7 @@ import static sun.nio.ch.EPoll.*;
  */
 
 final class EPollPort
-    extends Port
+    extends Port implements CleanupDomain.OpenService
 {
     // maximum number of events to poll at a time
     private static final int MAX_EPOLL_EVENTS = 512;
@@ -48,8 +50,13 @@ final class EPollPort
     // epoll file descriptor
     private final int epfd;
 
-    // true if epoll closed
+    // true if epoll closed; guarded by this, as is every use of the descriptors that a handler
+    // thread doesn't make
     private boolean closed;
+
+    // Handler threads in EventHandlerTask.run; guarded by this. threadCount() also has those that
+    // never got to run, since their app ended.
+    private int handlers;
 
     // socket pair used for wakeup
     private final int sp[];
@@ -110,6 +117,10 @@ final class EPollPort
     }
 
     EPollPort start() {
+        if (run != null && !run.addOpen(this)) {
+            implClose();
+            throw new ShutdownChannelGroupException();
+        }
         startThreads(new EventHandlerTask());
         return this;
     }
@@ -117,20 +128,45 @@ final class EPollPort
     /**
      * Release all resources
      */
-    private void implClose() {
-        synchronized (this) {
-            if (closed)
-                return;
-            closed = true;
-        }
+    private synchronized void implClose() {
+        if (closed)
+            return;
+        closed = true;
+        if (run != null)
+            run.removeOpen(this);
         freePollArray(address);
         close0(sp[0]);
         close0(sp[1]);
         close0(epfd);
     }
 
-    private void wakeup() {
-        if (wakeupCount.incrementAndGet() == 1) {
+    /** Wakes the handlers, which leave; the last one closes the port. Channels stay open. */
+    @Override
+    public synchronized void runEnded() {
+        if (handlers == 0)
+            implClose();
+        else
+            for (int i = 0; i < handlers; i++)
+                wakeup();
+    }
+
+    /** False: the calling handler thread leaves and uses nothing of the port. */
+    private synchronized boolean enter() {
+        if (closed || hasRunEnded())
+            return false;
+        handlers++;
+        return true;
+    }
+
+    private synchronized void leave(int remaining) {
+        handlers--;
+        // last handler to exit when shutdown releases resources
+        if (hasRunEnded() ? handlers == 0 : remaining == 0 && isShutdown())
+            implClose();
+    }
+
+    private synchronized void wakeup() {
+        if (!closed && wakeupCount.incrementAndGet() == 1) {
             // write byte to socketpair to force wakeup
             try {
                 interrupt(sp[1]);
@@ -170,6 +206,17 @@ final class EPollPort
     // invoke by clients to register a file descriptor
     @Override
     void startPoll(int fd, int events) {
+        if (run != null) {
+            synchronized (this) {
+                if (!closed) // else the run has ended, and epfd may be another app's descriptor
+                    doStartPoll(fd, events);
+            }
+        } else {
+            doStartPoll(fd, events);
+        }
+    }
+
+    private void doStartPoll(int fd, int events) {
         // update events (or add to epoll on first usage)
         int err = epollCtl(epfd, EPOLL_CTL_MOD, fd, (events | EPOLLONESHOT));
         if (err == ENOENT)
@@ -246,13 +293,15 @@ final class EPollPort
         }
 
         public void run() {
+            if (!enter())
+                return;
             Invoker.GroupAndInvokeCount myGroupAndInvokeCount =
                 Invoker.getGroupAndInvokeCount();
             final boolean isPooledThread = (myGroupAndInvokeCount != null);
             boolean replaceMe = false;
             Event ev;
             try {
-                for (;;) {
+                while (!hasRunEnded()) {
                     // reset invoke count
                     if (isPooledThread)
                         myGroupAndInvokeCount.resetInvokeCount();
@@ -298,10 +347,11 @@ final class EPollPort
                     }
                 }
             } finally {
-                // last handler to exit when shutdown releases resources
-                int remaining = threadExit(this, replaceMe);
-                if (remaining == 0 && isShutdown()) {
-                    implClose();
+                int remaining = 1;
+                try {
+                    remaining = threadExit(this, replaceMe);
+                } finally { // also when the run's end refuses the replacement's start
+                    leave(remaining);
                 }
             }
         }

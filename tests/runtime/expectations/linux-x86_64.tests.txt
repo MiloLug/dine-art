@@ -621,4 +621,7 @@ dine-0023-same-code
 dine-0024-shared-initializers
 dine-0025-no-shared-initializers
 dine-0036-app-stop-juc
+dine-0037-app-pools
+dine-0038-app-channels
+dine-0039-pools-one-app
 dine-0040-cached-overflow

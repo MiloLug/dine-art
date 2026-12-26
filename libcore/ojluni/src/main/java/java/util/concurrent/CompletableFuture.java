@@ -37,6 +37,7 @@ package java.util.concurrent;
 
 import dalvik.system.VMRuntime;
 import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -394,28 +395,27 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
     public static interface AsynchronousCompletionTask {
     }
 
-    private static final boolean USE_COMMON_POOL =
-        (ForkJoinPool.getCommonPoolParallelism() > 1);
-
     /**
      * Default executor -- ForkJoinPool.commonPool() unless it cannot
      * support parallelism.
      */
-    private static final Executor ASYNC_POOL = USE_COMMON_POOL ?
-        ForkJoinPool.commonPool() : new ThreadPerTaskExecutor();
+    private static Executor asyncPool() {
+        return screenExecutor(ForkJoinPool.commonPool());
+    }
 
     /** Fallback if ForkJoinPool.commonPool() cannot support parallelism */
     static final class ThreadPerTaskExecutor implements Executor {
+        static final Executor INSTANCE = new ThreadPerTaskExecutor();
         public void execute(Runnable r) { new Thread(r).start(); }
     }
 
     /**
      * Null-checks user executor argument, and translates uses of
-     * commonPool to ASYNC_POOL in case parallelism disabled.
+     * commonPool to a thread per task in case parallelism disabled.
      */
     static Executor screenExecutor(Executor e) {
-        if (!USE_COMMON_POOL && e == ForkJoinPool.commonPool())
-            return ASYNC_POOL;
+        if (e instanceof ForkJoinPool && ((ForkJoinPool)e).isCommonWithoutWorkers())
+            return ThreadPerTaskExecutor.INSTANCE;
         if (e == null) throw new NullPointerException();
         return e;
     }
@@ -1845,7 +1845,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
      * @return the new CompletableFuture
      */
     public static <U> CompletableFuture<U> supplyAsync(Supplier<U> supplier) {
-        return asyncSupplyStage(ASYNC_POOL, supplier);
+        return asyncSupplyStage(asyncPool(), supplier);
     }
 
     /**
@@ -1874,7 +1874,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
      * @return the new CompletableFuture
      */
     public static CompletableFuture<Void> runAsync(Runnable runnable) {
-        return asyncRunStage(ASYNC_POOL, runnable);
+        return asyncRunStage(asyncPool(), runnable);
     }
 
     /**
@@ -2434,7 +2434,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
      */
     // Android-changed: hidden
     public Executor defaultExecutor() {
-        return ASYNC_POOL;
+        return asyncPool();
     }
 
     /**
@@ -2600,7 +2600,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
     public static Executor delayedExecutor(long delay, TimeUnit unit) {
         if (unit == null)
             throw new NullPointerException();
-        return new DelayedExecutor(delay, unit, ASYNC_POOL);
+        return new DelayedExecutor(delay, unit, asyncPool());
     }
 
     /**
@@ -2659,7 +2659,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
     static final class Delayer {
         static ScheduledFuture<?> delay(Runnable command, long delay,
                                         TimeUnit unit) {
-            return delayer.schedule(command, delay, unit);
+            return DELAYER.get().schedule(command, delay, unit);
         }
 
         static final class DaemonThreadFactory implements ThreadFactory {
@@ -2671,12 +2671,19 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
             }
         }
 
-        static final ScheduledThreadPoolExecutor delayer;
-        static {
-            (delayer = new ScheduledThreadPoolExecutor(
-                1, new DaemonThreadFactory())).
-                setRemoveOnCancelPolicy(true);
-        }
+        private static final PerApp<ScheduledThreadPoolExecutor> DELAYER =
+            new PerApp<ScheduledThreadPoolExecutor>() {
+                @Override protected ScheduledThreadPoolExecutor make() {
+                    ScheduledThreadPoolExecutor delayer =
+                        new ScheduledThreadPoolExecutor(1, new DaemonThreadFactory());
+                    delayer.setRemoveOnCancelPolicy(true);
+                    return delayer;
+                }
+
+                @Override protected void close(ScheduledThreadPoolExecutor delayer) {
+                    delayer.runEnded();
+                }
+            };
     }
 
     // Little class-ified lambdas to better support monitoring

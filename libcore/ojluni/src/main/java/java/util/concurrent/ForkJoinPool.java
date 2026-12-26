@@ -37,6 +37,7 @@ package java.util.concurrent;
 
 import dalvik.system.VMRuntime;
 import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.security.AccessControlContext;
 import java.security.Permissions;
@@ -593,7 +594,7 @@ public class ForkJoinPool extends AbstractExecutorService {
      * each probe via the "bound" parameter.)
      *
      * The compensation mechanism may be bounded.  Bounds for the
-     * commonPool (see COMMON_MAX_SPARES) better enable JVMs to cope
+     * commonPool (see maxSpares) better enable JVMs to cope
      * with programming errors and abuse before running out of
      * resources to do so. In other cases, users may supply factories
      * that limit thread construction. The effects of bounding in this
@@ -1379,25 +1380,11 @@ public class ForkJoinPool extends AbstractExecutorService {
     static final RuntimePermission modifyThreadPermission;
 
     /**
-     * Common (static) pool. Non-null for public use unless a static
-     * construction exception, but internal usages null-check on use
-     * to paranoically avoid potential initialization circularities
-     * as well as to simplify generated code.
+     * The common pools. Their parallelism may be zero, when common pool
+     * threads are disabled; getParallelism still reports 1 then, to
+     * reflect resulting caller-runs mechanics.
      */
-    static final ForkJoinPool common;
-
-    /**
-     * Common pool parallelism. To allow simpler use and management
-     * when common pool threads are disabled, we allow the underlying
-     * common.parallelism field to be zero, but in that case still report
-     * parallelism as 1 to reflect resulting caller-runs mechanics.
-     */
-    static final int COMMON_PARALLELISM;
-
-    /**
-     * Limit on spare thread construction in tryCompensate.
-     */
-    private static final int COMMON_MAX_SPARES;
+    private static final PerApp<ForkJoinPool> COMMON;
 
     /**
      * Sequence number for creating workerNamePrefix.
@@ -1429,7 +1416,7 @@ public class ForkJoinPool extends AbstractExecutorService {
     private static final long TIMEOUT_SLOP_MS =   20L; // 20ms
 
     /**
-     * The default value for COMMON_MAX_SPARES.  Overridable using the
+     * The default value for a common pool's maxSpares.  Overridable using the
      * "java.util.concurrent.ForkJoinPool.common.maximumSpares" system
      * property.  The default value is far in excess of normal
      * requirements, but also far short of MAX_CAP and typical OS
@@ -1497,6 +1484,9 @@ public class ForkJoinPool extends AbstractExecutorService {
     final String workerNamePrefix;       // to create worker name string
     final ForkJoinWorkerThreadFactory factory;
     final UncaughtExceptionHandler ueh;  // per-worker UEH
+    private final boolean isCommon;
+    private final int maxSpares;         // limit in tryCompensate, common pools only
+    private volatile boolean closed;     // a common pool whose run has ended
 
     /**
      * Instantiates fields upon first submission, or upon shutdown if
@@ -1524,7 +1514,8 @@ public class ForkJoinPool extends AbstractExecutorService {
             }
         }
         if (checkTermination && runState < 0) {
-            tryTerminate(false, false); // help terminate
+            if (!closed) // else tryTerminate would call the ended app's ForkJoinTask.cancel here
+                tryTerminate(false, false); // help terminate
             throw new RejectedExecutionException();
         }
     }
@@ -1625,8 +1616,8 @@ public class ForkJoinPool extends AbstractExecutorService {
     }
 
     /** A loop that may spin for good asks this: no interruption reaches it. */
-    private static void leaveIfEnded() {
-        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(false))
+    private void leaveIfEnded() {
+        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(closed))
             throw new ThreadDeath();
     }
 
@@ -2226,7 +2217,7 @@ public class ForkJoinPool extends AbstractExecutorService {
                 canBlock = U.compareAndSwapLong(this, CTL, c, nc);
             }
             else if (tc >= MAX_CAP ||
-                     (this == common && tc >= pc + COMMON_MAX_SPARES))
+                     (isCommon && tc >= pc + maxSpares))
                 throw new RejectedExecutionException(
                     "Thread limit exceeded replacing blocked worker");
             else {                                  // similar to tryAddWorker
@@ -2453,7 +2444,7 @@ public class ForkJoinPool extends AbstractExecutorService {
         int rs; // 3 phases: try to set SHUTDOWN, then STOP, then TERMINATED
 
         while ((rs = runState) >= 0) {
-            if (!enable || this == common)        // cannot shutdown
+            if (!enable || isCommon)              // cannot shutdown
                 return 1;
             else if (rs == 0)
                 tryInitialize(false);             // ensure initialized
@@ -2611,7 +2602,7 @@ public class ForkJoinPool extends AbstractExecutorService {
      * Returns common pool queue for an external thread.
      */
     static WorkQueue commonSubmitterQueue() {
-        ForkJoinPool p = common;
+        ForkJoinPool p = common();
         int r = ThreadLocalRandom.getProbe();
         WorkQueue[] ws; int wl;
         return (p != null && (ws = p.workQueues) != null &&
@@ -2711,7 +2702,7 @@ public class ForkJoinPool extends AbstractExecutorService {
              checkFactory(factory),
              handler,
              asyncMode ? FIFO_QUEUE : LIFO_QUEUE,
-             "ForkJoinPool-" + nextPoolId() + "-worker-");
+             "ForkJoinPool-" + nextPoolId() + "-worker-", false, 0);
         checkPermission();
     }
 
@@ -2737,8 +2728,12 @@ public class ForkJoinPool extends AbstractExecutorService {
                          ForkJoinWorkerThreadFactory factory,
                          UncaughtExceptionHandler handler,
                          int mode,
-                         String workerNamePrefix) {
+                         String workerNamePrefix,
+                         boolean isCommon,
+                         int maxSpares) {
         this.workerNamePrefix = workerNamePrefix;
+        this.isCommon = isCommon;
+        this.maxSpares = maxSpares;
         this.factory = factory;
         this.ueh = handler;
         this.config = (parallelism & SMASK) | mode;
@@ -2760,8 +2755,17 @@ public class ForkJoinPool extends AbstractExecutorService {
      * @since 1.8
      */
     public static ForkJoinPool commonPool() {
-        // assert common != null : "static init error";
-        return common;
+        return common();
+    }
+
+    /** Whether this is a common pool with parallelism 0 or 1, on which async tasks don't run. */
+    final boolean isCommonWithoutWorkers() {
+        return isCommon && (config & SMASK) <= 1;
+    }
+
+    /** The common pool of the calling thread's run of an app. */
+    static ForkJoinPool common() {
+        return COMMON.get();
     }
 
     // Execution methods
@@ -2930,7 +2934,7 @@ public class ForkJoinPool extends AbstractExecutorService {
      * @since 1.8
      */
     public static int getCommonPoolParallelism() {
-        return COMMON_PARALLELISM;
+        return common().getParallelism();
     }
 
     /**
@@ -3284,7 +3288,7 @@ public class ForkJoinPool extends AbstractExecutorService {
         throws InterruptedException {
         if (Thread.interrupted())
             throw new InterruptedException();
-        if (this == common) {
+        if (isCommon) {
             awaitQuiescence(timeout, unit);
             return false;
         }
@@ -3359,7 +3363,7 @@ public class ForkJoinPool extends AbstractExecutorService {
      * until the {@link #commonPool()} {@link #isQuiescent}.
      */
     static void quiesceCommonPool() {
-        common.awaitQuiescence(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+        common().awaitQuiescence(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
     }
 
     /**
@@ -3526,25 +3530,14 @@ public class ForkJoinPool extends AbstractExecutorService {
         // LockSupport.park: https://bugs.openjdk.java.net/browse/JDK-8074773
         Class<?> ensureLoaded = LockSupport.class;
 
-        int commonMaxSpares = DEFAULT_COMMON_MAX_SPARES;
-        try {
-            String p = System.getProperty
-                ("java.util.concurrent.ForkJoinPool.common.maximumSpares");
-            if (p != null)
-                commonMaxSpares = Integer.parseInt(p);
-        } catch (Exception ignore) {}
-        COMMON_MAX_SPARES = commonMaxSpares;
-
         defaultForkJoinWorkerThreadFactory =
             new DefaultForkJoinWorkerThreadFactory();
         modifyThreadPermission = new RuntimePermission("modifyThread");
 
-        common = java.security.AccessController.doPrivileged
-            (new java.security.PrivilegedAction<ForkJoinPool>() {
-                public ForkJoinPool run() { return makeCommonPool(); }});
-
-        // report 1 even if threads disabled
-        COMMON_PARALLELISM = Math.max(common.config & SMASK, 1);
+        COMMON = new PerApp<ForkJoinPool>() {
+            @Override protected ForkJoinPool make() { return makeCommonPool(); }
+            @Override protected void close(ForkJoinPool pool) { pool.closeCommon(); }
+        };
     }
 
     /**
@@ -3553,6 +3546,7 @@ public class ForkJoinPool extends AbstractExecutorService {
      */
     static ForkJoinPool makeCommonPool() {
         int parallelism = -1;
+        int maxSpares = DEFAULT_COMMON_MAX_SPARES;
         ForkJoinWorkerThreadFactory factory = null;
         UncaughtExceptionHandler handler = null;
         try {  // ignore exceptions in accessing/parsing properties
@@ -3562,6 +3556,14 @@ public class ForkJoinPool extends AbstractExecutorService {
                 ("java.util.concurrent.ForkJoinPool.common.threadFactory");
             String hp = System.getProperty
                 ("java.util.concurrent.ForkJoinPool.common.exceptionHandler");
+            String sp = System.getProperty
+                ("java.util.concurrent.ForkJoinPool.common.maximumSpares");
+            if (sp != null) {
+                try {
+                    maxSpares = Integer.parseInt(sp);
+                } catch (NumberFormatException ignore) {
+                }
+            }
             if (pp != null)
                 parallelism = Integer.parseInt(pp);
             if (fp != null)
@@ -3584,7 +3586,21 @@ public class ForkJoinPool extends AbstractExecutorService {
         if (parallelism > MAX_CAP)
             parallelism = MAX_CAP;
         return new ForkJoinPool(parallelism, factory, handler, LIFO_QUEUE,
-                                "ForkJoinPool.commonPool-worker-");
+                                "ForkJoinPool.commonPool-worker-", true, maxSpares);
+    }
+
+    /**
+     * The run of this common pool has ended. Its workers leave when a kick wakes them. No task is
+     * cancelled here: ForkJoinTask.cancel may be the app's. (d8 replaces calls of a method close() with
+     * its own of ExecutorService.close, which waits.)
+     */
+    private void closeCommon() {
+        closed = true;
+        synchronized (modifyThreadPermission) { // tryInitialize writes runState as a whole
+            int rs;
+            do {} while (!U.compareAndSwapInt(this, RUNSTATE, rs = runState,
+                                              rs | STARTED | SHUTDOWN | STOP));
+        }
     }
 
     /**

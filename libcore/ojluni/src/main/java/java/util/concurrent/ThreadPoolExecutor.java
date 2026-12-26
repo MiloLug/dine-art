@@ -1445,6 +1445,15 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
         return tasks;
     }
 
+    /**
+     * shutdownNow() for a shared pool whose app has ended. It interrupts no worker, which would run
+     * the code of the app's channels on the calling thread; the stop's kicks wake them.
+     * @hide
+     */
+    public final void runEnded() {
+        advanceRunState(STOP);
+    }
+
     public boolean isShutdown() {
         return ! isRunning(ctl.get());
     }

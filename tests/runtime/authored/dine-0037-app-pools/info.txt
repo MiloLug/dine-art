@@ -1,0 +1,2 @@
+Each run of an app has its own shared services with -Xone-process (java.lang.ref.PerApp): thread pools, timeouts, HTTP
+connections. CleanupDomain.closeServices() ends one run's and leaves the others'.

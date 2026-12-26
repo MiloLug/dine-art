@@ -41,9 +41,6 @@ public final class HttpsHandler extends HttpHandler {
     private static final List<Protocol> HTTP_1_1_ONLY =
             Collections.singletonList(Protocol.HTTP_1_1);
 
-    private final ConfigAwareConnectionPool configAwareConnectionPool =
-            ConfigAwareConnectionPool.getInstance();
-
     @Override protected int getDefaultPort() {
         return 443;
     }
@@ -54,7 +51,7 @@ public final class HttpsHandler extends HttpHandler {
         // For HttpsURLConnections created through java.net.URL Android uses a connection pool that
         // is aware when the default network changes so that pooled connections are not re-used when
         // the default network changes.
-        okUrlFactory.client().setConnectionPool(configAwareConnectionPool.get());
+        okUrlFactory.client().setConnectionPool(ConfigAwareConnectionPool.getInstance().get());
         return okUrlFactory;
     }
 

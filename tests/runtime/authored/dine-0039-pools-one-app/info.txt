@@ -1,0 +1,1 @@
+Without -Xone-process all threads get the VM's shared services, whatever group and CleanupDomain they have.

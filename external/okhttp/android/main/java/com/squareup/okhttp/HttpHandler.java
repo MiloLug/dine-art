@@ -37,9 +37,6 @@ public class HttpHandler extends URLStreamHandler {
 
     private static final CleartextURLFilter CLEARTEXT_FILTER = new CleartextURLFilter();
 
-    private final ConfigAwareConnectionPool configAwareConnectionPool =
-            ConfigAwareConnectionPool.getInstance();
-
     @Override protected URLConnection openConnection(URL url) throws IOException {
         return newOkUrlFactory(null /* proxy */).open(url);
     }
@@ -60,7 +57,7 @@ public class HttpHandler extends URLStreamHandler {
         // For HttpURLConnections created through java.net.URL Android uses a connection pool that
         // is aware when the default network changes so that pooled connections are not re-used when
         // the default network changes.
-        okUrlFactory.client().setConnectionPool(configAwareConnectionPool.get());
+        okUrlFactory.client().setConnectionPool(ConfigAwareConnectionPool.getInstance().get());
         return okUrlFactory;
     }
 

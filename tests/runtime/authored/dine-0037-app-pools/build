@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+harness="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored/dine-0022-app-stop"
+cp "$harness"/src/{Embedder,Probe}.java src/
+# core-all_classes.jar has no okhttp: these stand for the boot jar's classes at compile time
+mkdir stub-classes
+$JAVAC -d stub-classes $(find stubs -name '*.java')
+export JAVAC_ARGS="-Xbootclasspath/a:$PWD/stub-classes"
+export USE_DESUGAR=false # leaves invoke-custom in
+./default-build "$@"
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC \
+  -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -I"${DINE_ROOT}/dine-art/art/runtime" -I"${DINE_ROOT}/dine-art/libbase/include" -I"$harness" \
+  -o libapppools.so "$harness/embedder.cc" pools.cc -L"${DINE_LINUX_PREFIX:?}/lib/art" -lart -lbase

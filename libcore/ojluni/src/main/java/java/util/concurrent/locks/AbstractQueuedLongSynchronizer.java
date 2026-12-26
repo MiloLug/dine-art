@@ -392,7 +392,7 @@ public abstract class AbstractQueuedLongSynchronizer
      * Convenience method to interrupt current thread.
      */
     static void selfInterrupt() {
-        Thread.currentThread().interrupt();
+        AbstractQueuedSynchronizer.selfInterrupt();
     }
 
     /**

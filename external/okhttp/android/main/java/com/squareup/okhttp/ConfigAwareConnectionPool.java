@@ -17,6 +17,7 @@
 
 package com.squareup.okhttp;
 
+import java.lang.ref.PerApp;
 import libcore.net.event.NetworkEventDispatcher;
 import libcore.net.event.NetworkEventListener;
 
@@ -29,47 +30,53 @@ public class ConfigAwareConnectionPool {
 
   private static final long CONNECTION_POOL_DEFAULT_KEEP_ALIVE_DURATION_MS = 5 * 60 * 1000; // 5 min
 
-  private static final int CONNECTION_POOL_MAX_IDLE_CONNECTIONS;
-  private static final long CONNECTION_POOL_KEEP_ALIVE_DURATION_MS;
-  static {
-    String keepAliveProperty = System.getProperty("http.keepAlive");
-    String keepAliveDurationProperty = System.getProperty("http.keepAliveDuration");
-    String maxIdleConnectionsProperty = System.getProperty("http.maxConnections");
-    CONNECTION_POOL_KEEP_ALIVE_DURATION_MS = (keepAliveDurationProperty != null
-        ? Long.parseLong(keepAliveDurationProperty)
-        : CONNECTION_POOL_DEFAULT_KEEP_ALIVE_DURATION_MS);
-    if (keepAliveProperty != null && !Boolean.parseBoolean(keepAliveProperty)) {
-      CONNECTION_POOL_MAX_IDLE_CONNECTIONS = 0;
-    } else if (maxIdleConnectionsProperty != null) {
-      CONNECTION_POOL_MAX_IDLE_CONNECTIONS = Integer.parseInt(maxIdleConnectionsProperty);
-    } else {
-      CONNECTION_POOL_MAX_IDLE_CONNECTIONS = 5;
-    }
-  }
+  private static final PerApp<ConfigAwareConnectionPool> INSTANCE =
+      new PerApp<ConfigAwareConnectionPool>() {
+        @Override protected ConfigAwareConnectionPool make() {
+          return new ConfigAwareConnectionPool();
+        }
 
-  private static final ConfigAwareConnectionPool instance = new ConfigAwareConnectionPool();
+        @Override protected void close(ConfigAwareConnectionPool pool) {
+          pool.close();
+        }
+      };
 
+  private final int maxIdleConnections;
+  private final long keepAliveDurationMs;
   private final NetworkEventDispatcher networkEventDispatcher;
 
-  /**
-   * {@code true} if the ConnectionPool reset has been registered with the
-   * {@link NetworkEventDispatcher}.
-   */
-  private boolean networkEventListenerRegistered;
+  /** Registered with the first ConnectionPool. */
+  private NetworkEventListener networkEventListener;
+
+  /** The run of the app that has this pool has ended. */
+  private boolean closed;
 
   private ConnectionPool connectionPool;
 
   /** Visible for testing. Use {@link #getInstance()} */
   protected ConfigAwareConnectionPool(NetworkEventDispatcher networkEventDispatcher) {
     this.networkEventDispatcher = networkEventDispatcher;
+    String keepAliveProperty = System.getProperty("http.keepAlive");
+    String keepAliveDurationProperty = System.getProperty("http.keepAliveDuration");
+    String maxIdleConnectionsProperty = System.getProperty("http.maxConnections");
+    keepAliveDurationMs = (keepAliveDurationProperty != null
+        ? Long.parseLong(keepAliveDurationProperty)
+        : CONNECTION_POOL_DEFAULT_KEEP_ALIVE_DURATION_MS);
+    if (keepAliveProperty != null && !Boolean.parseBoolean(keepAliveProperty)) {
+      maxIdleConnections = 0;
+    } else if (maxIdleConnectionsProperty != null) {
+      maxIdleConnections = Integer.parseInt(maxIdleConnectionsProperty);
+    } else {
+      maxIdleConnections = 5;
+    }
   }
 
   private ConfigAwareConnectionPool() {
-    networkEventDispatcher = NetworkEventDispatcher.getInstance();
+    this(NetworkEventDispatcher.getInstance());
   }
 
   public static ConfigAwareConnectionPool getInstance() {
-    return instance;
+    return INSTANCE.get();
   }
 
   /**
@@ -78,23 +85,28 @@ public class ConfigAwareConnectionPool {
   public synchronized ConnectionPool get() {
     if (connectionPool == null) {
       // Only register the listener once the first time a ConnectionPool is created.
-      if (!networkEventListenerRegistered) {
-        networkEventDispatcher.addListener(new NetworkEventListener() {
+      if (networkEventListener == null) {
+        networkEventListener = new NetworkEventListener() {
           @Override
           public void onNetworkConfigurationChanged() {
             synchronized (ConfigAwareConnectionPool.this) {
               // If the network config has changed then existing pooled connections should not be
               // re-used. By setting connectionPool to null it ensures that the next time
               // getConnectionPool() is called a new pool will be created.
-              connectionPool = null;
+              if (!closed) connectionPool = null;
             }
           }
-        });
-        networkEventListenerRegistered = true;
+        };
+        networkEventDispatcher.addListener(networkEventListener);
       }
-      connectionPool = new ConnectionPool(
-          CONNECTION_POOL_MAX_IDLE_CONNECTIONS, CONNECTION_POOL_KEEP_ALIVE_DURATION_MS);
+      connectionPool = new ConnectionPool(maxIdleConnections, keepAliveDurationMs);
     }
     return connectionPool;
+  }
+
+  private synchronized void close() {
+    closed = true;
+    get().drop();
+    networkEventDispatcher.removeListener(networkEventListener);
   }
 }

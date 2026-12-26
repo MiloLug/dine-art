@@ -1,0 +1,2 @@
+Asynchronous channel groups and watch services of a run of an app (-Xone-process): their threads wait in a native call,
+and CleanupDomain.closeServices() lets them leave. The descriptors are closed, and no handler of the app runs later.

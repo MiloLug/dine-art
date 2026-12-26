@@ -25,10 +25,12 @@
 
 package sun.nio.fs;
 
+import java.lang.ref.CleanupDomain;
 import java.nio.file.*;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 
 /**
@@ -38,13 +40,21 @@ import java.util.*;
  * existing registrations.
  */
 
-abstract class AbstractPoller implements Runnable {
+abstract class AbstractPoller implements Runnable, CleanupDomain.OpenService {
 
     // list of requests pending to the poller thread
     private final LinkedList<Request> requestList;
 
-    // set to true when shutdown
+    // set to true when shutdown; guarded by requestList, as is every use of the descriptors that
+    // the poller thread doesn't make
     private boolean shutdown;
+
+    // the poller thread runs; guarded by requestList
+    private boolean started;
+
+    // the run of an app whose thread polls; null without -Xone-process
+    private final CleanupDomain run =
+        CleanupDomain.ONE_PROCESS ? Thread.currentCleanupDomain() : null;
 
     protected AbstractPoller() {
         this.requestList = new LinkedList<Request>();
@@ -55,7 +65,26 @@ abstract class AbstractPoller implements Runnable {
      * Starts the poller thread
      */
     public void start() {
-        final Runnable thisRunnable = this;
+        if (run != null && !run.addOpen(this)) {
+            shutdown();
+            throw new ClosedWatchServiceException();
+        }
+        final Runnable thisRunnable = () -> {
+            synchronized (requestList) {
+                if (shutdown)
+                    return;
+                started = true;
+            }
+            try {
+                run();
+            } finally {
+                synchronized (requestList) {
+                    started = false;
+                    if (!shutdown && run != null && run.hasEnded())
+                        shutdown();
+                }
+            }
+        };
         AccessController.doPrivileged(new PrivilegedAction<Object>() {
             @Override
             public Object run() {
@@ -65,6 +94,32 @@ abstract class AbstractPoller implements Runnable {
                 return null;
             }
          });
+    }
+
+    /** Closes the service; with the request lock held once the poller has started. */
+    private void shutdown() {
+        shutdown = true;
+        implCloseAll();
+        if (run != null)
+            run.removeOpen(this);
+    }
+
+    /** Wakes the poller thread, which closes the service. */
+    @Override
+    public void runEnded() {
+        synchronized (requestList) {
+            if (shutdown)
+                return;
+            if (!started) {
+                shutdown();
+                return;
+            }
+            try {
+                wakeup();
+            } catch (IOException x) {
+                throw new UncheckedIOException(x);
+            }
+        }
     }
 
     /**
@@ -216,10 +271,10 @@ abstract class AbstractPoller implements Runnable {
                 throw new ClosedWatchServiceException();
             }
             requestList.add(req);
-        }
 
-        // wakeup thread
-        wakeup();
+            // wakeup thread
+            wakeup();
+        }
 
         // wait for result
         Object result = req.awaitResult();
@@ -244,6 +299,7 @@ abstract class AbstractPoller implements Runnable {
                 // if in process of shutdown then reject request
                 if (shutdown) {
                     req.release(new ClosedWatchServiceException());
+                    continue;
                 }
 
                 switch (req.type()) {
@@ -274,9 +330,8 @@ abstract class AbstractPoller implements Runnable {
                      * Close watch service
                      */
                     case CLOSE: {
-                        implCloseAll();
+                        shutdown();
                         req.release(null);
-                        shutdown = true;
                         break;
                     }
 
@@ -284,6 +339,8 @@ abstract class AbstractPoller implements Runnable {
                         req.release(new IOException("request not recognized"));
                 }
             }
+            if (!shutdown && run != null && run.hasEnded())
+                shutdown();
         }
         return shutdown;
     }

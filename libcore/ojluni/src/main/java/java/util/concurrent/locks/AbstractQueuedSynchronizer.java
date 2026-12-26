@@ -855,10 +855,23 @@ public abstract class AbstractQueuedSynchronizer
     }
 
     /**
-     * Convenience method to interrupt current thread.
+     * Restores an interruption for a caller that has its lock by now. With -Xone-process it throws
+     * nothing, unlike Android: an override of interrupt() or a channel's blocker is the app's code, and
+     * its exception, a ThreadDeath too, would leave a lock that other apps wait for taken for good.
      */
     static void selfInterrupt() {
-        Thread.currentThread().interrupt();
+        try {
+            Thread.currentThread().interrupt();
+        } catch (Throwable e) {
+            if (!CleanupDomain.ONE_PROCESS)
+                throw e;
+            if (e instanceof ThreadDeath)
+                return;
+            try {
+                System.logE("dropped an exception of interrupt() in lock(): " + e.getClass().getName()); // e's own methods may be the app's
+            } catch (Throwable ignored) { // out of memory or stack
+            }
+        }
     }
 
     /**

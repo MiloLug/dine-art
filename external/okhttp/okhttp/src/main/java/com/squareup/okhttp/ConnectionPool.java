@@ -18,6 +18,7 @@ package com.squareup.okhttp;
 
 import com.squareup.okhttp.internal.Platform;
 import com.squareup.okhttp.internal.Util;
+import java.lang.ref.PerApp;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -54,20 +55,28 @@ import java.util.concurrent.TimeUnit;
 public final class ConnectionPool {
   private static final long DEFAULT_KEEP_ALIVE_DURATION_MS = 5 * 60 * 1000; // 5 min
 
-  private static final ConnectionPool systemDefault;
+  private static final PerApp<ConnectionPool> DEFAULT = new PerApp<ConnectionPool>() {
+    @Override protected ConnectionPool make() {
+      return makeDefault();
+    }
 
-  static {
+    @Override protected void close(ConnectionPool pool) {
+      pool.drop();
+    }
+  };
+
+  private static ConnectionPool makeDefault() {
     String keepAlive = System.getProperty("http.keepAlive");
     String keepAliveDuration = System.getProperty("http.keepAliveDuration");
     String maxIdleConnections = System.getProperty("http.maxConnections");
     long keepAliveDurationMs = keepAliveDuration != null ? Long.parseLong(keepAliveDuration)
         : DEFAULT_KEEP_ALIVE_DURATION_MS;
     if (keepAlive != null && !Boolean.parseBoolean(keepAlive)) {
-      systemDefault = new ConnectionPool(0, keepAliveDurationMs);
+      return new ConnectionPool(0, keepAliveDurationMs);
     } else if (maxIdleConnections != null) {
-      systemDefault = new ConnectionPool(Integer.parseInt(maxIdleConnections), keepAliveDurationMs);
+      return new ConnectionPool(Integer.parseInt(maxIdleConnections), keepAliveDurationMs);
     } else {
-      systemDefault = new ConnectionPool(5, keepAliveDurationMs);
+      return new ConnectionPool(5, keepAliveDurationMs);
     }
   }
 
@@ -75,7 +84,10 @@ public final class ConnectionPool {
   private final int maxIdleConnections;
   private final long keepAliveDurationNs;
 
-  private final LinkedList<Connection> connections = new LinkedList<>();
+  private volatile LinkedList<Connection> connections = new LinkedList<>();
+
+  /** Set by {@link #drop}, before it replaces {@link #connections}. */
+  private volatile boolean dropped;
 
   /**
    * A background thread is used to cleanup expired connections. There will be, at most, a single
@@ -104,7 +116,7 @@ public final class ConnectionPool {
   }
 
   public static ConnectionPool getDefault() {
-    return systemDefault;
+    return DEFAULT.get();
   }
 
   /** Returns total number of connections in the pool. */
@@ -204,7 +216,9 @@ public final class ConnectionPool {
   private void addConnection(Connection connection) {
     boolean empty = connections.isEmpty();
     connections.addFirst(connection);
-    if (empty) {
+    if (dropped) {
+      connections.clear();
+    } else if (empty) {
       executor.execute(connectionsCleanupRunnable);
     } else {
       notifyAll();
@@ -235,6 +249,16 @@ public final class ConnectionPool {
     for (int i = 0, size = toEvict.size(); i < size; i++) {
       Util.closeQuietly(toEvict.get(i).getSocket());
     }
+  }
+
+  /**
+   * The run of the app that has this pool has ended: forgets the connections and keeps none from now
+   * on. It closes no socket, since that may be the app's code, and doesn't take the lock, under which
+   * the pool calls the sockets.
+   */
+  void drop() {
+    dropped = true;
+    connections = new LinkedList<>();
   }
 
   private void runCleanupUntilPoolIsEmpty() {

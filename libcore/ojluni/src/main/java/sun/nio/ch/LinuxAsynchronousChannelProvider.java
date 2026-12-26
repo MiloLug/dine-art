@@ -25,6 +25,7 @@
 
 package sun.nio.ch;
 
+import java.lang.ref.PerApp;
 import java.nio.channels.*;
 import java.nio.channels.spi.AsynchronousChannelProvider;
 import java.util.concurrent.ExecutorService;
@@ -34,17 +35,29 @@ import java.io.IOException;
 public class LinuxAsynchronousChannelProvider
     extends AsynchronousChannelProvider
 {
-    private static volatile EPollPort defaultPort;
+    private static final PerApp<DefaultPort> DEFAULT_PORT = new PerApp<DefaultPort>() {
+        @Override protected DefaultPort make() {
+            return new DefaultPort();
+        }
 
-    private EPollPort defaultEventPort() throws IOException {
-        if (defaultPort == null) {
-            synchronized (LinuxAsynchronousChannelProvider.class) {
-                if (defaultPort == null) {
-                    defaultPort = new EPollPort(this, ThreadPool.getDefault()).start();
+        // the port is one of the run's open services
+        @Override protected void close(DefaultPort port) {
+        }
+    };
+
+    private static class DefaultPort {
+        private volatile EPollPort port;
+
+        EPollPort get(AsynchronousChannelProvider provider) throws IOException {
+            if (port == null) {
+                synchronized (this) {
+                    if (port == null) {
+                        port = new EPollPort(provider, ThreadPool.createDefault()).start();
+                    }
                 }
             }
+            return port;
         }
-        return defaultPort;
     }
 
     public LinuxAsynchronousChannelProvider() {
@@ -66,7 +79,7 @@ public class LinuxAsynchronousChannelProvider
 
     private Port toPort(AsynchronousChannelGroup group) throws IOException {
         if (group == null) {
-            return defaultEventPort();
+            return DEFAULT_PORT.get().get(this);
         } else {
             if (!(group instanceof EPollPort))
                 throw new IllegalChannelGroupException();

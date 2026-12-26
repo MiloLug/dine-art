@@ -1077,7 +1077,7 @@ public class StampedLock implements java.io.Serializable {
                             whead = node;
                             node.prev = null;
                             if (wasInterrupted)
-                                Thread.currentThread().interrupt();
+                                AbstractQueuedSynchronizer.selfInterrupt();
                             return ns;
                         }
                     }
@@ -1155,7 +1155,7 @@ public class StampedLock implements java.io.Serializable {
                         U.compareAndSwapLong(this, STATE, s, ns = s + RUNIT) :
                         (m < WBIT && (ns = tryIncReaderOverflow(s)) != 0L)) {
                         if (wasInterrupted)
-                            Thread.currentThread().interrupt();
+                            AbstractQueuedSynchronizer.selfInterrupt();
                         return ns;
                     }
                     else if (m >= WBIT) {
@@ -1208,7 +1208,7 @@ public class StampedLock implements java.io.Serializable {
                                 (m < WBIT &&
                                  (ns = tryIncReaderOverflow(s)) != 0L)) {
                                 if (wasInterrupted)
-                                    Thread.currentThread().interrupt();
+                                    AbstractQueuedSynchronizer.selfInterrupt();
                                 return ns;
                             }
                         } while (m < WBIT);
@@ -1223,7 +1223,7 @@ public class StampedLock implements java.io.Serializable {
                             time = 0L;
                         else if ((time = deadline - System.nanoTime()) <= 0L) {
                             if (wasInterrupted)
-                                Thread.currentThread().interrupt();
+                                AbstractQueuedSynchronizer.selfInterrupt();
                             return cancelWaiter(node, p, false);
                         }
                         Thread wt = Thread.currentThread();
@@ -1270,7 +1270,7 @@ public class StampedLock implements java.io.Serializable {
                                 U.unpark(w);
                         }
                         if (wasInterrupted)
-                            Thread.currentThread().interrupt();
+                            AbstractQueuedSynchronizer.selfInterrupt();
                         return ns;
                     }
                     else if (m >= WBIT &&

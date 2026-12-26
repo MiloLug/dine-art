@@ -2,6 +2,8 @@
 package java.lang.ref;
 
 import dalvik.system.VMRuntime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import javax.net.ssl.HostnameVerifier;
 import sun.misc.Cleaner;
 
@@ -12,7 +14,8 @@ import sun.misc.Cleaner;
  * else to none (ART's daemons clean it). The thread starts with the first object to clean and
  * exits after IDLE_MILLIS without one.
  *
- * It is also libcore's one object per app, so an app's own values of VM-wide defaults live here.
+ * It is also libcore's one object per app, so an app's own values of VM-wide defaults live here, and
+ * with -Xone-process its own instances of shared services ({@link PerApp}).
  *
  * @hide
  */
@@ -21,6 +24,12 @@ public final class CleanupDomain {
     public interface Owner {
         /** The app's domain; null while the app doesn't run. */
         CleanupDomain cleanupDomain();
+    }
+
+    /** Something open whose threads wait in a native call, where no kick of a stop reaches them. */
+    public interface OpenService {
+        /** The run has ended: its threads leave now. Runs no code of the app, like {@link PerApp#close}. */
+        void runEnded();
     }
 
     /** Whether the VM option -Xone-process is set: the embedder runs several apps in this VM. */
@@ -40,6 +49,12 @@ public final class CleanupDomain {
     private boolean signalled; // an enqueue since the thread last found both queues empty
     private volatile boolean ended; // set by ART's art_stop_app, never cleared
 
+    private final Object servicesLock = new Object(); // a leaf: only this class's own code runs under it
+    private volatile Object[] values = {}; // by PerApp.index; replaced, never written to
+    private final ArrayList<PerApp<?>> made = new ArrayList<>(); // those with a value
+    private final ArrayList<OpenService> open = new ArrayList<>();
+    private boolean servicesClosed;
+
     /** The domain of group's threads and of the subgroups made after it. */
     public CleanupDomain(ThreadGroup group) {
         this.group = group;
@@ -55,6 +70,83 @@ public final class CleanupDomain {
     /** Whether this run of the app has ended: no code of it runs any more. */
     public boolean hasEnded() {
         return ended;
+    }
+
+    @SuppressWarnings("unchecked") // values[p.index] comes from p.make()
+    <T> T valueOf(PerApp<T> service) {
+        Object[] all = values;
+        Object value = service.index < all.length ? all[service.index] : null;
+        return value != null ? (T) value : makeValue(service);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T makeValue(PerApp<T> service) {
+        T value = service.make();
+        boolean closed;
+        synchronized (servicesLock) {
+            Object[] all = values;
+            if (service.index < all.length && all[service.index] != null)
+                return (T) all[service.index];
+            all = Arrays.copyOf(all, Math.max(all.length, service.index + 1));
+            all[service.index] = value;
+            values = all;
+            made.add(service);
+            closed = servicesClosed;
+        }
+        if (closed)
+            service.close(value);
+        return value;
+    }
+
+    /** False when the run's services are closed: the caller then closes service itself. */
+    public boolean addOpen(OpenService service) {
+        synchronized (servicesLock) {
+            return !servicesClosed && open.add(service);
+        }
+    }
+
+    public void removeOpen(OpenService service) {
+        synchronized (servicesLock) {
+            open.remove(service);
+        }
+    }
+
+    /**
+     * Ends the run's pools, timeouts, channel groups and watch services. The embedder calls it right
+     * after art_stop_app, beside the kicks, since a thread in epoll_wait leaves only through it. It is
+     * meant to wait for nothing of the app; a caller that others depend on still gives it a thread and a
+     * deadline.
+     */
+    public void closeServices() {
+        if (!ended)
+            throw new IllegalStateException("the run of " + group + " hasn't ended");
+        OpenService[] toEnd;
+        PerApp<?>[] toClose;
+        synchronized (servicesLock) {
+            if (servicesClosed)
+                return;
+            servicesClosed = true;
+            toEnd = open.toArray(new OpenService[0]);
+            toClose = made.toArray(new PerApp<?>[0]);
+        }
+        for (OpenService service : toEnd) {
+            try {
+                service.runEnded();
+            } catch (Throwable e) {
+                System.logE("CleanupDomain: can't end " + service.getClass().getName(), e);
+            }
+        }
+        for (PerApp<?> service : toClose) {
+            try {
+                closeValue(service);
+            } catch (Throwable e) {
+                System.logE("CleanupDomain: can't close " + service.getClass().getName(), e);
+            }
+        }
+    }
+
+    private <T> void closeValue(PerApp<T> service) {
+        service.close(valueOf(service));
     }
 
     static final class Queue extends ReferenceQueue<Object> {

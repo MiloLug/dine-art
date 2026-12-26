@@ -17,6 +17,7 @@ package okio;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.lang.ref.PerApp;
 
 /**
  * This timeout uses a background thread to take action exactly when the timeout
@@ -38,19 +39,18 @@ import java.io.InterruptedIOException;
  * #timedOut} is asynchronous, and may be called after {@link #exit}.
  */
 public class AsyncTimeout extends Timeout {
-  /**
-   * The watchdog thread processes a linked list of pending timeouts, sorted in
-   * the order to be triggered. This class synchronizes on AsyncTimeout.class.
-   * This lock guards the queue.
-   *
-   * <p>Head's 'next' points to the first element of the linked list. The first
-   * element is the next node to time out, or null if the queue is empty. The
-   * head is null until the watchdog thread is started.
-   */
-  private static AsyncTimeout head;
+  private static final PerApp<Queue> QUEUE = new PerApp<Queue>() {
+    @Override protected Queue make() {
+      return new Queue();
+    }
 
-  /** True if this node is currently in the queue. */
-  private boolean inQueue;
+    @Override protected void close(Queue queue) {
+      queue.close();
+    }
+  };
+
+  /** The queue this node entered: {@link #exit} can come from another app's thread, or from none's. */
+  private Queue queue;
 
   /** The next node in the linked list. */
   private AsyncTimeout next;
@@ -59,71 +59,22 @@ public class AsyncTimeout extends Timeout {
   private long timeoutAt;
 
   public final void enter() {
-    if (inQueue) throw new IllegalStateException("Unbalanced enter/exit");
+    if (queue != null) throw new IllegalStateException("Unbalanced enter/exit");
     long timeoutNanos = timeoutNanos();
     boolean hasDeadline = hasDeadline();
     if (timeoutNanos == 0 && !hasDeadline) {
       return; // No timeout and no deadline? Don't bother with the queue.
     }
-    inQueue = true;
-    scheduleTimeout(this, timeoutNanos, hasDeadline);
-  }
-
-  private static synchronized void scheduleTimeout(
-      AsyncTimeout node, long timeoutNanos, boolean hasDeadline) {
-    // Start the watchdog thread and create the head node when the first timeout is scheduled.
-    if (head == null) {
-      head = new AsyncTimeout();
-      new Watchdog().start();
-    }
-
-    long now = System.nanoTime();
-    if (timeoutNanos != 0 && hasDeadline) {
-      // Compute the earliest event; either timeout or deadline. Because nanoTime can wrap around,
-      // Math.min() is undefined for absolute values, but meaningful for relative ones.
-      node.timeoutAt = now + Math.min(timeoutNanos, node.deadlineNanoTime() - now);
-    } else if (timeoutNanos != 0) {
-      node.timeoutAt = now + timeoutNanos;
-    } else if (hasDeadline) {
-      node.timeoutAt = node.deadlineNanoTime();
-    } else {
-      throw new AssertionError();
-    }
-
-    // Insert the node in sorted order.
-    long remainingNanos = node.remainingNanos(now);
-    for (AsyncTimeout prev = head; true; prev = prev.next) {
-      if (prev.next == null || remainingNanos < prev.next.remainingNanos(now)) {
-        node.next = prev.next;
-        prev.next = node;
-        if (prev == head) {
-          AsyncTimeout.class.notify(); // Wake up the watchdog when inserting at the front.
-        }
-        break;
-      }
-    }
+    queue = QUEUE.get();
+    queue.schedule(this, timeoutNanos, hasDeadline);
   }
 
   /** Returns true if the timeout occurred. */
   public final boolean exit() {
-    if (!inQueue) return false;
-    inQueue = false;
-    return cancelScheduledTimeout(this);
-  }
-
-  /** Returns true if the timeout occurred. */
-  private static synchronized boolean cancelScheduledTimeout(AsyncTimeout node) {
-    // Remove the node from the linked list.
-    for (AsyncTimeout prev = head; prev != null; prev = prev.next) {
-      if (prev.next == node) {
-        prev.next = node.next;
-        node.next = null;
-        return false;
-      }
-    }
-
-    // The node wasn't found in the linked list: it must have timed out!
-    return true;
+    Queue entered = queue;
+    if (entered == null) return false;
+    queue = null;
+    return entered.cancel(this);
   }
 
   /**
@@ -274,16 +225,127 @@ public class AsyncTimeout extends Timeout {
     return e;
   }
 
+  /**
+   * The pending timeouts of one app's run, with -Xone-process, or of the VM, sorted in the order to
+   * be triggered, and the watchdog thread that processes them.
+   */
+  private static final class Queue {
+    /** Its 'next' is the next node to time out, or null if the queue is empty. */
+    private final AsyncTimeout head = new AsyncTimeout();
+
+    /** True once the watchdog thread has been started. */
+    private boolean started;
+
+    /** The run has ended: nothing times out any more, and the watchdog leaves. */
+    volatile boolean closed;
+
+    synchronized void schedule(AsyncTimeout node, long timeoutNanos, boolean hasDeadline) {
+      if (closed) return;
+      // Start the watchdog thread when the first timeout is scheduled.
+      if (!started) {
+        new Watchdog(this).start();
+        started = true;
+      }
+
+      long now = System.nanoTime();
+      if (timeoutNanos != 0 && hasDeadline) {
+        // Compute the earliest event; either timeout or deadline. Because nanoTime can wrap around,
+        // Math.min() is undefined for absolute values, but meaningful for relative ones.
+        node.timeoutAt = now + Math.min(timeoutNanos, node.deadlineNanoTime() - now);
+      } else if (timeoutNanos != 0) {
+        node.timeoutAt = now + timeoutNanos;
+      } else if (hasDeadline) {
+        node.timeoutAt = node.deadlineNanoTime();
+      } else {
+        throw new AssertionError();
+      }
+
+      // Insert the node in sorted order.
+      long remainingNanos = node.remainingNanos(now);
+      for (AsyncTimeout prev = head; true; prev = prev.next) {
+        if (prev.next == null || remainingNanos < prev.next.remainingNanos(now)) {
+          node.next = prev.next;
+          prev.next = node;
+          if (prev == head) {
+            notify(); // Wake up the watchdog when inserting at the front.
+          }
+          break;
+        }
+      }
+    }
+
+    /** Returns true if the timeout occurred. */
+    synchronized boolean cancel(AsyncTimeout node) {
+      if (closed) return false;
+      // Remove the node from the linked list.
+      for (AsyncTimeout prev = head; prev != null; prev = prev.next) {
+        if (prev.next == node) {
+          prev.next = node.next;
+          node.next = null;
+          return false;
+        }
+      }
+
+      // The node wasn't found in the linked list: it must have timed out!
+      return true;
+    }
+
+    synchronized void close() {
+      closed = true;
+      head.next = null;
+      notify();
+    }
+
+    /**
+     * Removes and returns the node at the head of the list, waiting for it to
+     * time out if necessary. Returns null if the situation changes while waiting:
+     * either a newer node is inserted at the head, or the node being waited on
+     * has been removed, or the queue was closed.
+     */
+    synchronized AsyncTimeout awaitTimeout() throws InterruptedException {
+      if (closed) return null;
+
+      // Get the next eligible node.
+      AsyncTimeout node = head.next;
+
+      // The queue is empty. Wait for something to be enqueued.
+      if (node == null) {
+        wait();
+        return null;
+      }
+
+      long waitNanos = node.remainingNanos(System.nanoTime());
+
+      // The head of the queue hasn't timed out yet. Await that.
+      if (waitNanos > 0) {
+        // Waiting is made complicated by the fact that we work in nanoseconds,
+        // but the API wants (millis, nanos) in two arguments.
+        long waitMillis = waitNanos / 1000000L;
+        waitNanos -= (waitMillis * 1000000L);
+        wait(waitMillis, (int) waitNanos);
+        return null;
+      }
+
+      // The head of the queue has timed out. Remove it.
+      head.next = node.next;
+      node.next = null;
+      return node;
+    }
+  }
+
   private static final class Watchdog extends Thread {
-    public Watchdog() {
+    private final Queue queue;
+
+    Watchdog(Queue queue) {
       super("Okio Watchdog");
+      this.queue = queue;
       setDaemon(true);
     }
 
     public void run() {
-      while (true) {
+      while (!queue.closed) {
         try {
-          AsyncTimeout timedOut = awaitTimeout();
+          AsyncTimeout timedOut = queue.awaitTimeout();
 
           // Didn't find a node to interrupt. Try again.
           if (timedOut == null) continue;
@@ -294,39 +356,5 @@ public class AsyncTimeout extends Timeout {
         }
       }
     }
-  }
-
-  /**
-   * Removes and returns the node at the head of the list, waiting for it to
-   * time out if necessary. Returns null if the situation changes while waiting:
-   * either a newer node is inserted at the head, or the node being waited on
-   * has been removed.
-   */
-  private static synchronized AsyncTimeout awaitTimeout() throws InterruptedException {
-    // Get the next eligible node.
-    AsyncTimeout node = head.next;
-
-    // The queue is empty. Wait for something to be enqueued.
-    if (node == null) {
-      AsyncTimeout.class.wait();
-      return null;
-    }
-
-    long waitNanos = node.remainingNanos(System.nanoTime());
-
-    // The head of the queue hasn't timed out yet. Await that.
-    if (waitNanos > 0) {
-      // Waiting is made complicated by the fact that we work in nanoseconds,
-      // but the API wants (millis, nanos) in two arguments.
-      long waitMillis = waitNanos / 1000000L;
-      waitNanos -= (waitMillis * 1000000L);
-      AsyncTimeout.class.wait(waitMillis, (int) waitNanos);
-      return null;
-    }
-
-    // The head of the queue has timed out. Remove it.
-    head.next = node.next;
-    node.next = null;
-    return node;
   }
 }

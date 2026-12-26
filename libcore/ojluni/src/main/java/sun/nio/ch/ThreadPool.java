@@ -90,15 +90,6 @@ public class ThreadPool {
         // }
     }
 
-    private static class DefaultThreadPoolHolder {
-        final static ThreadPool defaultThreadPool = createDefault();
-    }
-
-    // return the default (system-wide) thread pool
-    static ThreadPool getDefault() {
-        return DefaultThreadPoolHolder.defaultThreadPool;
-    }
-
     // create thread using default settings (configured by system properties)
     static ThreadPool createDefault() {
         // default the number of fixed threads to the hardware core count
