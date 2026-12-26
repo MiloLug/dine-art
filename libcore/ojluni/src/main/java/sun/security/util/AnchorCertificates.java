@@ -44,7 +44,9 @@ public class AnchorCertificates {
 
     private static final Debug debug = Debug.getInstance("certpath");
     private static final String HASH = "SHA-256";
-    private static HashSet<String> certs;
+    // Android-changed: never null. Without the file no certificate is an anchor of the JDK.
+    // private static HashSet<String> certs;
+    private static HashSet<String> certs = new HashSet<>();
 
     static  {
         AccessController.doPrivileged(new PrivilegedAction<Void>() {
@@ -52,6 +54,10 @@ public class AnchorCertificates {
             public Void run() {
                 File f = new File(System.getProperty("java.home"),
                         "lib/security/cacerts");
+                // Android-added: Android has no such file.
+                if (!f.exists()) {
+                    return null;
+                }
                 KeyStore cacerts;
                 try {
                     cacerts = KeyStore.getInstance("JKS");
