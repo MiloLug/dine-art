@@ -73,6 +73,8 @@ public final class AnnotationFactory implements InvocationHandler, Serializable 
             Class<?> type = element.getReturnType();
             try {
                 desc[i] = new AnnotationMember(name, element.getDefaultValue(), type, element);
+            } catch (ThreadDeath | VirtualMachineError t) {
+                throw t; // of this thread, not of the annotation: the cache serves every thread
             } catch (Throwable t) {
                 desc[i] = new AnnotationMember(name, t, type, element);
             }

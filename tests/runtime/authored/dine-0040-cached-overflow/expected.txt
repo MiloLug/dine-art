@@ -1,0 +1,2 @@
+descriptors: A B C D
+annotations: one two three four

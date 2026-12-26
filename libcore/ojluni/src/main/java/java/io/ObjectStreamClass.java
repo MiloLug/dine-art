@@ -329,6 +329,7 @@ public class ObjectStreamClass implements Serializable {
             } while (ref != null && entry == null);
             if (entry == null) {
                 future = newEntry;
+                ref = newRef;
             }
         }
 
@@ -353,6 +354,11 @@ public class ObjectStreamClass implements Serializable {
             try {
                 entry = new ObjectStreamClass(cl);
             } catch (Throwable th) {
+                if (isOfThread(th)) {
+                    Caches.localDescs.remove(key, ref);
+                    future.set(EntryFuture.LOOK_UP_AGAIN);
+                    throw th;
+                }
                 entry = th;
             }
             if (future.set(entry)) {
@@ -363,7 +369,9 @@ public class ObjectStreamClass implements Serializable {
             }
         }
 
-        if (entry instanceof ObjectStreamClass) {
+        if (entry == EntryFuture.LOOK_UP_AGAIN) {
+            return lookup(cl, all);
+        } else if (entry instanceof ObjectStreamClass) {
             return (ObjectStreamClass) entry;
         } else if (entry instanceof RuntimeException) {
             throw (RuntimeException) entry;
@@ -375,6 +383,14 @@ public class ObjectStreamClass implements Serializable {
     }
 
     /**
+     * Whether t says something about the thread that met it, not about the
+     * class it was looking up. The caches serve every thread, so it isn't kept.
+     */
+    private static boolean isOfThread(Throwable t) {
+        return t instanceof ThreadDeath || t instanceof VirtualMachineError;
+    }
+
+    /**
      * Placeholder used in class descriptor and field reflector lookup tables
      * for an entry in the process of being initialized.  (Internal) callers
      * which receive an EntryFuture belonging to another thread as the result
@@ -383,6 +399,9 @@ public class ObjectStreamClass implements Serializable {
      * conserve objects, EntryFutures synchronize on themselves.
      */
     private static class EntryFuture {
+
+        /** The value after a lookup that says nothing about the class: wait no longer, look it up. */
+        static final Object LOOK_UP_AGAIN = new Object();
 
         private static final Object unset = new Object();
         private final Thread owner = Thread.currentThread();
@@ -2136,6 +2155,7 @@ public class ObjectStreamClass implements Serializable {
             } while (ref != null && entry == null);
             if (entry == null) {
                 future = newEntry;
+                ref = newRef;
             }
         }
 
@@ -2147,13 +2167,20 @@ public class ObjectStreamClass implements Serializable {
             try {
                 entry = new FieldReflector(matchFields(fields, localDesc));
             } catch (Throwable th) {
+                if (isOfThread(th)) {
+                    Caches.reflectors.remove(key, ref);
+                    future.set(EntryFuture.LOOK_UP_AGAIN);
+                    throw th;
+                }
                 entry = th;
             }
             future.set(entry);
             Caches.reflectors.put(key, new SoftReference<Object>(entry));
         }
 
-        if (entry instanceof FieldReflector) {
+        if (entry == EntryFuture.LOOK_UP_AGAIN) {
+            return getReflector(fields, localDesc);
+        } else if (entry instanceof FieldReflector) {
             return (FieldReflector) entry;
         } else if (entry instanceof InvalidClassException) {
             throw (InvalidClassException) entry;
