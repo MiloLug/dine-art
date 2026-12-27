@@ -79,6 +79,7 @@
 #include "java_frame_root_info.h"
 #include "art_embedder.h"
 #include "jni/java_vm_ext.h"
+#include "jni/reference_owners.h"
 #include "jni/jni_internal.h"
 #include "mirror/class-alloc-inl.h"
 #include "mirror/class_loader.h"
@@ -915,7 +916,12 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
     child_thread->SetEmbedderTagFromGroup(env, group.get());
   }
   // Use global JNI ref to hold peer live while child thread starts.
-  child_thread->tlsPtr_.jpeer = env->NewGlobalRef(java_peer);
+  {
+    // Not JNI's NewGlobalRef: that may give null, which the child can't start with.
+    ScopedObjectAccess soa(env);
+    child_thread->tlsPtr_.jpeer =
+        soa.Vm()->AddGlobalRef(self, soa.Decode<mirror::Object>(java_peer));
+  }
   stack_size = FixStackSize(stack_size);
 
   // Thread.start is synchronized, so we know that nativePeer is 0, and know that we're not racing
@@ -1590,6 +1596,13 @@ bool Thread::PassActiveSuspendBarriers(Thread* self) {
 #if ART_USE_FUTEXES
         if (done && (cur_val - 1) == 0) {  // Weak CAS may fail spuriously.
           futex(pending_threads->Address(), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+        }
+#elif defined(__APPLE__)
+        if (done && (cur_val - 1) == 0) {
+          // Any error is fine: the counter is on the waiter's stack, and the waiter may have seen the
+          // 0 and returned.
+          os_sync_wake_by_address_all(const_cast<int32_t*>(pending_threads->Address()),
+                                      sizeof(int32_t), OS_SYNC_WAKE_BY_ADDRESS_NONE);
         }
 #endif
       } while (!done);
@@ -2369,7 +2382,8 @@ Thread::Thread(bool daemon)
     : tls32_(daemon),
       wait_monitor_(nullptr),
       is_runtime_thread_(false),
-      embedder_tag_(nullptr) {
+      embedder_tag_(nullptr),
+      reference_owner_(nullptr) {
   wait_mutex_ = new Mutex("a thread wait mutex", LockLevel::kThreadWaitLock);
   wait_cond_ = new ConditionVariable("a thread wait condition variable", *wait_mutex_);
   tlsPtr_.instrumentation_stack = new std::deque<instrumentation::InstrumentationStackFrame>;
@@ -2472,6 +2486,7 @@ void Thread::Destroy() {
       MonitorExitVisitor visitor(self);
       // On thread detach, all monitors entered with JNI MonitorEnter are automatically exited.
       tlsPtr_.jni_env->monitors_.VisitRoots(&visitor, RootInfo(kRootVMInternal));
+      tlsPtr_.jni_env->EnableAllMoves();
     }
     // Release locally held global references which releasing may require the mutator lock.
     if (tlsPtr_.jpeer != nullptr) {
@@ -2754,7 +2769,9 @@ void Thread::SetClassLoaderOverride(jobject class_loader_override) {
   if (tlsPtr_.class_loader_override != nullptr) {
     GetJniEnv()->DeleteGlobalRef(tlsPtr_.class_loader_override);
   }
-  tlsPtr_.class_loader_override = GetJniEnv()->NewGlobalRef(class_loader_override);
+  ScopedObjectAccess soa(GetJniEnv());
+  tlsPtr_.class_loader_override =
+      soa.Vm()->AddGlobalRef(this, soa.Decode<mirror::Object>(class_loader_override));
 }
 
 using ArtMethodDexPcPair = std::pair<ArtMethod*, uint32_t>;
@@ -4083,6 +4100,7 @@ void Thread::VisitRoots(RootVisitor* visitor) {
   visitor->VisitRootIfNonNull(&tlsPtr_.monitor_enter_object, RootInfo(kRootNativeStack, thread_id));
   tlsPtr_.jni_env->VisitJniLocalRoots(visitor, RootInfo(kRootJNILocal, thread_id));
   tlsPtr_.jni_env->VisitMonitorRoots(visitor, RootInfo(kRootJNIMonitor, thread_id));
+  tlsPtr_.jni_env->VisitLockedObjectRoots(visitor, RootInfo(kRootJNIMonitor, thread_id));
   HandleScopeVisitRoots(visitor, thread_id);
   if (tlsPtr_.debug_invoke_req != nullptr) {
     tlsPtr_.debug_invoke_req->VisitRoots(visitor, RootInfo(kRootDebugger, thread_id));
@@ -4433,11 +4451,17 @@ static bool HasEnded(ObjPtr<mirror::Object> cleanup_domain) REQUIRES_SHARED(Lock
 
 void Thread::SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group) {
   if (thread_group == nullptr) {
-    embedder_tag_ = nullptr;
+    SetTag(nullptr);
     return;
   }
   ScopedObjectAccess soa(env);
-  embedder_tag_ = EmbedderTagOf(soa.Decode<mirror::Object>(thread_group));
+  SetTag(EmbedderTagOf(soa.Decode<mirror::Object>(thread_group)));
+}
+
+void Thread::SetTag(void* tag) {
+  embedder_tag_ = tag;
+  ReferenceOwners* owners = Runtime::Current()->GetJavaVM()->GetReferenceOwners();
+  reference_owner_ = owners == nullptr ? nullptr : owners->Of(tag);
 }
 
 bool Thread::TakeEmbedderTag(JNIEnv* env, jobject thread_group) {
@@ -4456,7 +4480,7 @@ bool Thread::TakeEmbedderTag(JNIEnv* env, jobject thread_group) {
   if (HasEnded(domain) || ReadFlag(kStopping)) {
     return false;
   }
-  embedder_tag_ = tag;
+  SetTag(tag);
   return true;
 }
 

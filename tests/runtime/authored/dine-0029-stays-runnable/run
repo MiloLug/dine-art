@@ -1,0 +1,3 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+exec ${RUN} "$@" --runtime-option -XX:ThreadSuspendTimeout=1000 --runtime-option -Djava.library.path=${DEX_LOCATION}

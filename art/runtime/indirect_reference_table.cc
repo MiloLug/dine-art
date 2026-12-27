@@ -16,6 +16,7 @@
 
 #include "indirect_reference_table-inl.h"
 
+#include "app_failure.h"
 #include "base/mutator_locked_dumpable.h"
 #include "base/systrace.h"
 #include "base/utils.h"
@@ -28,6 +29,7 @@
 #include "scoped_thread_state_change-inl.h"
 #include "thread.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace art {
@@ -55,7 +57,7 @@ const char* GetIndirectRefKindString(const IndirectRefKind& kind) {
 void IndirectReferenceTable::AbortIfNoCheckJNI(const std::string& msg) {
   // If -Xcheck:jni is on, it'll give a more detailed error before aborting.
   JavaVMExt* vm = Runtime::Current()->GetJavaVM();
-  if (!vm->IsCheckJniEnabled()) {
+  if (!vm->IsCheckJniEnabled() && !app_failure::Survives(Thread::Current())) {
     // Otherwise, we want to abort rather than hand back a bad reference.
     LOG(FATAL) << msg;
   } else {
@@ -71,6 +73,7 @@ IndirectReferenceTable::IndirectReferenceTable(size_t max_count,
       kind_(desired_kind),
       max_entries_(max_count),
       current_num_holes_(0),
+      hole_scan_start_(0),
       resizable_(resizable) {
   CHECK(error_msg != nullptr);
   CHECK_NE(desired_kind, kHandleScopeOrInvalid);
@@ -192,6 +195,7 @@ void IndirectReferenceTable::RecoverHoles(IRTSegmentState prev_state) {
     }
 
     current_num_holes_ = count;
+    hole_scan_start_ = top_index;
     last_known_previous_state_ = prev_state;
   } else if (kDebugIRT) {
     LOG(INFO) << "No need to recover holes";
@@ -254,8 +258,9 @@ IndirectRef IndirectReferenceTable::Add(IRTSegmentState previous_state,
   VerifyObject(obj);
   DCHECK(table_ != nullptr);
 
-  if (top_index == max_entries_) {
-    if (resizable_ == ResizableCapacity::kNo) {
+  if (top_index == max_entries_ && resizable_ == ResizableCapacity::kNo) {
+    RecoverHoles(previous_state);
+    if (current_num_holes_ == 0) {
       std::ostringstream oss;
       oss << "JNI ERROR (app bug): " << kind_ << " table overflow "
           << "(max=" << max_entries_ << ")"
@@ -263,7 +268,7 @@ IndirectRef IndirectReferenceTable::Add(IRTSegmentState previous_state,
       *error_msg = oss.str();
       return nullptr;
     }
-
+  } else if (top_index == max_entries_) {
     // Try to double space.
     if (std::numeric_limits<size_t>::max() / 2 < max_entries_) {
       std::ostringstream oss;
@@ -298,14 +303,13 @@ IndirectRef IndirectReferenceTable::Add(IRTSegmentState previous_state,
   if (current_num_holes_ > 0) {
     DCHECK_GT(top_index, 1U);
     // Find the first hole; likely to be near the end of the list.
-    IrtEntry* p_scan = &table_[top_index - 1];
-    DCHECK(!p_scan->GetReference()->IsNull());
-    --p_scan;
-    while (!p_scan->GetReference()->IsNull()) {
-      DCHECK_GE(p_scan, table_ + previous_state.top_index);
-      --p_scan;
+    DCHECK(!table_[top_index - 1].GetReference()->IsNull());
+    index = std::min<size_t>(top_index - 2, hole_scan_start_);
+    while (!table_[index].GetReference()->IsNull()) {
+      DCHECK_GE(index, previous_state.top_index);
+      --index;
     }
-    index = p_scan - table_;
+    hole_scan_start_ = index;
     current_num_holes_--;
   } else {
     // Add to the end.
@@ -433,6 +437,7 @@ bool IndirectReferenceTable::Remove(IRTSegmentState previous_state, IndirectRef 
 
     *table_[idx].GetReference() = GcRoot<mirror::Object>(nullptr);
     current_num_holes_++;
+    hole_scan_start_ = std::max<size_t>(hole_scan_start_, idx);
     CheckHoleCount(table_, current_num_holes_, previous_state, segment_state_);
     if (kDebugIRT) {
       LOG(INFO) << "+++ left hole at " << idx << ", holes=" << current_num_holes_;
@@ -440,6 +445,12 @@ bool IndirectReferenceTable::Remove(IRTSegmentState previous_state, IndirectRef 
   }
 
   return true;
+}
+
+bool IndirectReferenceTable::IsStale(IRTSegmentState previous_state, IndirectRef iref) const {
+  const uint32_t idx = ExtractIndex(iref);
+  return idx >= previous_state.top_index && idx < segment_state_.top_index &&
+      !table_[idx].GetReference()->IsNull() && ToIndirectRef(idx) != iref;
 }
 
 void IndirectReferenceTable::Trim() {
@@ -471,6 +482,17 @@ void IndirectReferenceTable::Dump(std::ostream& os) const {
     }
   }
   ReferenceTable::Dump(os, entries);
+}
+
+void IndirectReferenceTable::DumpSummary(std::ostream& os,
+                                         const std::function<bool(uint32_t)>& matches) const {
+  ReferenceTable::Table entries;
+  for (size_t i = 0; i < Capacity(); ++i) {
+    if (matches(i) && !table_[i].GetReference()->IsNull()) {
+      entries.push_back(GcRoot<mirror::Object>(table_[i].GetReference()->Read()));
+    }
+  }
+  ReferenceTable::DumpSummary(os, entries);
 }
 
 void IndirectReferenceTable::SetSegmentState(IRTSegmentState new_state) {

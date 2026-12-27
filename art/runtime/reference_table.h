@@ -60,6 +60,8 @@ class ReferenceTable {
   static void Dump(std::ostream& os, Table& entries)
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::alloc_tracker_lock_);
+  // The second half of Dump: how many entries there are of each class.
+  static void DumpSummary(std::ostream& os, Table& entries) REQUIRES_SHARED(Locks::mutator_lock_);
   friend class IndirectReferenceTable;  // For Dump.
 
   std::string name_;

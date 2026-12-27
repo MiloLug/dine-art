@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+embedder="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored/dine-0022-app-stop"
+exit="${DINE_ROOT}/dine-art/tests/runtime/authored/dine-0033-app-exit"
+cp "$embedder"/src/{Embedder,Probe}.java "$exit/src/Hooks.java" src/
+./default-build "$@"
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC \
+  -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -I"${DINE_ROOT}/dine-art/art/runtime" -I"${DINE_ROOT}/dine-art/libbase/include" -I"$embedder" -I"$exit" \
+  -o libownkill.so "$embedder/embedder.cc" "$exit/hooks.cc" own_kill.cc -L"${DINE_LINUX_PREFIX:?}/lib/art" -lart -lbase

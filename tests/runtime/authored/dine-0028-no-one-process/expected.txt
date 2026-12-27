@@ -1,0 +1,37 @@
+without the option
+ asks
+  hook set: false, counted: -1
+  exit 0
+ holes
+  100 in the holes of a full table
+  exit 0
+ weakHoles
+  100 in the holes of a full table
+  exit 0
+ overflows
+  fatal: JNI ERROR (app bug): global reference table overflow (max=51200)global reference table dump:
+ errs
+  fatal: JNI DETECTED ERROR IN APPLICATION: java_object == null
+ errs, CheckJNI on
+  fatal: JNI DETECTED ERROR IN APPLICATION: java_object == null
+with the option and no hook
+ leaks
+  fatal: JNI global reference table: more than 51200 entries of one app
+ errs
+  fatal: JNI DETECTED ERROR IN APPLICATION: java_object == null
+ errs, CheckJNI on
+  fatal: JNI DETECTED ERROR IN APPLICATION: java_object == null
+with both
+ unattached, CheckJNI on
+  fatal: JNI call on an unattached thread: GetSuperclass
+ criticalOfEnded
+  a GC collects: true
+  exit 0
+ criticalOfLiving, CheckJNI on
+  a GC collects: true
+  exit 0
+ criticalReleasedWrong
+  hook calls: 2, a GC collects: true
+  exit 0
+ monitorOfLiving
+  fatal: JNI ERROR: thread main of no app can't exit a monitor that it entered

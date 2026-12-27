@@ -1,0 +1,2 @@
+Os.kill of the own process with several apps in one VM (-Xone-process): the signals that would end it end the calling app,
+the ones that would stop it are refused, and all others and other processes get theirs.

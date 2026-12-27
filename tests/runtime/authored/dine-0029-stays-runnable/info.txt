@@ -1,0 +1,2 @@
+A thread that reaches no suspend point for longer than the limit: a stack trace of it is empty, a pause waits for it without
+using the CPU, and the VM lives.

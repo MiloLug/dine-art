@@ -16,6 +16,8 @@
 
 #include "java_lang_Thread.h"
 
+#include <algorithm>
+
 #include "common_throws.h"
 #include "jni/jni_internal.h"
 #include "mirror/object.h"
@@ -58,7 +60,8 @@ static void Thread_nativeCreate(JNIEnv* env, jclass, jobject java_thread, jlong 
     return;
   }
 
-  Thread::CreateNativeThread(env, java_thread, stack_size, daemon == JNI_TRUE);
+  // 0 is the default size. A negative one would wrap to a tiny or an invalid size.
+  Thread::CreateNativeThread(env, java_thread, std::max<jlong>(stack_size, 0), daemon == JNI_TRUE);
 }
 
 static jint Thread_nativeGetStatus(JNIEnv* env, jobject java_thread, jboolean has_been_started) {

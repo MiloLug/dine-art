@@ -221,6 +221,8 @@ libart_defaults_SRCS     =  \
         thread_linux.cc \
         aot_class_linker.cc \
         art_field.cc \
+        app_failure.cc \
+        app_failure_check.cc \
         app_stop.cc \
         app_stop_check.cc \
         art_method.cc \
@@ -312,6 +314,7 @@ libart_defaults_SRCS     =  \
         jit/profile_saver.cc \
         jni/check_jni.cc \
         jni/java_vm_ext.cc \
+        jni/reference_owners.cc \
         jni/jni_env_ext.cc \
         jni/jni_internal.cc \
         linear_alloc.cc \

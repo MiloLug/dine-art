@@ -366,11 +366,11 @@ class ArgArray {
   std::unique_ptr<uint32_t[]> large_arg_array_;
 };
 
-void CheckMethodArguments(JavaVMExt* vm, ArtMethod* m, uint32_t* args)
+bool CheckMethodArguments(JavaVMExt* vm, ArtMethod* m, uint32_t* args)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   const dex::TypeList* params = m->GetParameterTypeList();
   if (params == nullptr) {
-    return;  // No arguments so nothing to check.
+    return true;  // No arguments so nothing to check.
   }
   uint32_t offset = 0;
   uint32_t num_params = params->Size();
@@ -438,7 +438,9 @@ void CheckMethodArguments(JavaVMExt* vm, ArtMethod* m, uint32_t* args)
     // with an argument.
     vm->JniAbortF(nullptr, "bad arguments passed to %s (see above for details)",
                   m->PrettyMethod().c_str());
+    return false;
   }
+  return true;
 }
 
 ArtMethod* FindVirtualMethod(ObjPtr<mirror::Object> receiver, ArtMethod* method)
@@ -446,16 +448,18 @@ ArtMethod* FindVirtualMethod(ObjPtr<mirror::Object> receiver, ArtMethod* method)
   return receiver->GetClass()->FindVirtualMethodForVirtualOrInterface(method, kRuntimePointerSize);
 }
 
-
-void InvokeWithArgArray(const ScopedObjectAccessAlreadyRunnable& soa,
-                               ArtMethod* method, ArgArray* arg_array, JValue* result,
-                               const char* shorty)
+// False, and the method isn't called, when CheckJNI finds bad arguments.
+bool InvokeWithArgArray(const ScopedObjectAccessAlreadyRunnable& soa,
+                        ArtMethod* method, ArgArray* arg_array, JValue* result,
+                        const char* shorty)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   uint32_t* args = arg_array->GetArray();
-  if (UNLIKELY(soa.Env()->IsCheckJniEnabled())) {
-    CheckMethodArguments(soa.Vm(), method->GetInterfaceMethodIfProxy(kRuntimePointerSize), args);
+  if (UNLIKELY(soa.Env()->IsCheckJniEnabled()) &&
+      !CheckMethodArguments(soa.Vm(), method->GetInterfaceMethodIfProxy(kRuntimePointerSize), args)) {
+    return false;
   }
   method->Invoke(soa.Self(), args, arg_array->GetNumBytes(), result, shorty);
+  return true;
 }
 
 ALWAYS_INLINE
@@ -519,7 +523,7 @@ bool InvokeMethodImpl(const ScopedObjectAccessAlreadyRunnable& soa,
 }  // anonymous namespace
 
 JValue InvokeWithVarArgs(const ScopedObjectAccessAlreadyRunnable& soa, jobject obj, jmethodID mid,
-                         va_list args)
+                         va_list args, bool* invoked)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   // We want to make sure that the stack is not within a small distance from the
   // protected region in case we are calling into a leaf function whose stack
@@ -536,13 +540,22 @@ JValue InvokeWithVarArgs(const ScopedObjectAccessAlreadyRunnable& soa, jobject o
     method = WellKnownClasses::StringInitToStringFactory(method);
   }
   ObjPtr<mirror::Object> receiver = method->IsStatic() ? nullptr : soa.Decode<mirror::Object>(obj);
+  if (UNLIKELY(receiver == nullptr && !method->IsStatic())) {
+    soa.Vm()->ReportClearedWeakGlobal(soa.Self(), nullptr, obj);
+    return JValue();
+  }
   uint32_t shorty_len = 0;
   const char* shorty =
       method->GetInterfaceMethodIfProxy(kRuntimePointerSize)->GetShorty(&shorty_len);
   JValue result;
   ArgArray arg_array(shorty, shorty_len);
   arg_array.BuildArgArrayFromVarArgs(soa, receiver, args);
-  InvokeWithArgArray(soa, method, &arg_array, &result, shorty);
+  if (!InvokeWithArgArray(soa, method, &arg_array, &result, shorty)) {
+    return JValue();
+  }
+  if (invoked != nullptr) {
+    *invoked = true;
+  }
   if (is_string_init) {
     // For string init, remap original receiver to StringFactory result.
     UpdateReference(soa.Self(), obj, result.GetL());
@@ -551,7 +564,7 @@ JValue InvokeWithVarArgs(const ScopedObjectAccessAlreadyRunnable& soa, jobject o
 }
 
 JValue InvokeWithJValues(const ScopedObjectAccessAlreadyRunnable& soa, jobject obj, jmethodID mid,
-                         const jvalue* args) {
+                         const jvalue* args, bool* invoked) {
   // We want to make sure that the stack is not within a small distance from the
   // protected region in case we are calling into a leaf function whose stack
   // check has been elided.
@@ -567,13 +580,22 @@ JValue InvokeWithJValues(const ScopedObjectAccessAlreadyRunnable& soa, jobject o
     method = WellKnownClasses::StringInitToStringFactory(method);
   }
   ObjPtr<mirror::Object> receiver = method->IsStatic() ? nullptr : soa.Decode<mirror::Object>(obj);
+  if (UNLIKELY(receiver == nullptr && !method->IsStatic())) {
+    soa.Vm()->ReportClearedWeakGlobal(soa.Self(), nullptr, obj);
+    return JValue();
+  }
   uint32_t shorty_len = 0;
   const char* shorty =
       method->GetInterfaceMethodIfProxy(kRuntimePointerSize)->GetShorty(&shorty_len);
   JValue result;
   ArgArray arg_array(shorty, shorty_len);
   arg_array.BuildArgArrayFromJValues(soa, receiver, args);
-  InvokeWithArgArray(soa, method, &arg_array, &result, shorty);
+  if (!InvokeWithArgArray(soa, method, &arg_array, &result, shorty)) {
+    return JValue();
+  }
+  if (invoked != nullptr) {
+    *invoked = true;
+  }
   if (is_string_init) {
     // For string init, remap original receiver to StringFactory result.
     UpdateReference(soa.Self(), obj, result.GetL());
@@ -592,6 +614,10 @@ JValue InvokeVirtualOrInterfaceWithJValues(const ScopedObjectAccessAlreadyRunnab
   }
 
   ObjPtr<mirror::Object> receiver = soa.Decode<mirror::Object>(obj);
+  if (UNLIKELY(receiver == nullptr)) {
+    soa.Vm()->ReportClearedWeakGlobal(soa.Self(), nullptr, obj);
+    return JValue();
+  }
   ArtMethod* method = FindVirtualMethod(receiver, jni::DecodeArtMethod(mid));
   bool is_string_init = method->GetDeclaringClass()->IsStringClass() && method->IsConstructor();
   if (is_string_init) {
@@ -605,7 +631,9 @@ JValue InvokeVirtualOrInterfaceWithJValues(const ScopedObjectAccessAlreadyRunnab
   JValue result;
   ArgArray arg_array(shorty, shorty_len);
   arg_array.BuildArgArrayFromJValues(soa, receiver, args);
-  InvokeWithArgArray(soa, method, &arg_array, &result, shorty);
+  if (!InvokeWithArgArray(soa, method, &arg_array, &result, shorty)) {
+    return JValue();
+  }
   if (is_string_init) {
     // For string init, remap original receiver to StringFactory result.
     UpdateReference(soa.Self(), obj, result.GetL());
@@ -624,6 +652,10 @@ JValue InvokeVirtualOrInterfaceWithVarArgs(const ScopedObjectAccessAlreadyRunnab
   }
 
   ObjPtr<mirror::Object> receiver = soa.Decode<mirror::Object>(obj);
+  if (UNLIKELY(receiver == nullptr)) {
+    soa.Vm()->ReportClearedWeakGlobal(soa.Self(), nullptr, obj);
+    return JValue();
+  }
   ArtMethod* method = FindVirtualMethod(receiver, jni::DecodeArtMethod(mid));
   bool is_string_init = method->GetDeclaringClass()->IsStringClass() && method->IsConstructor();
   if (is_string_init) {
@@ -637,7 +669,9 @@ JValue InvokeVirtualOrInterfaceWithVarArgs(const ScopedObjectAccessAlreadyRunnab
   JValue result;
   ArgArray arg_array(shorty, shorty_len);
   arg_array.BuildArgArrayFromVarArgs(soa, receiver, args);
-  InvokeWithArgArray(soa, method, &arg_array, &result, shorty);
+  if (!InvokeWithArgArray(soa, method, &arg_array, &result, shorty)) {
+    return JValue();
+  }
   if (is_string_init) {
     // For string init, remap original receiver to StringFactory result.
     UpdateReference(soa.Self(), obj, result.GetL());

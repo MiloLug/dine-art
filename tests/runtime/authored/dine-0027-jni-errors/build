@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+harness="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored/dine-0022-app-stop"
+limit="${DINE_ROOT}/dine-art/tests/runtime/authored/dine-0026-reference-limit"
+cp "$harness"/src/{Embedder,Probe}.java "$limit"/src/Failures.java src/
+./default-build "$@"
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC \
+  -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -I"${DINE_ROOT}/dine-art/art/runtime" -I"${DINE_ROOT}/dine-art/libbase/include" -I"$harness" -I"$limit" \
+  -o libjnierrors.so "$harness/embedder.cc" "$limit/failures.cc" jni_errors.cc \
+  -L"${DINE_LINUX_PREFIX:?}/lib/art" -lart -lbase -L"$DINE_LINUX_PREFIX/lib/java/dex/art/natives" -lnativehelper

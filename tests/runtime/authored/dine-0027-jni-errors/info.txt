@@ -1,0 +1,2 @@
+JNI errors with several apps in one VM (-Xone-process, art_set_failure_hook): the hook gets each, the failed call gives 0, an
+app's thread ends, a thread of no app goes on, and nothing that others use stays locked.

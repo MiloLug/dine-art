@@ -620,6 +620,13 @@ dine-0022-app-stop
 dine-0023-same-code
 dine-0024-shared-initializers
 dine-0025-no-shared-initializers
+dine-0026-reference-limit
+dine-0027-jni-errors
+dine-0028-no-one-process
+dine-0029-stays-runnable
+dine-0030-broken-dex
+dine-0031-stack-size
+dine-0032-own-kill
 dine-0033-app-exit
 dine-0034-app-exit-one-app
 dine-0035-app-cleanup

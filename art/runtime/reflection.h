@@ -60,16 +60,20 @@ ALWAYS_INLINE bool ConvertPrimitiveValue(bool unbox_for_result,
                                          JValue* dst)
     REQUIRES_SHARED(Locks::mutator_lock_);
 
+// Zero, after the report, when the receiver or an argument is bad. invoked, if not null, is set once
+// the method has been called.
 JValue InvokeWithVarArgs(const ScopedObjectAccessAlreadyRunnable& soa,
                          jobject obj,
                          jmethodID mid,
-                         va_list args)
+                         va_list args,
+                         bool* invoked = nullptr)
     REQUIRES_SHARED(Locks::mutator_lock_);
 
 JValue InvokeWithJValues(const ScopedObjectAccessAlreadyRunnable& soa,
                          jobject obj,
                          jmethodID mid,
-                         const jvalue* args)
+                         const jvalue* args,
+                         bool* invoked = nullptr)
     REQUIRES_SHARED(Locks::mutator_lock_);
 
 JValue InvokeVirtualOrInterfaceWithJValues(const ScopedObjectAccessAlreadyRunnable& soa,

@@ -1359,7 +1359,7 @@ TEST_F(JniInternalTest, GetArrayLength) {
   EXPECT_EQ(0, env_->GetArrayLength(nullptr));
   jni_abort_catcher.Check("java_array == null");
   EXPECT_FALSE(vm_->SetCheckJniEnabled(true));
-  EXPECT_EQ(JNI_ERR, env_->GetArrayLength(nullptr));
+  EXPECT_EQ(0, env_->GetArrayLength(nullptr));
   jni_abort_catcher.Check("jarray was NULL");
   EXPECT_TRUE(vm_->SetCheckJniEnabled(old_check_jni));
 }

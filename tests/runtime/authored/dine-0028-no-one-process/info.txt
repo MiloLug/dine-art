@@ -1,0 +1,4 @@
+JNI errors and full tables where they end the process: without -Xone-process, where nothing counts references by app, and
+with it but no failure hook, where a run over its limit does too. With both, a call on an unattached thread (CheckJNI) and a
+monitor that a thread of no app fails to exit still do.
+A critical array that nobody releases doesn't keep a moving collector off.

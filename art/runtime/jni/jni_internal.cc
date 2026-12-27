@@ -532,10 +532,52 @@ static ObjPtr<mirror::Class> EnsureInitialized(Thread* self, ObjPtr<mirror::Clas
   return h_klass.Get();
 }
 
+static JavaVMExt* JavaVmExtFromEnv(JNIEnv* env) {
+  return reinterpret_cast<JNIEnvExt*>(env)->GetVm();
+}
+
+#define CHECK_NON_NULL_ARGUMENT(value) \
+    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, nullptr)
+
+#define CHECK_NON_NULL_ARGUMENT_RETURN_VOID(value) \
+    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, )
+
+#define CHECK_NON_NULL_ARGUMENT_RETURN_ZERO(value) \
+    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, 0)
+
+#define CHECK_NON_NULL_ARGUMENT_RETURN(value, return_val) \
+    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, return_val)
+
+#define CHECK_NON_NULL_ARGUMENT_FN_NAME(name, value, return_val) \
+  if (UNLIKELY((value) == nullptr)) { \
+    if (art_non_fatal_jni_lookups) { \
+      LOG(ERROR) << "CHECK_NON_NULL_ARGUMENT_FN_NAME: " << name << ": value is NULL\n" \
+                 << "ART_NON_FATAL_JNI_LOOKUPS set, will not abort\n"; \
+    } else { \
+      JavaVmExtFromEnv(env)->JniAbort(name, #value " == null"); \
+    } \
+    return return_val; \
+  }
+
+// For an object that reference was decoded to and that the function can't do without.
+#define RETURN_IF_NOT_DECODED(object, reference, return_val) \
+  if (UNLIKELY((object) == nullptr)) { \
+    soa.Vm()->ReportClearedWeakGlobal(soa.Self(), __FUNCTION__, reference); \
+    return return_val; \
+  }
+
+#define CHECK_NON_NULL_MEMCPY_ARGUMENT(length, value) \
+  if (UNLIKELY((length) != 0 && (value) == nullptr)) { \
+    JavaVmExtFromEnv(env)->JniAbort(__FUNCTION__, #value " == null"); \
+    return; \
+  }
+
 static jmethodID FindMethodID(ScopedObjectAccess& soa, jclass jni_class,
                               const char* name, const char* sig, bool is_static)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(), soa.Decode<mirror::Class>(jni_class));
+  ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(jni_class);
+  RETURN_IF_NOT_DECODED(c, jni_class, nullptr);
+  c = EnsureInitialized(soa.Self(), c);
   if (c == nullptr) {
     return nullptr;
   }
@@ -589,9 +631,10 @@ static ObjPtr<mirror::ClassLoader> GetClassLoader(const ScopedObjectAccess& soa)
 static jfieldID FindFieldID(const ScopedObjectAccess& soa, jclass jni_class, const char* name,
                             const char* sig, bool is_static)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  ObjPtr<mirror::Class> klass = soa.Decode<mirror::Class>(jni_class);
+  RETURN_IF_NOT_DECODED(klass, jni_class, nullptr);
   StackHandleScope<2> hs(soa.Self());
-  Handle<mirror::Class> c(
-      hs.NewHandle(EnsureInitialized(soa.Self(), soa.Decode<mirror::Class>(jni_class))));
+  Handle<mirror::Class> c(hs.NewHandle(EnsureInitialized(soa.Self(), klass)));
   if (c == nullptr) {
     return nullptr;
   }
@@ -688,6 +731,9 @@ int ThrowNewException(JNIEnv* env, jclass exception_class, const char* msg, jobj
   jmethodID mid = env->GetMethodID(exception_class, "<init>", signature);
   if (mid == nullptr) {
     ScopedObjectAccess soa(env);
+    if (!soa.Self()->IsExceptionPending()) {
+      return JNI_ERR;  // exception_class is a bad reference, which is reported.
+    }
     LOG(ERROR) << "No <init>" << signature << " in "
         << mirror::Class::PrettyClass(soa.Decode<mirror::Class>(exception_class));
     return JNI_ERR;
@@ -702,39 +748,6 @@ int ThrowNewException(JNIEnv* env, jclass exception_class, const char* msg, jobj
   soa.Self()->SetException(soa.Decode<mirror::Throwable>(exception.get()));
   return JNI_OK;
 }
-
-static JavaVMExt* JavaVmExtFromEnv(JNIEnv* env) {
-  return reinterpret_cast<JNIEnvExt*>(env)->GetVm();
-}
-
-#define CHECK_NON_NULL_ARGUMENT(value) \
-    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, nullptr)
-
-#define CHECK_NON_NULL_ARGUMENT_RETURN_VOID(value) \
-    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, )
-
-#define CHECK_NON_NULL_ARGUMENT_RETURN_ZERO(value) \
-    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, 0)
-
-#define CHECK_NON_NULL_ARGUMENT_RETURN(value, return_val) \
-    CHECK_NON_NULL_ARGUMENT_FN_NAME(__FUNCTION__, value, return_val)
-
-#define CHECK_NON_NULL_ARGUMENT_FN_NAME(name, value, return_val) \
-  if (UNLIKELY((value) == nullptr)) { \
-    if (art_non_fatal_jni_lookups) { \
-      LOG(ERROR) << "CHECK_NON_NULL_ARGUMENT_FN_NAME: " << name << ": value is NULL\n" \
-                 << "ART_NON_FATAL_JNI_LOOKUPS set, will not abort\n"; \
-    } else { \
-      JavaVmExtFromEnv(env)->JniAbort(name, #value " == null"); \
-    } \
-    return return_val; \
-  }
-
-#define CHECK_NON_NULL_MEMCPY_ARGUMENT(length, value) \
-  if (UNLIKELY((length) != 0 && (value) == nullptr)) { \
-    JavaVmExtFromEnv(env)->JniAbort(__FUNCTION__, #value " == null"); \
-    return; \
-  }
 
 template <bool kNative>
 static ArtMethod* FindMethod(ObjPtr<mirror::Class> c,
@@ -786,13 +799,16 @@ class JNI {
   static jmethodID FromReflectedMethod(JNIEnv* env, jobject jlr_method) {
     CHECK_NON_NULL_ARGUMENT(jlr_method);
     ScopedObjectAccess soa(env);
-    return jni::EncodeArtMethod(ArtMethod::FromReflectedMethod(soa, jlr_method));
+    ArtMethod* method = ArtMethod::FromReflectedMethod(soa, jlr_method);
+    RETURN_IF_NOT_DECODED(method, jlr_method, nullptr);
+    return jni::EncodeArtMethod(method);
   }
 
   static jfieldID FromReflectedField(JNIEnv* env, jobject jlr_field) {
     CHECK_NON_NULL_ARGUMENT(jlr_field);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> obj_field = soa.Decode<mirror::Object>(jlr_field);
+    RETURN_IF_NOT_DECODED(obj_field, jlr_field, nullptr);
     if (obj_field->GetClass() != GetClassRoot<mirror::Field>()) {
       // Not even a java.lang.reflect.Field, return null. TODO, is this check necessary?
       return nullptr;
@@ -828,6 +844,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_object);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(java_object);
+    RETURN_IF_NOT_DECODED(o, java_object, nullptr);
     return soa.AddLocalReference<jclass>(o->GetClass());
   }
 
@@ -835,6 +852,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_class);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+    RETURN_IF_NOT_DECODED(c, java_class, nullptr);
     return soa.AddLocalReference<jclass>(c->IsInterface() ? nullptr : c->GetSuperClass());
   }
 
@@ -846,6 +864,8 @@ class JNI {
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Class> c1 = soa.Decode<mirror::Class>(java_class1);
     ObjPtr<mirror::Class> c2 = soa.Decode<mirror::Class>(java_class2);
+    RETURN_IF_NOT_DECODED(c1, java_class1, JNI_FALSE);
+    RETURN_IF_NOT_DECODED(c2, java_class2, JNI_FALSE);
     return c2->IsAssignableFrom(c1) ? JNI_TRUE : JNI_FALSE;
   }
 
@@ -858,6 +878,8 @@ class JNI {
       ScopedObjectAccess soa(env);
       ObjPtr<mirror::Object> obj = soa.Decode<mirror::Object>(jobj);
       ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+      RETURN_IF_NOT_DECODED(obj, jobj, JNI_FALSE);
+      RETURN_IF_NOT_DECODED(c, java_class, JNI_FALSE);
       return obj->InstanceOf(c) ? JNI_TRUE : JNI_FALSE;
     }
   }
@@ -938,6 +960,10 @@ class JNI {
 
   static jobject PopLocalFrame(JNIEnv* env, jobject java_survivor) {
     ScopedObjectAccess soa(env);
+    if (UNLIKELY(!soa.Env()->HasFrame())) {
+      soa.Vm()->JniAbort(__FUNCTION__, "no local frame to pop");
+      return nullptr;
+    }
     ObjPtr<mirror::Object> survivor = soa.Decode<mirror::Object>(java_survivor);
     soa.Env()->PopFrame();
     return soa.AddLocalReference<jobject>(survivor);
@@ -952,7 +978,7 @@ class JNI {
   static jobject NewGlobalRef(JNIEnv* env, jobject obj) {
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> decoded_obj = soa.Decode<mirror::Object>(obj);
-    return soa.Vm()->AddGlobalRef(soa.Self(), decoded_obj);
+    return soa.Vm()->AddGlobalRef(soa.Self(), decoded_obj, /*may_refuse=*/ true);
   }
 
   static void DeleteGlobalRef(JNIEnv* env, jobject obj) {
@@ -964,7 +990,7 @@ class JNI {
   static jweak NewWeakGlobalRef(JNIEnv* env, jobject obj) {
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> decoded_obj = soa.Decode<mirror::Object>(obj);
-    return soa.Vm()->AddWeakGlobalRef(soa.Self(), decoded_obj);
+    return soa.Vm()->AddWeakGlobalRef(soa.Self(), decoded_obj, /*may_refuse=*/ true);
   }
 
   static void DeleteWeakGlobalRef(JNIEnv* env, jweak obj) {
@@ -1000,6 +1026,9 @@ class JNI {
       // going quite the way they expect.
       LOG(WARNING) << "JNI WARNING: DeleteLocalRef(" << obj << ") "
                    << "failed to find entry";
+      if (ext_env->locals_.IsStale(ext_env->local_ref_cookie_, obj)) {
+        soa.Vm()->StaleReferenceDeleted(soa.Self(), "DeleteLocalRef", obj);
+      }
     }
   }
 
@@ -1016,7 +1045,9 @@ class JNI {
   static jobject AllocObject(JNIEnv* env, jclass java_class) {
     CHECK_NON_NULL_ARGUMENT(java_class);
     ScopedObjectAccess soa(env);
-    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(), soa.Decode<mirror::Class>(java_class));
+    ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+    RETURN_IF_NOT_DECODED(c, java_class, nullptr);
+    c = EnsureInitialized(soa.Self(), c);
     if (c == nullptr) {
       return nullptr;
     }
@@ -1042,8 +1073,9 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_class);
     CHECK_NON_NULL_ARGUMENT(mid);
     ScopedObjectAccess soa(env);
-    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),
-                                                soa.Decode<mirror::Class>(java_class));
+    ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+    RETURN_IF_NOT_DECODED(c, java_class, nullptr);
+    c = EnsureInitialized(soa.Self(), c);
     if (c == nullptr) {
       return nullptr;
     }
@@ -1058,8 +1090,9 @@ class JNI {
       return nullptr;
     }
     jobject local_result = soa.AddLocalReference<jobject>(result);
-    CallNonvirtualVoidMethodV(env, local_result, java_class, mid, args);
-    if (soa.Self()->IsExceptionPending()) {
+    bool constructed = false;
+    InvokeWithVarArgs(soa, local_result, mid, args, &constructed);
+    if (!constructed || soa.Self()->IsExceptionPending()) {
       return nullptr;
     }
     return local_result;
@@ -1069,8 +1102,9 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_class);
     CHECK_NON_NULL_ARGUMENT(mid);
     ScopedObjectAccess soa(env);
-    ObjPtr<mirror::Class> c = EnsureInitialized(soa.Self(),
-                                                soa.Decode<mirror::Class>(java_class));
+    ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+    RETURN_IF_NOT_DECODED(c, java_class, nullptr);
+    c = EnsureInitialized(soa.Self(), c);
     if (c == nullptr) {
       return nullptr;
     }
@@ -1085,8 +1119,9 @@ class JNI {
       return nullptr;
     }
     jobject local_result = soa.AddLocalReference<jobjectArray>(result);
-    CallNonvirtualVoidMethodA(env, local_result, java_class, mid, args);
-    if (soa.Self()->IsExceptionPending()) {
+    bool constructed = false;
+    InvokeWithJValues(soa, local_result, mid, args, &constructed);
+    if (!constructed || soa.Self()->IsExceptionPending()) {
       return nullptr;
     }
     return local_result;
@@ -1098,7 +1133,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(sig);
     ScopedObjectAccess soa(env);
     jmethodID ret = FindMethodID(soa, java_class, name, sig, false);
-    if(!ret) {
+    if (ret == nullptr && soa.Self()->IsExceptionPending()) {
       fprintf(stderr, "STRAWTOGRASP: GetMethodID(%p, %s, %s) returning NULL\n", java_class, name, sig);
       clear_exception_if_non_fatal_env_set(env);
     }
@@ -1112,7 +1147,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(sig);
     ScopedObjectAccess soa(env);
     jmethodID ret = FindMethodID(soa, java_class, name, sig, true);
-    if(!ret) {
+    if (ret == nullptr && soa.Self()->IsExceptionPending()) {
       fprintf(stderr, "STRAWTOGRASP: GetStaticMethodID(%p, %s, %s) returning NULL\n", java_class, name, sig);
       clear_exception_if_non_fatal_env_set(env);
     }
@@ -1649,7 +1684,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(sig);
     ScopedObjectAccess soa(env);
     jfieldID ret = FindFieldID(soa, java_class, name, sig, false);
-    if(!ret) {
+    if (ret == nullptr && soa.Self()->IsExceptionPending()) {
       fprintf(stderr, "STRAWTOGRASP: GetFieldID(%p, %s, %s) returning NULL\n", java_class, name, sig);
       clear_exception_if_non_fatal_env_set(env);
     }
@@ -1663,7 +1698,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(sig);
     ScopedObjectAccess soa(env);
     jfieldID ret = FindFieldID(soa, java_class, name, sig, true);
-    if(!ret) {
+    if (ret == nullptr && soa.Self()->IsExceptionPending()) {
       fprintf(stderr, "STRAWTOGRASP: GetStaticFieldID(%p, %s, %s) returning NULL\n", java_class, name, sig);
       clear_exception_if_non_fatal_env_set(env);
     }
@@ -1677,6 +1712,7 @@ class JNI {
     ArtField* f = jni::DecodeArtField(fid);
     NotifyGetField(f, obj);
     ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(obj);
+    RETURN_IF_NOT_DECODED(o, obj, nullptr);
     return soa.AddLocalReference<jobject>(f->GetObject(o));
   }
 
@@ -1695,6 +1731,7 @@ class JNI {
     ArtField* f = jni::DecodeArtField(fid);
     NotifySetObjectField(f, java_object, java_value);
     ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(java_object);
+    RETURN_IF_NOT_DECODED(o, java_object, /* void */);
     ObjPtr<mirror::Object> v = soa.Decode<mirror::Object>(java_value);
     f->SetObject<false>(o, v);
   }
@@ -1715,6 +1752,7 @@ class JNI {
   ArtField* f = jni::DecodeArtField(fid); \
   NotifyGetField(f, instance); \
   ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(instance); \
+  RETURN_IF_NOT_DECODED(o, instance, 0); \
   return f->Get ##fn (o)
 
 #define GET_STATIC_PRIMITIVE_FIELD(fn) \
@@ -1731,6 +1769,7 @@ class JNI {
   ArtField* f = jni::DecodeArtField(fid); \
   NotifySetPrimitiveField(f, instance, JValue::FromPrimitive<decltype(value)>(value)); \
   ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(instance); \
+  RETURN_IF_NOT_DECODED(o, instance, /* void */); \
   f->Set ##fn <false>(o, value)
 
 #define SET_STATIC_PRIMITIVE_FIELD(fn, value) \
@@ -2170,13 +2209,17 @@ class JNI {
   static jsize GetStringLength(JNIEnv* env, jstring java_string) {
     CHECK_NON_NULL_ARGUMENT_RETURN_ZERO(java_string);
     ScopedObjectAccess soa(env);
-    return soa.Decode<mirror::String>(java_string)->GetLength();
+    ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, 0);
+    return s->GetLength();
   }
 
   static jsize GetStringUTFLength(JNIEnv* env, jstring java_string) {
     CHECK_NON_NULL_ARGUMENT_RETURN_ZERO(java_string);
     ScopedObjectAccess soa(env);
-    return soa.Decode<mirror::String>(java_string)->GetUtfLength();
+    ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, 0);
+    return s->GetUtfLength();
   }
 
   static void GetStringRegion(JNIEnv* env, jstring java_string, jsize start, jsize length,
@@ -2184,6 +2227,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN_VOID(java_string);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, /* void */);
     if (start < 0 || length < 0 || length > s->GetLength() - start) {
       ThrowSIOOBE(soa, start, length, s->GetLength());
     } else {
@@ -2204,6 +2248,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN_VOID(java_string);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, /* void */);
     if (start < 0 || length < 0 || length > s->GetLength() - start) {
       ThrowSIOOBE(soa, start, length, s->GetLength());
     } else {
@@ -2224,6 +2269,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_string);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, nullptr);
     gc::Heap* heap = Runtime::Current()->GetHeap();
     if (heap->IsMovableObject(s) || s->IsCompressed()) {
       jchar* chars = new jchar[s->GetLength()];
@@ -2250,6 +2296,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN_VOID(java_string);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, /* void */);
     if (s->IsCompressed() || (s->IsCompressed() == false && chars != s->GetValue())) {
       delete[] chars;
     }
@@ -2259,17 +2306,12 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_string);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, nullptr);
     gc::Heap* heap = Runtime::Current()->GetHeap();
     if (heap->IsMovableObject(s)) {
       StackHandleScope<1> hs(soa.Self());
       HandleWrapperObjPtr<mirror::String> h(hs.NewHandleWrapper(&s));
-      if (!kUseReadBarrier) {
-        heap->IncrementDisableMovingGC(soa.Self());
-      } else {
-        // For the CC collector, we only need to wait for the thread flip rather than the whole GC
-        // to occur thanks to the to-space invariant.
-        heap->IncrementDisableThreadFlip(soa.Self());
-      }
+      soa.Env()->DisableMoves();
     }
     if (s->IsCompressed()) {
       if (is_copy != nullptr) {
@@ -2292,17 +2334,17 @@ class JNI {
   static void ReleaseStringCritical(JNIEnv* env,
                                     jstring java_string,
                                     const jchar* chars) {
+    if (UNLIKELY(java_string == nullptr)) {
+      down_cast<JNIEnvExt*>(env)->EnableMoves();
+    }
     CHECK_NON_NULL_ARGUMENT_RETURN_VOID(java_string);
     ScopedObjectAccess soa(env);
     gc::Heap* heap = Runtime::Current()->GetHeap();
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
-    if (heap->IsMovableObject(s)) {
-      if (!kUseReadBarrier) {
-        heap->DecrementDisableMovingGC(soa.Self());
-      } else {
-        heap->DecrementDisableThreadFlip(soa.Self());
-      }
+    if (s == nullptr || heap->IsMovableObject(s)) {
+      soa.Env()->EnableMoves();
     }
+    RETURN_IF_NOT_DECODED(s, java_string, /* void */);
     if (s->IsCompressed() || (s->IsCompressed() == false && s->GetValue() != chars)) {
       delete[] chars;
     }
@@ -2317,6 +2359,7 @@ class JNI {
     }
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::String> s = soa.Decode<mirror::String>(java_string);
+    RETURN_IF_NOT_DECODED(s, java_string, nullptr);
     size_t byte_count = s->GetUtfLength();
     char* bytes = new char[byte_count + 1];
     CHECK(bytes != nullptr);  // bionic aborts anyway.
@@ -2340,6 +2383,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN_ZERO(java_array);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> obj = soa.Decode<mirror::Object>(java_array);
+    RETURN_IF_NOT_DECODED(obj, java_array, 0);
     if (UNLIKELY(!obj->IsArrayInstance())) {
       soa.Vm()->JniAbortF("GetArrayLength", "not an array: %s", obj->PrettyTypeOf().c_str());
       return 0;
@@ -2353,6 +2397,7 @@ class JNI {
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::ObjectArray<mirror::Object>> array =
         soa.Decode<mirror::ObjectArray<mirror::Object>>(java_array);
+    RETURN_IF_NOT_DECODED(array, java_array, nullptr);
     return soa.AddLocalReference<jobject>(array->Get(index));
   }
 
@@ -2362,6 +2407,7 @@ class JNI {
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::ObjectArray<mirror::Object>> array =
         soa.Decode<mirror::ObjectArray<mirror::Object>>(java_array);
+    RETURN_IF_NOT_DECODED(array, java_array, /* void */);
     ObjPtr<mirror::Object> value = soa.Decode<mirror::Object>(java_value);
     array->Set<false>(index, value);
   }
@@ -2407,6 +2453,7 @@ class JNI {
     ObjPtr<mirror::Class> array_class;
     {
       ObjPtr<mirror::Class> element_class = soa.Decode<mirror::Class>(element_jclass);
+      RETURN_IF_NOT_DECODED(element_class, element_jclass, nullptr);
       if (UNLIKELY(element_class->IsPrimitive())) {
         soa.Vm()->JniAbortF("NewObjectArray",
                             "not an object type: %s",
@@ -2451,6 +2498,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT(java_array);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Array> array = soa.Decode<mirror::Array>(java_array);
+    RETURN_IF_NOT_DECODED(array, java_array, nullptr);
     if (UNLIKELY(!array->GetClass()->IsPrimitiveArray())) {
       soa.Vm()->JniAbortF("GetPrimitiveArrayCritical", "expected primitive array, given %s",
                           array->GetClass()->PrettyDescriptor().c_str());
@@ -2458,13 +2506,7 @@ class JNI {
     }
     gc::Heap* heap = Runtime::Current()->GetHeap();
     if (heap->IsMovableObject(array)) {
-      if (!kUseReadBarrier) {
-        heap->IncrementDisableMovingGC(soa.Self());
-      } else {
-        // For the CC collector, we only need to wait for the thread flip rather than the whole GC
-        // to occur thanks to the to-space invariant.
-        heap->IncrementDisableThreadFlip(soa.Self());
-      }
+      soa.Env()->DisableMoves();
       // Re-decode in case the object moved since IncrementDisableGC waits for GC to complete.
       array = soa.Decode<mirror::Array>(java_array);
     }
@@ -2476,16 +2518,27 @@ class JNI {
 
   static void ReleasePrimitiveArrayCritical(JNIEnv* env, jarray java_array, void* elements,
                                             jint mode) {
+    if (UNLIKELY(java_array == nullptr)) {
+      down_cast<JNIEnvExt*>(env)->EnableMoves();
+    }
     CHECK_NON_NULL_ARGUMENT_RETURN_VOID(java_array);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Array> array = soa.Decode<mirror::Array>(java_array);
+    if (UNLIKELY(array == nullptr)) {
+      soa.Env()->EnableMoves();
+    }
+    RETURN_IF_NOT_DECODED(array, java_array, /* void */);
     if (UNLIKELY(!array->GetClass()->IsPrimitiveArray())) {
+      soa.Env()->EnableMoves();
       soa.Vm()->JniAbortF("ReleasePrimitiveArrayCritical", "expected primitive array, given %s",
                           array->GetClass()->PrettyDescriptor().c_str());
       return;
     }
     const size_t component_size = array->GetClass()->GetComponentSize();
-    ReleasePrimitiveArray(soa, array, component_size, elements, mode);
+    if (!ReleasePrimitiveArray(soa, array, component_size, elements, mode) &&
+        Runtime::Current()->GetHeap()->IsMovableObject(array)) {
+      soa.Env()->EnableMoves();
+    }
   }
 
   static jboolean* GetBooleanArrayElements(JNIEnv* env, jbooleanArray array, jboolean* is_copy) {
@@ -2658,6 +2711,7 @@ class JNI {
     ScopedObjectAccess soa(env);
     StackHandleScope<1> hs(soa.Self());
     Handle<mirror::Class> c = hs.NewHandle(soa.Decode<mirror::Class>(java_class));
+    RETURN_IF_NOT_DECODED(c, java_class, JNI_ERR);
     if (UNLIKELY(method_count == 0)) {
       LOG(WARNING) << "JNI RegisterNativeMethods: attempt to register 0 native methods for "
           << c->PrettyDescriptor();
@@ -2781,6 +2835,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN(java_class, JNI_ERR);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Class> c = soa.Decode<mirror::Class>(java_class);
+    RETURN_IF_NOT_DECODED(c, java_class, JNI_ERR);
 
     VLOG(jni) << "[Unregistering JNI native methods for " << mirror::Class::PrettyClass(c) << "]";
 
@@ -2804,6 +2859,7 @@ class JNI {
     CHECK_NON_NULL_ARGUMENT_RETURN(java_object, JNI_ERR);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(java_object);
+    RETURN_IF_NOT_DECODED(o, java_object, JNI_ERR);
     o = o->MonitorEnter(soa.Self());
     if (soa.Self()->HoldsLock(o)) {
       soa.Env()->monitors_.Add(o);
@@ -2815,9 +2871,17 @@ class JNI {
   }
 
   static jint MonitorExit(JNIEnv* env, jobject java_object) NO_THREAD_SAFETY_ANALYSIS {
-    CHECK_NON_NULL_ARGUMENT_RETURN(java_object, JNI_ERR);
     ScopedObjectAccess soa(env);
     ObjPtr<mirror::Object> o = soa.Decode<mirror::Object>(java_object);
+    if (UNLIKELY(o == nullptr)) {
+      if (java_object == nullptr) {
+        soa.Vm()->JniAbort(__FUNCTION__, "java_object == null");
+      } else {
+        soa.Vm()->ReportClearedWeakGlobal(soa.Self(), __FUNCTION__, java_object);
+      }
+      soa.Env()->MonitorExitRefused();
+      return JNI_ERR;
+    }
     bool remove_mon = soa.Self()->HoldsLock(o);
     o->MonitorExit(soa.Self());
     if (remove_mon) {
@@ -2937,6 +3001,7 @@ class JNI {
                                                    const char* operation)
       REQUIRES_SHARED(Locks::mutator_lock_) {
     ObjPtr<ArtArrayT> array = soa.Decode<ArtArrayT>(java_array);
+    RETURN_IF_NOT_DECODED(array, java_array, nullptr);
     ObjPtr<mirror::Class> expected_array_class = GetClassRoot<ArtArrayT>();
     if (UNLIKELY(expected_array_class != array->GetClass())) {
       soa.Vm()->JniAbortF(fn_name,
@@ -2990,7 +3055,8 @@ class JNI {
     ReleasePrimitiveArray(soa, array, sizeof(ElementT), elements, mode);
   }
 
-  static void ReleasePrimitiveArray(ScopedObjectAccess& soa,
+  // False, and nothing is released, after the report of a bad pointer.
+  static bool ReleasePrimitiveArray(ScopedObjectAccess& soa,
                                     ObjPtr<mirror::Array> array,
                                     size_t component_size,
                                     void* elements,
@@ -3008,7 +3074,7 @@ class JNI {
         soa.Vm()->JniAbortF("ReleaseArrayElements",
                             "invalid element pointer %p, array elements are %p",
                             reinterpret_cast<void*>(elements), array_data);
-        return;
+        return false;
       }
       if (mode != JNI_ABORT) {
         memcpy(array_data, elements, bytes);
@@ -3023,13 +3089,10 @@ class JNI {
         delete[] reinterpret_cast<uint64_t*>(elements);
       } else if (heap->IsMovableObject(array)) {
         // Non copy to a movable object must means that we had disabled the moving GC.
-        if (!kUseReadBarrier) {
-          heap->DecrementDisableMovingGC(soa.Self());
-        } else {
-          heap->DecrementDisableThreadFlip(soa.Self());
-        }
+        soa.Env()->EnableMoves();
       }
     }
+    return true;
   }
 
   template <typename JArrayT, typename ElementT, typename ArtArrayT>

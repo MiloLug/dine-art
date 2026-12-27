@@ -1,0 +1,24 @@
+bad magic, stored
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+bad magic, compressed
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+cut short, stored
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+cut short, compressed
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+fails the verifier, stored
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+fails the verifier, compressed
+  DexFile: IOException
+  PathClassLoader: ClassNotFoundException
+good, stored
+  DexFile: opened
+  PathClassLoader: loaded
+good, compressed
+  DexFile: opened
+  PathClassLoader: loaded

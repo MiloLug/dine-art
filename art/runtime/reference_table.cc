@@ -122,39 +122,43 @@ void ReferenceTable::Dump(std::ostream& os) {
   Dump(os, entries_);
 }
 
-void ReferenceTable::Dump(std::ostream& os, Table& entries) {
-  // Compare GC roots, first by class, then size, then address.
-  struct GcRootComparator {
-    bool operator()(GcRoot<mirror::Object> root1, GcRoot<mirror::Object> root2) const
-      // TODO: enable analysis when analysis can work with the STL.
-        NO_THREAD_SAFETY_ANALYSIS {
-      Locks::mutator_lock_->AssertSharedHeld(Thread::Current());
-      // These GC roots are already forwarded in ReferenceTable::Dump. We sort by class since there
-      // are no suspend points which can happen during the sorting process. This works since
-      // we are guaranteed that the addresses of obj1, obj2, obj1->GetClass, obj2->GetClass wont
-      // change during the sorting process. The classes are forwarded by ref->GetClass().
-      ObjPtr<mirror::Object> obj1 = root1.Read<kWithoutReadBarrier>();
-      ObjPtr<mirror::Object> obj2 = root2.Read<kWithoutReadBarrier>();
-      DCHECK(obj1 != nullptr);
-      DCHECK(obj2 != nullptr);
-      Runtime* runtime = Runtime::Current();
-      DCHECK(!runtime->IsClearedJniWeakGlobal(obj1));
-      DCHECK(!runtime->IsClearedJniWeakGlobal(obj2));
-      // Sort by class...
-      if (obj1->GetClass() != obj2->GetClass()) {
-        return obj1->GetClass() < obj2->GetClass();
-      }
-      // ...then by size...
-      const size_t size1 = obj1->SizeOf();
-      const size_t size2 = obj2->SizeOf();
-      if (size1 != size2) {
-        return size1 < size2;
-      }
-      // ...and finally by address.
-      return obj1.Ptr() < obj2.Ptr();
-    }
-  };
+namespace {
 
+// Compare GC roots, first by class, then size, then address.
+struct GcRootComparator {
+  bool operator()(GcRoot<mirror::Object> root1, GcRoot<mirror::Object> root2) const
+    // TODO: enable analysis when analysis can work with the STL.
+      NO_THREAD_SAFETY_ANALYSIS {
+    Locks::mutator_lock_->AssertSharedHeld(Thread::Current());
+    // These GC roots are already forwarded in ReferenceTable::Dump. We sort by class since there
+    // are no suspend points which can happen during the sorting process. This works since
+    // we are guaranteed that the addresses of obj1, obj2, obj1->GetClass, obj2->GetClass wont
+    // change during the sorting process. The classes are forwarded by ref->GetClass().
+    ObjPtr<mirror::Object> obj1 = root1.Read<kWithoutReadBarrier>();
+    ObjPtr<mirror::Object> obj2 = root2.Read<kWithoutReadBarrier>();
+    DCHECK(obj1 != nullptr);
+    DCHECK(obj2 != nullptr);
+    Runtime* runtime = Runtime::Current();
+    DCHECK(!runtime->IsClearedJniWeakGlobal(obj1));
+    DCHECK(!runtime->IsClearedJniWeakGlobal(obj2));
+    // Sort by class...
+    if (obj1->GetClass() != obj2->GetClass()) {
+      return obj1->GetClass() < obj2->GetClass();
+    }
+    // ...then by size...
+    const size_t size1 = obj1->SizeOf();
+    const size_t size2 = obj2->SizeOf();
+    if (size1 != size2) {
+      return size1 < size2;
+    }
+    // ...and finally by address.
+    return obj1.Ptr() < obj2.Ptr();
+  }
+};
+
+}  // namespace
+
+void ReferenceTable::Dump(std::ostream& os, Table& entries) {
   if (entries.empty()) {
     os << "  (empty)\n";
     return;
@@ -258,6 +262,11 @@ void ReferenceTable::Dump(std::ostream& os, Table& entries) {
     }
   }
 
+  DumpSummary(os, entries);
+}
+
+void ReferenceTable::DumpSummary(std::ostream& os, Table& entries) {
+  Runtime* runtime = Runtime::Current();
   // Make a copy of the table and sort it, only adding non null and not cleared elements.
   Table sorted_entries;
   for (GcRoot<mirror::Object>& root : entries) {

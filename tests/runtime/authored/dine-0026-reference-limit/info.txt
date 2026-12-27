@@ -1,0 +1,2 @@
+The limit of JNI global and weak global references of each app (-Xone-process, art_set_failure_hook): which thread and
+app end when one has too many, that the hook gets it once, whom a reference counts for, and what other apps keep.

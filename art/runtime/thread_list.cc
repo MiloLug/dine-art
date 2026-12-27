@@ -55,7 +55,9 @@
 #ifndef SYS_futex
 #define SYS_futex __NR_futex
 #endif
-#endif  // ART_USE_FUTEXES
+#elif defined(__APPLE__)
+#include <os/os_sync_wait_on_address.h>
+#endif
 
 namespace art {
 
@@ -666,6 +668,39 @@ void ThreadList::SuspendAll(const char* cause, bool long_suspend) {
   }
 }
 
+// Waits until pending changes from cur_val, without a promise that it has: true when timeout_ns pass.
+static bool WaitForSuspendBarrier(AtomicInteger* pending, int32_t cur_val, uint64_t timeout_ns) {
+#if ART_USE_FUTEXES
+  timespec timeout;
+  InitTimeSpec(false, CLOCK_MONOTONIC, NsToMs(timeout_ns), 0, &timeout);
+  if (futex(pending->Address(), FUTEX_WAIT_PRIVATE, cur_val, &timeout, nullptr, 0) == 0) {
+    return false;
+  }
+#elif defined(__APPLE__)
+  if (os_sync_wait_on_address_with_timeout(
+          const_cast<int32_t*>(pending->Address()), static_cast<uint32_t>(cur_val), sizeof(int32_t),
+          OS_SYNC_WAIT_ON_ADDRESS_NONE, OS_CLOCK_MACH_ABSOLUTE_TIME, timeout_ns) >= 0) {
+    return false;
+  }
+#else
+#error "No wait for the suspend barrier"
+#endif
+  switch (errno) {
+    case ETIMEDOUT:
+      return true;
+    case EAGAIN:
+    case EINTR:
+#if defined(__APPLE__)
+    case EFAULT:  // the header lists EFAULT and ENOMEM as retryable
+    case ENOMEM:
+#endif
+      return false;
+    default:
+      PLOG(FATAL) << "Failed to wait for threads to suspend";
+      UNREACHABLE();
+  }
+}
+
 // Ensures all threads running Java suspend and that those not running Java don't start.
 // Debugger thread might be set to kRunnable for a short period of time after the
 // SuspendAllInternal. This is safe because it will be set back to suspended state before
@@ -729,46 +764,28 @@ void ThreadList::SuspendAllInternal(Thread* self,
 
   // Wait for the barrier to be passed by all runnable threads. This wait
   // is done with a timeout so that we can detect problems.
-#if ART_USE_FUTEXES
-  timespec wait_timeout;
-  InitTimeSpec(false, CLOCK_MONOTONIC, NsToMs(thread_suspend_timeout_ns_), 0, &wait_timeout);
-#endif
   const uint64_t start_time = NanoTime();
   while (true) {
     int32_t cur_val = pending_threads.load(std::memory_order_relaxed);
     if (LIKELY(cur_val > 0)) {
-#if ART_USE_FUTEXES
-      if (futex(pending_threads.Address(), FUTEX_WAIT_PRIVATE, cur_val, &wait_timeout, nullptr, 0)
-          != 0) {
-        if ((errno == EAGAIN) || (errno == EINTR)) {
-          // EAGAIN and EINTR both indicate a spurious failure, try again from the beginning.
-          continue;
-        }
-        if (errno == ETIMEDOUT) {
-          const uint64_t wait_time = NanoTime() - start_time;
-          MutexLock mu(self, *Locks::thread_list_lock_);
-          MutexLock mu2(self, *Locks::thread_suspend_count_lock_);
-          std::ostringstream oss;
-          for (const auto& thread : list_) {
-            if (thread == ignore1 || thread == ignore2) {
-              continue;
-            }
-            if (!thread->IsSuspended()) {
-              oss << std::endl << "Thread not suspended: " << *thread;
-            }
+      if (WaitForSuspendBarrier(&pending_threads, cur_val, thread_suspend_timeout_ns_)) {
+        const uint64_t wait_time = NanoTime() - start_time;
+        MutexLock mu(self, *Locks::thread_list_lock_);
+        MutexLock mu2(self, *Locks::thread_suspend_count_lock_);
+        std::ostringstream oss;
+        for (const auto& thread : list_) {
+          if (thread == ignore1 || thread == ignore2) {
+            continue;
           }
-          LOG(kIsDebugBuild ? ::android::base::FATAL : ::android::base::ERROR)
-              << "Timed out waiting for threads to suspend, waited for "
-              << PrettyDuration(wait_time)
-              << oss.str();
-        } else {
-          PLOG(FATAL) << "futex wait failed for SuspendAllInternal()";
+          if (!thread->IsSuspended()) {
+            oss << std::endl << "Thread not suspended: " << *thread;
+          }
         }
+        LOG(kIsDebugBuild ? ::android::base::FATAL : ::android::base::ERROR)
+            << "Timed out waiting for threads to suspend, waited for "
+            << PrettyDuration(wait_time)
+            << oss.str();
       }  // else re-check pending_threads in the next iteration (this may be a spurious wake-up).
-#else
-      // Spin wait. This is likely to be slow, but on most architecture ART_USE_FUTEXES is set.
-      UNUSED(start_time);
-#endif
     } else {
       CHECK_EQ(cur_val, 0);
       break;
@@ -995,10 +1012,6 @@ Thread* ThreadList::SuspendThreadByPeer(jobject peer,
         }
         const uint64_t total_delay = NanoTime() - start_time;
         if (total_delay >= thread_suspend_timeout_ns_) {
-          ThreadSuspendByPeerWarning(self,
-                                     ::android::base::FATAL,
-                                     "Thread suspension timed out",
-                                     peer);
           if (suspended_thread != nullptr) {
             CHECK_EQ(suspended_thread, thread);
             bool updated = suspended_thread->ModifySuspendCount(soa.Self(),
@@ -1008,7 +1021,6 @@ Thread* ThreadList::SuspendThreadByPeer(jobject peer,
             DCHECK(updated);
           }
           *timed_out = true;
-          return nullptr;
         } else if (sleep_us == 0 &&
             total_delay > static_cast<uint64_t>(kThreadSuspendMaxYieldUs) * 1000) {
           // We have spun for kThreadSuspendMaxYieldUs time, switch to sleeps to prevent
@@ -1017,6 +1029,10 @@ Thread* ThreadList::SuspendThreadByPeer(jobject peer,
         }
       }
       // Release locks and come out of runnable state.
+    }
+    if (*timed_out) {
+      ThreadSuspendByPeerWarning(self, ::android::base::WARNING, "Thread suspension timed out", peer);
+      return nullptr;
     }
     VLOG(threads) << "SuspendThreadByPeer waiting to allow thread chance to suspend";
     ThreadSuspendSleep(sleep_us);

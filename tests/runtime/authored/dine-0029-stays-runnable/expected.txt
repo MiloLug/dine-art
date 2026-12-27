@@ -1,0 +1,4 @@
+stack trace: 0 frames, it still runs: true, logged: true
+pause: it still runs: false, logged: true, waited: true, idle
+another thread runs
+done

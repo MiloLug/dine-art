@@ -14,5 +14,9 @@ dine-0018-default-verifier
 dine-0019-timezone
 dine-0022-app-stop
 dine-0023-same-code
+dine-0029-stays-runnable
+dine-0030-broken-dex
+dine-0031-stack-size
+dine-0032-own-kill
 dine-0036-app-stop-juc
 dine-0040-cached-overflow

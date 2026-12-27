@@ -1,0 +1,48 @@
+pid: halt(143) on "kills"
+Kills: ended
+pid: halt(137) on "kills"
+Kills: ended
+0: halt(143) on "kills"
+Kills: ended
+0: halt(137) on "kills"
+Kills: ended
+group: halt(143) on "kills"
+Kills: ended
+group: halt(137) on "kills"
+Kills: ended
+signal 1: halt(129) on "kills"
+Kills: ended
+signal 2: halt(130) on "kills"
+Kills: ended
+signal 4: halt(132) on "kills"
+Kills: ended
+signal 5: halt(133) on "kills"
+Kills: ended
+signal 6: halt(134) on "kills"
+Kills: ended
+signal 10: halt(138) on "kills"
+Kills: ended
+signal 8: halt(136) on "kills"
+Kills: ended
+signal 11: halt(139) on "kills"
+Kills: ended
+signal 31: halt(159) on "kills"
+Kills: ended
+signal 14: halt(142) on "kills"
+Kills: ended
+signal 24: halt(152) on "kills"
+Kills: ended
+signal 25: halt(153) on "kills"
+Kills: ended
+signal 26: halt(154) on "kills"
+Kills: ended
+signal 27: halt(155) on "kills"
+Kills: ended
+signal 12: halt(140) on "kills"
+Kills: ended
+signal 23: halt(151) on "kills"
+Kills: ended
+Kills: ended [0 sent, 3 sent, 30 sent, 13 sent, 20 sent, 19 sent, 16 sent, 28 sent, kill failed: EINVAL (Invalid argument), kill failed: EINVAL (Invalid argument), last line]
+Kills: ended [kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), last line]
+uncaught: 0
+monitors that nobody will release: 0

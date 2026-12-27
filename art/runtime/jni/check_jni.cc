@@ -279,12 +279,10 @@ class VarArgs {
   };
 };
 
-// Check whether the current thread is attached. This is usually required
-// to be the first check, as ScopedCheck needs a ScopedObjectAccess for
-// checking heap values (and that will fail with unattached threads).
-bool CheckAttachedThread(const char* function_name) {
+// The report for CheckAttachedThread. Out of line: every JNI call has the check.
+NO_INLINE void CallWithBadEnv(const char* function_name, JNIEnv* env_arg) {
   Thread* self = Thread::Current();
-  if (UNLIKELY(self == nullptr)) {
+  if (self == nullptr) {
     // Need to attach this thread for a proper abort to work. We prefer this
     // to get reasonable stacks and environment, rather than relying on
     // tombstoned.
@@ -295,23 +293,39 @@ bool CheckAttachedThread(const char* function_name) {
         "a thread (tid %" PRId64 " is making JNI calls without being attached",
         static_cast<int64_t>(GetTid()));
     Runtime::Current()->GetJavaVM()->JniAbort(function_name, tmp.c_str());
-
-    CHECK_NE(Runtime::Current()->GetJavaVM()->DetachCurrentThread(), JNI_ERR);
-    return false;
+    // Fatal also after the embedder has taken the report.
+    LOG(FATAL) << "JNI call on an unattached thread: " << function_name;
+    UNREACHABLE();
   }
-  return true;
+  Runtime::Current()->GetJavaVM()->JniAbortF(function_name,
+                                             "thread %s using JNIEnv* %p, which is not its own",
+                                             ToStr<Thread>(*self).c_str(),
+                                             env_arg);
+}
+
+// Check whether the current thread is attached. This is usually required
+// to be the first check, as ScopedCheck needs a ScopedObjectAccess for
+// checking heap values (and that will fail with unattached threads).
+// Another thread's env comes before that too, since the access would change that thread's state.
+ALWAYS_INLINE bool CheckAttachedThread(const char* function_name, JNIEnv* env) {
+  Thread* self = Thread::Current();
+  if (LIKELY(self != nullptr && env == self->GetJniEnv())) {
+    return true;
+  }
+  CallWithBadEnv(function_name, env);
+  return false;
 }
 
 // Macro helpers for the above.
 #define CHECK_ATTACHED_THREAD(function_name, fail_val)  \
   do {                                                  \
-    if (!CheckAttachedThread((function_name))) {        \
+    if (!CheckAttachedThread((function_name), env)) {   \
       return fail_val;                                  \
     }                                                   \
   } while (false)
 #define CHECK_ATTACHED_THREAD_VOID(function_name)       \
   do {                                                  \
-    if (!CheckAttachedThread((function_name))) {        \
+    if (!CheckAttachedThread((function_name), env)) {   \
       return;                                           \
     }                                                   \
   } while (false)
@@ -1201,7 +1215,8 @@ class ScopedCheck {
     }
 
     ObjPtr<mirror::Array> a = soa.Decode<mirror::Array>(java_array);
-    if (UNLIKELY(!Runtime::Current()->GetHeap()->IsValidObjectAddress(a.Ptr()))) {
+    if (UNLIKELY(a == nullptr ||
+                 !Runtime::Current()->GetHeap()->IsValidObjectAddress(a.Ptr()))) {
       Runtime::Current()->GetHeap()->DumpSpaces(LOG_STREAM(ERROR));
       AbortF("jarray is an invalid %s: %p (%p)",
              GetIndirectRefKindString(IndirectReferenceTable::GetIndirectRefKind(java_array)),
@@ -1305,18 +1320,8 @@ class ScopedCheck {
     Thread* self = Thread::Current();
     CHECK(self != nullptr);
 
-    // Get the current thread's JNIEnv by going through our TLS pointer.
     JNIEnvExt* threadEnv = self->GetJniEnv();
-
-    // Verify that the current thread is (a) attached and (b) associated with
-    // this particular instance of JNIEnv.
-    if (env != threadEnv) {
-      // Get the thread owning the JNIEnv that's being used.
-      Thread* envThread = reinterpret_cast<JNIEnvExt*>(env)->GetSelf();
-      AbortF("thread %s using JNIEnv* from thread %s",
-             ToStr<Thread>(*self).c_str(), ToStr<Thread>(*envThread).c_str());
-      return false;
-    }
+    DCHECK_EQ(env, threadEnv);  // CheckAttachedThread
 
     // Verify that, if this thread previously made a critical "get" call, we
     // do the corresponding "release" call before we try anything else.
@@ -1324,18 +1329,15 @@ class ScopedCheck {
     case kFlag_CritOkay:    // okay to call this method
       break;
     case kFlag_CritBad:     // not okay to call
-      if (threadEnv->GetCritical() > 0) {
+      if (threadEnv->GetCritical() > 0 && !threadEnv->IsCriticalUseReported()) {
+        // The call is made all the same: refused, it would be missed by the one that it pairs with.
         AbortF("thread %s using JNI after critical get",
                ToStr<Thread>(*self).c_str());
-        return false;
+        threadEnv->SetCriticalUseReported();
       }
       break;
     case kFlag_CritGet:     // this is a "get" call
-      // Don't check here; we allow nested gets.
-      if (threadEnv->GetCritical() == 0) {
-        threadEnv->SetCriticalStartUs(self->GetCpuMicroTime());
-      }
-      threadEnv->SetCritical(threadEnv->GetCritical() + 1);
+      // Don't check here; we allow nested gets. One that succeeds counts (CriticalBegins).
       break;
     case kFlag_CritRelease:  // this is a "release" call
       if (threadEnv->GetCritical() == 0) {
@@ -1350,7 +1352,7 @@ class ScopedCheck {
                        << PrettyDuration(UsToNs(critical_duration_us)) << " on " << *self;
         }
       }
-      threadEnv->SetCritical(threadEnv->GetCritical() - 1);
+      threadEnv->EndCritical();
       break;
     default:
       LOG(FATAL) << "Bad flags (internal error): " << flags_;
@@ -2082,7 +2084,8 @@ class CheckJNI {
       sc.Check(soa, false, "L", &result);
       return result.L;
     }
-    return nullptr;
+    // The frame goes all the same: the thread's outer frames would no longer match their pops.
+    return baseEnv(env)->PopLocalFrame(env, nullptr);
   }
 
   static jobject NewGlobalRef(JNIEnv* env, jobject obj) {
@@ -2431,7 +2434,7 @@ class CheckJNI {
         return result.z;
       }
     }
-    return JNI_ERR;
+    return 0;
   }
 
   static jsize GetStringUTFLength(JNIEnv* env, jstring string) {
@@ -2446,7 +2449,7 @@ class CheckJNI {
         return result.z;
       }
     }
-    return JNI_ERR;
+    return 0;
   }
 
   static const jchar* GetStringChars(JNIEnv* env, jstring string, jboolean* is_copy) {
@@ -2518,7 +2521,7 @@ class CheckJNI {
         return result.z;
       }
     }
-    return JNI_ERR;
+    return 0;
   }
 
   static jobjectArray NewObjectArray(JNIEnv* env, jsize length, jclass element_class,
@@ -2647,11 +2650,11 @@ class CheckJNI {
     ScopedCheck sc(kFlag_Default, __FUNCTION__);
     JniValueType args[2] = {{.E = env}, {.L = obj}};
     if (sc.Check(soa, true, "EL", args)) {
-      if (obj != nullptr) {
-        down_cast<JNIEnvExt*>(env)->RecordMonitorEnter(obj);
-      }
       JniValueType result;
       result.i = baseEnv(env)->MonitorEnter(env, obj);
+      if (result.i == JNI_OK) {
+        down_cast<JNIEnvExt*>(env)->RecordMonitorEnter(obj);
+      }
       if (sc.Check(soa, false, "i", &result)) {
         return result.i;
       }
@@ -2665,14 +2668,16 @@ class CheckJNI {
     ScopedCheck sc(kFlag_ExcepOkay, __FUNCTION__);
     JniValueType args[2] = {{.E = env}, {.L = obj}};
     if (sc.Check(soa, true, "EL", args)) {
-      if (obj != nullptr) {
-        down_cast<JNIEnvExt*>(env)->CheckMonitorRelease(obj);
+      if (obj != nullptr && !down_cast<JNIEnvExt*>(env)->CheckMonitorRelease(obj)) {
+        return JNI_ERR;
       }
       JniValueType result;
       result.i = baseEnv(env)->MonitorExit(env, obj);
       if (sc.Check(soa, false, "i", &result)) {
         return result.i;
       }
+    } else {
+      soa.Env()->MonitorExitRefused();
     }
     return JNI_ERR;
   }
@@ -2685,6 +2690,9 @@ class CheckJNI {
     if (sc.Check(soa, true, "Eap", args)) {
       JniValueType result;
       void* ptr = baseEnv(env)->GetPrimitiveArrayCritical(env, array, is_copy);
+      if (ptr != nullptr) {
+        CriticalBegins(soa);
+      }
       if (ptr != nullptr && soa.ForceCopy()) {
         ptr = GuardedCopy::CreateGuardedPACopy(env, array, is_copy, ptr);
       }
@@ -2700,17 +2708,26 @@ class CheckJNI {
     CHECK_ATTACHED_THREAD_VOID(__FUNCTION__);
     ScopedObjectAccess soa(env);
     ScopedCheck sc(kFlag_CritRelease | kFlag_ExcepOkay, __FUNCTION__);
-    sc.CheckNonNull(carray);
-    JniValueType args[4] = {{.E = env}, {.a = array}, {.p = carray}, {.r = mode}};
-    if (sc.Check(soa, true, "Eapr", args)) {
-      if (soa.ForceCopy()) {
-        carray = GuardedCopy::ReleaseGuardedPACopy(__FUNCTION__, env, array, carray, mode);
-      }
-      baseEnv(env)->ReleasePrimitiveArrayCritical(env, array, carray, mode);
-      JniValueType result;
-      result.V = nullptr;
-      sc.Check(soa, false, "V", &result);
+    if (!sc.CheckNonNull(carray)) {
+      CriticalReleaseFailed(soa, /*counted=*/ false);
+      return;
     }
+    JniValueType args[4] = {{.E = env}, {.a = array}, {.p = carray}, {.r = mode}};
+    if (!sc.Check(soa, true, "Eapr", args)) {
+      CriticalReleaseFailed(soa, /*counted=*/ true);
+      return;
+    }
+    if (soa.ForceCopy()) {
+      carray = GuardedCopy::ReleaseGuardedPACopy(__FUNCTION__, env, array, carray, mode);
+      if (carray == nullptr) {
+        CriticalReleaseFailed(soa, /*counted=*/ true);
+        return;
+      }
+    }
+    baseEnv(env)->ReleasePrimitiveArrayCritical(env, array, carray, mode);
+    JniValueType result;
+    result.V = nullptr;
+    sc.Check(soa, false, "V", &result);
   }
 
   static jobject NewDirectByteBuffer(JNIEnv* env, void* address, jlong capacity) {
@@ -2770,6 +2787,22 @@ class CheckJNI {
 
   static const JNINativeInterface* baseEnv(JNIEnv* env) {
     return reinterpret_cast<JNIEnvExt*>(env)->GetUncheckedFunctions();
+  }
+
+  // The calling thread has got a pointer that it gives back with a critical release.
+  static void CriticalBegins(ScopedObjectAccess& soa) REQUIRES_SHARED(Locks::mutator_lock_) {
+    soa.Env()->BeginCritical();
+  }
+
+  // A critical release ends without the base function. counted: CheckThread has seen it.
+  static void CriticalReleaseFailed(ScopedObjectAccess& soa, bool counted) {
+    JNIEnvExt* env = soa.Env();
+    if (!counted && env->GetCritical() > 0) {
+      env->EndCritical();
+    }
+    if (env->GetCritical() == 0) {
+      env->EnableAllMoves();
+    }
   }
 
   static jobject NewRef(const char* function_name, JNIEnv* env, jobject obj, IndirectRefKind kind) {
@@ -3465,6 +3498,9 @@ class CheckJNI {
             baseEnv(env)->GetStringChars(env, string, is_copy));
         result.p = ptr;
       }
+      if (critical && ptr != nullptr) {
+        CriticalBegins(soa);
+      }
       // TODO: could we be smarter about not copying when local_is_copy?
       if (ptr != nullptr && soa.ForceCopy()) {
         if (utf) {
@@ -3496,27 +3532,32 @@ class CheckJNI {
       flags |= kFlag_CritRelease;
     }
     ScopedCheck sc(flags, function_name);
-    sc.CheckNonNull(chars);
-    bool force_copy_ok = !soa.ForceCopy() || GuardedCopy::Check(function_name, chars, false);
-    if (force_copy_ok && soa.ForceCopy()) {
+    if (!sc.CheckNonNull(chars) ||
+        (soa.ForceCopy() && !GuardedCopy::Check(function_name, chars, false))) {
+      if (critical) {
+        CriticalReleaseFailed(soa, /*counted=*/ false);
+      }
+      return;
+    }
+    if (soa.ForceCopy()) {
       chars = reinterpret_cast<const jchar*>(GuardedCopy::Destroy(const_cast<void*>(chars)));
     }
-    if (force_copy_ok) {
-      JniValueType args[3] = {{.E = env}, {.s = string}, {.p = chars}};
-      if (sc.Check(soa, true, utf ? "Esu" : "Esp", args)) {
-        if (utf) {
-          CHECK(!critical);
-          baseEnv(env)->ReleaseStringUTFChars(env, string, reinterpret_cast<const char*>(chars));
+    JniValueType args[3] = {{.E = env}, {.s = string}, {.p = chars}};
+    if (sc.Check(soa, true, utf ? "Esu" : "Esp", args)) {
+      if (utf) {
+        CHECK(!critical);
+        baseEnv(env)->ReleaseStringUTFChars(env, string, reinterpret_cast<const char*>(chars));
+      } else {
+        if (critical) {
+          baseEnv(env)->ReleaseStringCritical(env, string, reinterpret_cast<const jchar*>(chars));
         } else {
-          if (critical) {
-            baseEnv(env)->ReleaseStringCritical(env, string, reinterpret_cast<const jchar*>(chars));
-          } else {
-            baseEnv(env)->ReleaseStringChars(env, string, reinterpret_cast<const jchar*>(chars));
-          }
+          baseEnv(env)->ReleaseStringChars(env, string, reinterpret_cast<const jchar*>(chars));
         }
-        JniValueType result;
-        sc.Check(soa, false, "V", &result);
       }
+      JniValueType result;
+      sc.Check(soa, false, "V", &result);
+    } else if (critical) {
+      CriticalReleaseFailed(soa, /*counted=*/ true);
     }
   }
 

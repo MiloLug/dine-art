@@ -40,9 +40,9 @@
 
 namespace art {
 
-void CheckReferenceResult(Handle<mirror::Object> o, Thread* self) {
+bool CheckReferenceResult(Handle<mirror::Object> o, Thread* self) {
   if (o == nullptr) {
-    return;
+    return true;
   }
   // Make sure that the result is an instance of the type this method was expected to return.
   ArtMethod* method = self->GetCurrentMethod(nullptr);
@@ -53,7 +53,9 @@ void CheckReferenceResult(Handle<mirror::Object> o, Thread* self) {
                                                "attempt to return an instance of %s from %s",
                                                o->PrettyTypeOf().c_str(),
                                                method->PrettyMethod().c_str());
+    return false;
   }
+  return true;
 }
 
 JValue InvokeProxyInvocationHandler(ScopedObjectAccessAlreadyRunnable& soa,

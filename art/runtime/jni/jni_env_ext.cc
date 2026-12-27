@@ -21,10 +21,13 @@
 
 #include "android-base/stringprintf.h"
 
+#include "app_failure.h"
 #include "base/mutex.h"
 #include "base/to_str.h"
 #include "check_jni.h"
 #include "indirect_reference_table.h"
+#include "gc/heap.h"
+#include "gc_root-inl.h"
 #include "java_vm_ext.h"
 #include "jni_internal.h"
 #include "lock_word.h"
@@ -78,7 +81,8 @@ JNIEnvExt::JNIEnvExt(Thread* self_in, JavaVMExt* vm_in, std::string* error_msg)
       local_ref_cookie_(kIRTFirstSegment),
       locals_(kLocalsInitial, kLocal, IndirectReferenceTable::ResizableCapacity::kYes, error_msg),
       monitors_("monitors", kMonitorsInitial, kMonitorsMax),
-      critical_(0),
+      critical_use_reported_(false),
+      disabled_moves_(0),
       check_jni_(false),
       runtime_deleted_(false) {
   MutexLock mu(Thread::Current(), *Locks::jni_function_table_lock_);
@@ -130,15 +134,34 @@ void JNIEnvExt::DumpReferenceTables(std::ostream& os) {
   monitors_.Dump(os);
 }
 
+// The innermost native method's stack frame, as the call from Java left it; 0 in pure native code.
+static uintptr_t GetNativeFrame(Thread* self) {
+  const ManagedStack* stack = self->GetManagedStack();
+  ArtMethod** quick_frame = stack->GetTopQuickFrame();
+  return quick_frame != nullptr ? reinterpret_cast<uintptr_t>(quick_frame)
+                                : reinterpret_cast<uintptr_t>(stack->GetTopShadowFrame());
+}
+
 void JNIEnvExt::PushFrame(int capacity) {
   DCHECK_GE(locals_.FreeCapacity(), static_cast<size_t>(capacity));
-  stacked_local_ref_cookies_.push_back(local_ref_cookie_);
+  stacked_local_ref_cookies_.emplace_back(GetNativeFrame(self_), local_ref_cookie_);
   local_ref_cookie_ = locals_.GetSegmentState();
+}
+
+bool JNIEnvExt::HasFrame() {
+  const uintptr_t current_frame = GetNativeFrame(self_);
+  auto its = std::find_if(stacked_local_ref_cookies_.rbegin(), stacked_local_ref_cookies_.rend(),
+                          [=](const auto& frame) { return frame.first == current_frame; });
+  if (its == stacked_local_ref_cookies_.rend()) {
+    return false;
+  }
+  stacked_local_ref_cookies_.erase(its.base(), stacked_local_ref_cookies_.end());
+  return true;
 }
 
 void JNIEnvExt::PopFrame() {
   locals_.SetSegmentState(local_ref_cookie_);
-  local_ref_cookie_ = stacked_local_ref_cookies_.back();
+  local_ref_cookie_ = stacked_local_ref_cookies_.back().second;
   stacked_local_ref_cookies_.pop_back();
 }
 
@@ -188,12 +211,11 @@ static uintptr_t GetJavaCallFrame(Thread* self) REQUIRES_SHARED(Locks::mutator_l
 }
 
 void JNIEnvExt::RecordMonitorEnter(jobject obj) {
-  locked_objects_.push_back(std::make_pair(GetJavaCallFrame(self_), obj));
+  locked_objects_.emplace_back(GetJavaCallFrame(self_), self_->DecodeJObject(obj));
 }
 
-static std::string ComputeMonitorDescription(Thread* self,
-                                             jobject obj) REQUIRES_SHARED(Locks::mutator_lock_) {
-  ObjPtr<mirror::Object> o = self->DecodeJObject(obj);
+static std::string ComputeMonitorDescription(Thread* self, ObjPtr<mirror::Object> o)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
   if ((o->GetLockWord(false).GetState() == LockWord::kThinLocked) &&
       Locks::mutator_lock_->IsExclusiveHeld(self)) {
     // Getting the identity hashcode here would result in lock inflation and suspension of the
@@ -209,54 +231,55 @@ static std::string ComputeMonitorDescription(Thread* self,
   }
 }
 
-static void RemoveMonitors(Thread* self,
-                           uintptr_t frame,
-                           ReferenceTable* monitors,
-                           std::vector<std::pair<uintptr_t, jobject>>* locked_objects)
-    REQUIRES_SHARED(Locks::mutator_lock_) {
-  auto kept_end = std::remove_if(
-      locked_objects->begin(),
-      locked_objects->end(),
-      [self, frame, monitors](const std::pair<uintptr_t, jobject>& pair)
-          REQUIRES_SHARED(Locks::mutator_lock_) {
-        if (frame == pair.first) {
-          ObjPtr<mirror::Object> o = self->DecodeJObject(pair.second);
-          monitors->Remove(o);
-          return true;
-        }
-        return false;
-      });
-  locked_objects->erase(kept_end, locked_objects->end());
-}
-
-void JNIEnvExt::CheckMonitorRelease(jobject obj) {
+bool JNIEnvExt::CheckMonitorRelease(jobject obj) {
   uintptr_t current_frame = GetJavaCallFrame(self_);
-  std::pair<uintptr_t, jobject> exact_pair = std::make_pair(current_frame, obj);
-  auto it = std::find(locked_objects_.begin(), locked_objects_.end(), exact_pair);
-  bool will_abort = false;
-  if (it != locked_objects_.end()) {
-    locked_objects_.erase(it);
-  } else {
-    // Check whether this monitor was locked in another JNI "session."
-    ObjPtr<mirror::Object> mirror_obj = self_->DecodeJObject(obj);
-    for (std::pair<uintptr_t, jobject>& pair : locked_objects_) {
-      if (self_->DecodeJObject(pair.second) == mirror_obj) {
-        std::string monitor_descr = ComputeMonitorDescription(self_, pair.second);
-        vm_->JniAbortF("<JNI MonitorExit>",
-                      "Unlocking monitor that wasn't locked here: %s",
-                      monitor_descr.c_str());
-        will_abort = true;
-        break;
+  ObjPtr<mirror::Object> object = self_->DecodeJObject(obj);
+  bool elsewhere = false;
+  for (auto it = locked_objects_.rbegin(); it != locked_objects_.rend(); ++it) {
+    if (it->second.Read() == object) {
+      if (it->first == current_frame) {
+        locked_objects_.erase(std::next(it).base());
+        return true;
       }
+      elsewhere = true;
     }
   }
-
-  // When we abort, also make sure that any locks from the current "session" are removed from
-  // the monitors table, otherwise we may visit local objects in GC during abort (which won't be
-  // valid anymore).
-  if (will_abort) {
-    RemoveMonitors(self_, current_frame, &monitors_, &locked_objects_);
+  if (elsewhere) {
+    // It was locked in another JNI "session."
+    std::string monitor_descr = ComputeMonitorDescription(self_, object);
+    vm_->JniAbortF("<JNI MonitorExit>",
+                  "Unlocking monitor that wasn't locked here: %s",
+                  monitor_descr.c_str());
+    return false;
   }
+  return true;
+}
+
+void JNIEnvExt::BeginCritical() {
+  if (critical_frames_.empty()) {
+    critical_start_us_ = self_->GetCpuMicroTime();
+  }
+  critical_frames_.push_back(GetJavaCallFrame(self_));
+}
+
+void JNIEnvExt::EndCritical() {
+  critical_frames_.pop_back();
+  if (critical_frames_.empty()) {
+    critical_use_reported_ = false;
+  }
+}
+
+void JNIEnvExt::MonitorExitRefused() {
+  if (!app_failure::Survives(self_) || self_->GetEmbedderTag() != nullptr ||
+      monitors_.Size() == 0) {
+    return;
+  }
+  if (check_jni_ && GetJavaCallFrame(self_) != 0) {
+    return;  // CheckNoHeldMonitors
+  }
+  std::string name;
+  self_->GetThreadName(name);
+  LOG(FATAL) << "JNI ERROR: thread " << name << " of no app can't exit a monitor that it entered";
 }
 
 void JNIEnvExt::CheckNoHeldMonitors() {
@@ -266,27 +289,81 @@ void JNIEnvExt::CheckNoHeldMonitors() {
   // to this call - this signals that there are unlocked monitors.
   if (!locked_objects_.empty()) {
     uintptr_t current_frame = GetJavaCallFrame(self_);
-    std::pair<uintptr_t, jobject>& pair = locked_objects_[locked_objects_.size() - 1];
-    if (pair.first == current_frame) {
-      std::string monitor_descr = ComputeMonitorDescription(self_, pair.second);
+    if (locked_objects_.back().first == current_frame) {
+      std::string monitor_descr =
+          ComputeMonitorDescription(self_, locked_objects_.back().second.Read());
       vm_->JniAbortF("<JNI End>",
                     "Still holding a locked object on JNI end: %s",
                     monitor_descr.c_str());
-      // When we abort, also make sure that any locks from the current "session" are removed from
-      // the monitors table, otherwise we may visit local objects in GC during abort.
-      RemoveMonitors(self_, current_frame, &monitors_, &locked_objects_);
+      ExitMonitors(current_frame);
     } else if (kIsDebugBuild) {
       // Make sure there are really no other entries and our checking worked as expected.
-      for (std::pair<uintptr_t, jobject>& check_pair : locked_objects_) {
+      for (const auto& check_pair : locked_objects_) {
         CHECK_NE(check_pair.first, current_frame);
       }
     }
   }
   // Ensure critical locks aren't held when returning to Java.
-  if (critical_ > 0) {
+  if (!critical_frames_.empty() && critical_frames_.back() == GetJavaCallFrame(self_)) {
     vm_->JniAbortF("<JNI End>",
                   "Critical lock held when returning to Java on thread %s",
                   ToStr<Thread>(*self_).c_str());
+    const uintptr_t current_frame = critical_frames_.back();
+    while (!critical_frames_.empty() && critical_frames_.back() == current_frame) {
+      EndCritical();
+    }
+  }
+  // A native method further out may still have a pointer.
+  if (critical_frames_.empty()) {
+    EnableAllMoves();
+  }
+}
+
+void JNIEnvExt::ExitMonitors(uintptr_t frame) NO_THREAD_SAFETY_ANALYSIS {
+  while (!locked_objects_.empty() && locked_objects_.back().first == frame) {
+    ObjPtr<mirror::Object> object = locked_objects_.back().second.Read();
+    locked_objects_.pop_back();
+    monitors_.Remove(object);
+    if (self_->HoldsLock(object)) {
+      object->MonitorExit(self_);
+    }
+  }
+}
+
+void JNIEnvExt::VisitLockedObjectRoots(RootVisitor* visitor, const RootInfo& root_info) {
+  for (auto& pair : locked_objects_) {
+    pair.second.VisitRoot(visitor, root_info);
+  }
+}
+
+void JNIEnvExt::DisableMoves() {
+  ++disabled_moves_;
+  gc::Heap* heap = Runtime::Current()->GetHeap();
+  if (!kUseReadBarrier) {
+    heap->IncrementDisableMovingGC(self_);
+  } else {
+    // For the CC collector, we only need to wait for the thread flip rather than the whole GC
+    // to occur thanks to the to-space invariant.
+    heap->IncrementDisableThreadFlip(self_);
+  }
+}
+
+void JNIEnvExt::EnableMoves() {
+  if (disabled_moves_ == 0) {
+    return;
+  }
+  --disabled_moves_;
+  gc::Heap* heap = Runtime::Current()->GetHeap();
+  if (!kUseReadBarrier) {
+    heap->DecrementDisableMovingGC(self_);
+  } else {
+    heap->DecrementDisableThreadFlip(self_);
+  }
+}
+
+void JNIEnvExt::EnableAllMoves() {
+  while (disabled_moves_ != 0) {
+    EnableMoves();
   }
 }
 

@@ -182,7 +182,9 @@ static mirror::Object* JniMethodEndWithReferenceHandleResult(jobject result,
     // CheckReferenceResult can resolve types.
     StackHandleScope<1> hs(self);
     HandleWrapperObjPtr<mirror::Object> h_obj(hs.NewHandleWrapper(&o));
-    CheckReferenceResult(h_obj, self);
+    if (!CheckReferenceResult(h_obj, self)) {
+      h_obj.Assign(nullptr);
+    }
   }
   VerifyObject(o);
   return o.Ptr();

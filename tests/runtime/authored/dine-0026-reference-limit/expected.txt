@@ -1,0 +1,56 @@
+hook set: true
+global references, CheckJNI on
+  Leaks: [at the limit], counted 51200, no hook call
+  one more: 1 threads left [at the limit], hook: references of Leaks: JNI global reference table: more than 51200 entries of one app
+  a second one: 1 threads left [], no hook call
+  stopped: 0 threads left, no hook call
+  while the hook's call lasts: the second thread goes on: true [], 2 threads
+  after it: 0 threads left, hook: references of Leaks: JNI global reference table: more than 51200 entries of one app
+  deleted by two: 0 threads left [filled it twice], counted 51200, no hook call
+  deleted by nobody's thread: true
+  of no app: 51300, no hook call
+  in the holes below: true
+  a native loop: ended, refused past twice the limit: true, hook: references of NativeLoop: JNI global reference table: more than 51200 entries of one app
+weak global references, CheckJNI on
+  Leaks: [at the limit], counted 51200, no hook call
+  one more: 1 threads left [at the limit], hook: references of Leaks: JNI weak global reference table: more than 51200 entries of one app
+  a second one: 1 threads left [], no hook call
+  stopped: 0 threads left, no hook call
+  while the hook's call lasts: the second thread goes on: true [], 2 threads
+  after it: 0 threads left, hook: references of Leaks: JNI weak global reference table: more than 51200 entries of one app
+  deleted by two: 0 threads left [filled it twice], counted 51200, no hook call
+  deleted by nobody's thread: true
+  of no app: 51300, no hook call
+  in the holes below: true
+  a native loop: ended, refused past twice the limit: true, hook: references of NativeLoop: JNI weak global reference table: more than 51200 entries of one app
+  loads code at the limit: 0 threads left, hook: references of LoadsCode: JNI weak global reference table: more than 51200 entries of one app
+a GC at the limit: 0 threads left [collected], no hook call
+global references, CheckJNI off
+  Leaks: [at the limit], counted 51200, no hook call
+  one more: 1 threads left [at the limit], hook: references of Leaks: JNI global reference table: more than 51200 entries of one app
+  a second one: 1 threads left [], no hook call
+  stopped: 0 threads left, no hook call
+  while the hook's call lasts: the second thread goes on: true [], 2 threads
+  after it: 0 threads left, hook: references of Leaks: JNI global reference table: more than 51200 entries of one app
+  deleted by two: 0 threads left [filled it twice], counted 51200, no hook call
+  deleted by nobody's thread: true
+  of no app: 51300, no hook call
+  in the holes below: true
+  a native loop: ended, refused past twice the limit: true, hook: references of NativeLoop: JNI global reference table: more than 51200 entries of one app
+weak global references, CheckJNI off
+  Leaks: [at the limit], counted 51200, no hook call
+  one more: 1 threads left [at the limit], hook: references of Leaks: JNI weak global reference table: more than 51200 entries of one app
+  a second one: 1 threads left [], no hook call
+  stopped: 0 threads left, no hook call
+  while the hook's call lasts: the second thread goes on: true [], 2 threads
+  after it: 0 threads left, hook: references of Leaks: JNI weak global reference table: more than 51200 entries of one app
+  deleted by two: 0 threads left [filled it twice], counted 51200, no hook call
+  deleted by nobody's thread: true
+  of no app: 51300, no hook call
+  in the holes below: true
+  a native loop: ended, refused past twice the limit: true, hook: references of NativeLoop: JNI weak global reference table: more than 51200 entries of one app
+  loads code at the limit: 0 threads left, hook: references of LoadsCode: JNI weak global reference table: more than 51200 entries of one app
+a GC at the limit: 0 threads left [collected], no hook call
+Works: ended
+uncaught: 0
+monitors that nobody will release: 0

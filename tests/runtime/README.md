@@ -39,9 +39,11 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     the stop logs. What an embedder does with runs of apps, `Embedder`, `Probe` and
     `embedder.{h,cc}`, lies in 0022; another test takes them in its `build` and names them in its
     `build-inputs`.
+  - What a failure hook (`art_set_failure_hook`) gets: `Failures` and `failures.{h,cc}` in
+    `dine-0026-reference-limit`, taken by `dine-0027-jni-errors` and `dine-0028-no-one-process` too.
   - `dine-0033-app-exit`, `dine-0034-app-exit-one-app`, `dine-0035-app-cleanup`: `art_set_app_hooks`
-    through `Hooks.java` and `hooks.{h,cc}` of 0033. What ends a process runs in a VM of its own
-    (`Hooks.Child`), and so does each group of 0035: `-Donly=<name>` runs one.
+    through `Hooks.java` and `hooks.{h,cc}` of 0033, as in `dine-0032-own-kill`. What ends a process
+    runs in a VM of its own (`Hooks.Child`), and so does each group of 0035: `-Donly=<name>` runs one.
   - `dine-0024-shared-initializers` says NEW for a boot class whose initializer may call an app:
     its `info.txt` says what to do with one.
   - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
@@ -55,7 +57,7 @@ Current result (2026-12-26, 874 tests): **608 pass**, 20 expected failures, 246 
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`, with its `-ex.jar` if it has one)
 and what `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011,
-0013 to 0015, 0017 to 0019, 0022, 0023, 0036 and 0040 (0003 and 0017 only with `--network`).
+0013 to 0015, 0017 to 0019, 0022, 0023, 0029 to 0032, 0036 and 0040 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
@@ -70,10 +72,13 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   a newline.
 - JNI code is linked into Dine's dev builds through the superproject's `native/dev/runtimetests`
   (that of `dine-0002-jni-args`, `dine-0018-default-verifier`, `dine-0022-app-stop`,
-  `dine-0023-same-code` and `dine-0036-app-stop-juc` is).
+  `dine-0023-same-code`, `dine-0029-stays-runnable`, `dine-0032-own-kill` and
+  `dine-0036-app-stop-juc` is).
   `dine-0005-embedder-tag`, `dine-0007-native-libs` and `dine-0021-app-runs` have JNI code of their
   own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
   :=general-todo::TOOL-14=:).
+- `dine-0026-reference-limit` and `dine-0027-jni-errors` turn CheckJNI off and on through a class of
+  ART's own, and `dine-0028-no-one-process` starts more `dalvikvm`s: Linux-only.
 - `dine-0024-shared-initializers` scans the boot jars with `dexdump` and `dine-0025-no-shared-initializers`
   needs a VM without `-Xone-process`: Linux-only.
 - `dine-0037-app-pools` and `dine-0038-app-channels` use `java.nio.file` and asynchronous channels, whose

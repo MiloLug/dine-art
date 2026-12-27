@@ -1,0 +1,81 @@
+pid: halt(143) on "kills"
+Kills: ended
+pid: halt(137) on "kills"
+Kills: ended
+0: halt(143) on "kills"
+Kills: ended
+0: halt(137) on "kills"
+Kills: ended
+group: halt(143) on "kills"
+Kills: ended
+group: halt(137) on "kills"
+Kills: ended
+signal 1: halt(129) on "kills"
+Kills: ended
+signal 2: halt(130) on "kills"
+Kills: ended
+signal 4: halt(132) on "kills"
+Kills: ended
+signal 5: halt(133) on "kills"
+Kills: ended
+signal 6: halt(134) on "kills"
+Kills: ended
+signal 7: halt(135) on "kills"
+Kills: ended
+signal 8: halt(136) on "kills"
+Kills: ended
+signal 11: halt(139) on "kills"
+Kills: ended
+signal 12: halt(140) on "kills"
+Kills: ended
+signal 14: halt(142) on "kills"
+Kills: ended
+signal 24: halt(152) on "kills"
+Kills: ended
+signal 25: halt(153) on "kills"
+Kills: ended
+signal 26: halt(154) on "kills"
+Kills: ended
+signal 27: halt(155) on "kills"
+Kills: ended
+signal 31: halt(159) on "kills"
+Kills: ended
+signal 29: halt(157) on "kills"
+Kills: ended
+Kills: ended [0 sent, 3 sent, 10 sent, 13 sent, 17 sent, 18 sent, 23 sent, 28 sent, kill failed: EINVAL (Invalid argument), kill failed: EINVAL (Invalid argument), last line]
+Kills: ended [kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), last line]
+a thread's id: halt(143) on "kills"
+Kills: ended
+signal 16: halt(144) on "kills"
+Kills: ended
+signal 30: halt(158) on "kills"
+Kills: ended
+signal 34: halt(162) on "kills"
+Kills: ended
+signal 64: halt(192) on "kills"
+Kills: ended
+Kills: ended [0 sent, 3 sent, 10 sent, 13 sent, 17 sent, 18 sent, 23 sent, 28 sent, kill failed: EINVAL (Invalid argument), kill failed: EINVAL (Invalid argument), last line]
+Kills: ended [0 sent, 3 sent, 10 sent, 13 sent, 17 sent, 18 sent, 23 sent, 28 sent, kill failed: EINVAL (Invalid argument), kill failed: EINVAL (Invalid argument), last line]
+another process, ShdPnd: 0000000000000000
+another process, SigBlk: 0000000000001204
+disk use that a strict policy sees: 0
+Kills: ended [15 sent, last line]
+another process: 143
+VM of no app
+  exit status: 143
+VM no exit hook
+  exit status: 143
+VM one app
+  exit status: 143
+VM to all
+  all: halt(143) on "kills"
+  Kills: ended
+  all: halt(137) on "kills"
+  Kills: ended
+  Kills: ended [0 sent, 3 sent, 10 sent, 13 sent, 17 sent, 18 sent, 23 sent, 28 sent, kill failed: EINVAL (Invalid argument), kill failed: EINVAL (Invalid argument), last line]
+  Kills: ended [kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), kill failed: EPERM (Operation not permitted), last line]
+  another process, ShdPnd: 0000000000000000
+  another process, SigBlk: 0000000000001204
+  exit status: 143
+uncaught: 0
+monitors that nobody will release: 0

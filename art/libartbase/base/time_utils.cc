@@ -28,6 +28,7 @@
 
 #if defined(__APPLE__)
 #include <sys/time.h>
+#include <time.h>
 #endif
 
 namespace art {
@@ -149,6 +150,8 @@ uint64_t MilliTime() {
   timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000) + now.tv_nsec / UINT64_C(1000000);
+#elif defined(__APPLE__)
+  return NanoTime() / UINT64_C(1000000);
 #else
   timeval now;
   GetTimeOfDay(&now, nullptr);
@@ -161,6 +164,8 @@ uint64_t MicroTime() {
   timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000) + now.tv_nsec / UINT64_C(1000);
+#elif defined(__APPLE__)
+  return NanoTime() / UINT64_C(1000);
 #else
   timeval now;
   GetTimeOfDay(&now, nullptr);
@@ -173,6 +178,9 @@ uint64_t NanoTime() {
   timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+#elif defined(__APPLE__)
+  // The clock of System.nanoTime. Like Linux's CLOCK_MONOTONIC it stops while the device sleeps.
+  return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 #else
   timeval now;
   GetTimeOfDay(&now, nullptr);

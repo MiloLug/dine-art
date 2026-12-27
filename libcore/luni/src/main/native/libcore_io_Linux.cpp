@@ -1782,7 +1782,7 @@ static jboolean Linux_isatty(JNIEnv* env, jobject, jobject javaFd) {
     return TEMP_FAILURE_RETRY(isatty(fd)) == 1;
 }
 
-static void Linux_kill(JNIEnv* env, jobject, jint pid, jint sig) {
+static void Linux_killNative(JNIEnv* env, jobject, jint pid, jint sig) {
     throwIfMinusOne(env, "kill", TEMP_FAILURE_RETRY(kill(pid, sig)));
 }
 
@@ -2630,7 +2630,7 @@ static JNINativeMethod gMethods[] = {
     NATIVE_METHOD(Linux, ioctlInt, "(Ljava/io/FileDescriptor;ILandroid/util/MutableInt;)I"),
     NATIVE_METHOD(Linux, ioctlMTU, "(Ljava/io/FileDescriptor;Ljava/lang/String;)I"),
     NATIVE_METHOD(Linux, isatty, "(Ljava/io/FileDescriptor;)Z"),
-    NATIVE_METHOD(Linux, kill, "(II)V"),
+    NATIVE_METHOD(Linux, killNative, "(II)V"),
     NATIVE_METHOD(Linux, lchown, "(Ljava/lang/String;II)V"),
     NATIVE_METHOD(Linux, link, "(Ljava/lang/String;Ljava/lang/String;)V"),
     NATIVE_METHOD(Linux, listen, "(Ljava/io/FileDescriptor;I)V"),

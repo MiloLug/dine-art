@@ -71,6 +71,10 @@ bool StartKicks();
 // shared class is on the stack: a failed one would break the class for every app.
 void StopCurrentThread(Thread* self) REQUIRES(!Locks::mutator_lock_);
 
+// The marking alone. It never waits, so the caller may hold locks above its wait mutex; such an
+// initializer holds the thread back until its end.
+void MarkCurrentThread(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+
 // Marks the calling thread, one of no app that works for a run that has ended: each app frame ends
 // before its first instruction. Nothing kicks it.
 void RunNoAppCode(Thread* self) REQUIRES(!Locks::mutator_lock_);

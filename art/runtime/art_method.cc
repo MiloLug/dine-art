@@ -101,8 +101,7 @@ ArtMethod* ArtMethod::GetSingleImplementation(PointerSize pointer_size) {
 ArtMethod* ArtMethod::FromReflectedMethod(const ScopedObjectAccessAlreadyRunnable& soa,
                                           jobject jlr_method) {
   ObjPtr<mirror::Executable> executable = soa.Decode<mirror::Executable>(jlr_method);
-  DCHECK(executable != nullptr);
-  return executable->GetArtMethod();
+  return executable == nullptr ? nullptr : executable->GetArtMethod();
 }
 
 ObjPtr<mirror::DexCache> ArtMethod::GetObsoleteDexCache() {

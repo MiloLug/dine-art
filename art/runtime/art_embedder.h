@@ -97,6 +97,28 @@ struct art_app_hooks {
 /* Before the first app; the struct is copied. */
 void art_set_app_hooks(const struct art_app_hooks *hooks);
 
+/* An error that ART finds in what an app does: a JNI call used wrongly, or more than 51200 live
+ * global or weak global JNI references of one run. Exits and uncaught exceptions go to art_app_hooks
+ * alone. */
+enum art_failure { ART_FAILURE_JNI, ART_FAILURE_REFERENCES };
+
+/* summary: one line. details: the message whole, then the thread's Java stack. They and thread, its
+ * name, are valid during the call. tag: the run whose thread fails, which ends as by
+ * art_stop_current_thread; the embedder ends the run's other threads (art_stop_app). NULL for a
+ * thread of no app: it goes on, its failed JNI call gave 0, and it may fail again and again. After
+ * the hook the process ends for a call on a thread that isn't attached to the VM, which only CheckJNI
+ * finds, and for a thread of no app that would keep a JNI monitor for good. A present limit until
+ * :=multi-app::MA4=: frees an ended run's references: about 20 runs that leak up to their limit fill
+ * the tables that all share, and that ends the process without the hook.
+ * Called on the failing thread, which may hold locks of ART: only record the failure and wake another
+ * thread, no call into the VM and no wait. */
+typedef void (*art_failure_hook)(enum art_failure kind, void *tag, const char *thread,
+                                 const char *summary, const char *details);
+
+/* Once, before the first app. False without -Xone-process: there, as without a hook, such an error
+ * ends the process. */
+bool art_set_failure_hook(art_failure_hook hook);
+
 /* The Java_* names the native library (its file's stem: "javacore" for libjavacore.so) may
  * resolve, replacing an earlier list; names are copied. Any time, also before the VM. On Apple,
  * where every library is the app's image, a library without a list resolves none. */

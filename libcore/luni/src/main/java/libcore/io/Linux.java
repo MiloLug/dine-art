@@ -38,12 +38,15 @@ import android.util.MutableInt;
 import android.util.MutableLong;
 import java.io.FileDescriptor;
 import java.io.InterruptedIOException;
+import java.lang.ref.CleanupDomain;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.nio.NioUtils;
+
+import static android.system.OsConstants.*;
 
 public final class Linux implements Os {
     Linux() { }
@@ -110,7 +113,47 @@ public final class Linux implements Os {
     public native int ioctlInt(FileDescriptor fd, int cmd, MutableInt arg) throws ErrnoException;
     public native int ioctlMTU(FileDescriptor fd, String interfaceName) throws ErrnoException;
     public native boolean isatty(FileDescriptor fd);
-    public native void kill(int pid, int signal) throws ErrnoException;
+    public void kill(int pid, int signal) throws ErrnoException {
+        if (CleanupDomain.ONE_PROCESS && isOwnProcess(pid)) {
+            if (Thread.currentCleanupDomain() != null) {
+                if (stopsProcess(signal)) {
+                    // The process is every app's. An app can't be stopped alone yet: :=ART-68=:.
+                    throw new ErrnoException("kill", EPERM);
+                }
+                if (!sparesProcess(signal)) {
+                    Runtime.getRuntime().halt(128 + signal);
+                }
+            }
+            pid = getpid(); // -1 and the group have processes of the host
+        }
+        killNative(pid, signal);
+    }
+    private native void killNative(int pid, int signal) throws ErrnoException;
+
+    private boolean isOwnProcess(int pid) {
+        return pid == 0 || pid == -1 || pid == getpid() || pid == -getpgid(0)
+                || isThread(pid); // Linux takes a thread's id too
+    }
+
+    private boolean isThread(int tid) {
+        try {
+            return access("/proc/self/task/" + tid, F_OK);
+        } catch (ErrnoException e) {
+            return false;
+        }
+    }
+
+    private static boolean stopsProcess(int signal) {
+        return signal == SIGSTOP || signal == SIGTSTP || signal == SIGTTIN || signal == SIGTTOU;
+    }
+
+    // What is no signal, does nothing by default, or is ART's: it blocks or ignores SIGPIPE, and its
+    // signal catcher takes SIGQUIT and SIGUSR1. A constant that the platform lacks is 0.
+    private static boolean sparesProcess(int signal) {
+        return signal <= 0 || signal > Math.max(31, SIGRTMAX) || signal == SIGCHLD || signal == SIGCONT
+                || signal == SIGURG || signal == SIGWINCH || signal == SIGPIPE || signal == SIGQUIT
+                || signal == SIGUSR1;
+    }
     public native void lchown(String path, int uid, int gid) throws ErrnoException;
     public native void link(String oldPath, String newPath) throws ErrnoException;
     public native void listen(FileDescriptor fd, int backlog) throws ErrnoException;

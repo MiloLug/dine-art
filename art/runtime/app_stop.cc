@@ -411,7 +411,7 @@ void Decide(Thread* self, Thread* thread, const std::vector<mirror::Object*>& sh
   JavaVMExt* vm = Runtime::Current()->GetJavaVM();
   std::vector<jobject> held;
   for (mirror::Object* object : shared) {
-    held.push_back(vm->AddGlobalRef(self, object));
+    held.push_back(vm->AddOwnGlobalRef(self, object));
   }
   StopState* state = thread->GetStopState();
   {
@@ -1066,8 +1066,8 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
           if (state->handled_blocker != nullptr) {
             to_delete.push_back(state->handled_blocker);
           }
-          state->handled_blocker = vm->AddGlobalRef(self, blocker);
-          helpers.emplace_back(new Helper{run->tag, vm->AddGlobalRef(self, peer)});
+          state->handled_blocker = vm->AddOwnGlobalRef(self, blocker);
+          helpers.emplace_back(new Helper{run->tag, vm->AddOwnGlobalRef(self, peer)});
         }
       }
     }
@@ -1287,17 +1287,21 @@ void StopRun(Thread* self, void* tag, const std::string& name) {
   all->changed.Broadcast(self);
 }
 
+void MarkCurrentThread(Thread* self) {
+  {
+    MutexLock mu(self, *self->GetWaitMutex());
+    self->GetStopState()->monitors_count = false;
+  }
+  self->MarkAsStopping();
+  Decide(self, self, {});
+}
+
 void StopCurrentThread(Thread* self) {
   Runtime::Current()->SetAsyncExceptionsThrown();
   bool in_initializer;
   {
     ScopedObjectAccess soa(self);
-    {
-      MutexLock mu(self, *self->GetWaitMutex());
-      self->GetStopState()->monitors_count = false;
-    }
-    self->MarkAsStopping();
-    Decide(self, self, {});
+    MarkCurrentThread(self);
     in_initializer = self->GetStopState()->shared_initializers != 0;
   }
   while (in_initializer) {

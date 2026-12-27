@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include <iosfwd>
+#include <functional>
 #include <limits>
 #include <string>
 
@@ -279,11 +280,18 @@ class IndirectReferenceTable {
   // Returns "false" if nothing was removed.
   bool Remove(IRTSegmentState previous_state, IndirectRef iref);
 
+  // Whether iref, which Remove has refused, is an earlier reference of an entry that is in use again.
+  bool IsStale(IRTSegmentState previous_state, IndirectRef iref) const;
+
   void AssertEmpty() REQUIRES_SHARED(Locks::mutator_lock_);
 
   void Dump(std::ostream& os) const
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::alloc_tracker_lock_);
+
+  // How many of the entries whose index matches there are of each class.
+  void DumpSummary(std::ostream& os, const std::function<bool(uint32_t)>& matches) const
+      REQUIRES_SHARED(Locks::mutator_lock_);
 
   // Return the #of entries in the entire table.  This includes holes, and
   // so may be larger than the actual number of "live" entries.
@@ -331,6 +339,11 @@ class IndirectReferenceTable {
     return DecodeIndirectRefKind(reinterpret_cast<uintptr_t>(iref));
   }
 
+  // Extract the table index from an indirect reference.
+  ALWAYS_INLINE static uint32_t ExtractIndex(IndirectRef iref) {
+    return DecodeIndex(reinterpret_cast<uintptr_t>(iref));
+  }
+
  private:
   static constexpr size_t kSerialBits = MinimumBitsToStore(kIRTPrevCount);
   static constexpr uint32_t kShiftedSerialMask = (1u << kSerialBits) - 1;
@@ -370,11 +383,6 @@ class IndirectReferenceTable {
 
   static void ConstexprChecks();
 
-  // Extract the table index from an indirect reference.
-  ALWAYS_INLINE static uint32_t ExtractIndex(IndirectRef iref) {
-    return DecodeIndex(reinterpret_cast<uintptr_t>(iref));
-  }
-
   IndirectRef ToIndirectRef(uint32_t table_index) const {
     DCHECK_LT(table_index, max_entries_);
     uint32_t serial = table_[table_index].GetSerial();
@@ -386,7 +394,8 @@ class IndirectReferenceTable {
 
   void RecoverHoles(IRTSegmentState from);
 
-  // Abort if check_jni is not enabled. Otherwise, just log as an error.
+  // Abort if check_jni is not enabled and the thread's app can't end alone. Otherwise, just log as
+  // an error: the caller, which may hold the table's lock, reports.
   static void AbortIfNoCheckJNI(const std::string& msg);
 
   /* extra debugging checks */
@@ -411,6 +420,8 @@ class IndirectReferenceTable {
   // file.
   // TODO: Consider other data structures for compact tables, e.g., free lists.
   size_t current_num_holes_;
+  // No hole is above this index. Valid when current_num_holes_ is.
+  size_t hole_scan_start_;
   IRTSegmentState last_known_previous_state_;
 
   // Whether the table's capacity may be resized. As there are no locks used, it is the caller's

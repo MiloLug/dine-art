@@ -444,7 +444,9 @@ std::unique_ptr<const DexFile> ArtDexFileLoader::OpenOneDexFileFromZip(
                                                  error_msg,
                                                  nullptr,
                                                  &verify_result);
-  dex_file->SetContainer(std::make_unique<MemMapContainer>(std::move(map)));
+  if (dex_file != nullptr) {
+    dex_file->SetContainer(std::make_unique<MemMapContainer>(std::move(map)));
+  }
   if (dex_file != nullptr && dex_file->IsCompactDexFile()) {
     *error_msg = StringPrintf("Opening CompactDex file '%s' is only supported from vdex files",
                               location.c_str());

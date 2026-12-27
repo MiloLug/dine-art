@@ -1,0 +1,3 @@
+dine-art/libnativehelper/include/nativehelper
+$DINE_LINUX_PREFIX/lib/art/libart.so
+dine-art/art/runtime/app_stop_check.h

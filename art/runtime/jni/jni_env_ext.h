@@ -96,12 +96,13 @@ class JNIEnvExt : public JNIEnv {
   }
 
   Thread* GetSelf() const { return self_; }
-  uint32_t GetCritical() const { return critical_; }
-  void SetCritical(uint32_t new_critical) { critical_ = new_critical; }
+  // The critical pointers that the thread has.
+  size_t GetCritical() const { return critical_frames_.size(); }
+  bool IsCriticalUseReported() const { return critical_use_reported_; }
+  void SetCriticalUseReported() { critical_use_reported_ = true; }
   uint64_t GetCriticalStartUs() const { return critical_start_us_; }
-  void SetCriticalStartUs(uint64_t new_critical_start_us) {
-    critical_start_us_ = new_critical_start_us;
-  }
+  void BeginCritical() REQUIRES_SHARED(Locks::mutator_lock_);
+  void EndCritical();
   const JNINativeInterface* GetUncheckedFunctions() const {
     return unchecked_functions_;
   }
@@ -117,16 +118,38 @@ class JNIEnvExt : public JNIEnv {
   // Record locking of a monitor.
   void RecordMonitorEnter(jobject obj) REQUIRES_SHARED(Locks::mutator_lock_);
 
-  // Check the release, that is, that the release is performed in the same JNI "segment."
-  void CheckMonitorRelease(jobject obj) REQUIRES_SHARED(Locks::mutator_lock_);
+  // Check the release, that is, that the release is performed in the same JNI "segment." False
+  // when it isn't: the caller doesn't release.
+  bool CheckMonitorRelease(jobject obj) REQUIRES_SHARED(Locks::mutator_lock_);
 
-  // Check that no monitors are held that have been acquired in this JNI "segment."
+  // After the report of a MonitorExit that did nothing: ends the process if the thread would go on
+  // with the monitor for good.
+  void MonitorExitRefused() REQUIRES_SHARED(Locks::mutator_lock_);
+
+  // Whether the innermost native method has a frame for PopFrame. Drops those that the methods it
+  // called left behind. A limit: one left by an ended method counts as the innermost's own when both
+  // methods' stack frames have the same address.
+  bool HasFrame() REQUIRES_SHARED(Locks::mutator_lock_);
+
+  // Check that no monitors are held that have been acquired in this JNI "segment," and no critical
+  // pointer. Those that are get released.
   void CheckNoHeldMonitors() REQUIRES_SHARED(Locks::mutator_lock_);
 
   void VisitMonitorRoots(RootVisitor* visitor, const RootInfo& root_info)
       REQUIRES_SHARED(Locks::mutator_lock_) {
     monitors_.VisitRoots(visitor, root_info);
   }
+
+  void VisitLockedObjectRoots(RootVisitor* visitor, const RootInfo& root_info)
+      REQUIRES_SHARED(Locks::mutator_lock_);
+
+  // A critical get and release of an object that the GC could move. More releases than gets do
+  // nothing.
+  void DisableMoves() REQUIRES_SHARED(Locks::mutator_lock_);
+  void EnableMoves();
+
+  // For the gets that the thread never releases.
+  void EnableAllMoves();
 
   // Set the functions to the runtime shutdown functions.
   void SetFunctionsToRuntimeShutdownFunctions();
@@ -158,6 +181,9 @@ class JNIEnvExt : public JNIEnv {
   JNIEnvExt(Thread* self, JavaVMExt* vm, std::string* error_msg)
       REQUIRES(!Locks::jni_function_table_lock_);
 
+  // Exits the monitors that this JNI "segment" has acquired.
+  void ExitMonitors(uintptr_t frame) REQUIRES_SHARED(Locks::mutator_lock_);
+
   // Link to Thread::Current().
   Thread* const self_;
 
@@ -170,10 +196,11 @@ class JNIEnvExt : public JNIEnv {
   // JNI local references.
   IndirectReferenceTable locals_ GUARDED_BY(Locks::mutator_lock_);
 
-  // Stack of cookies corresponding to PushLocalFrame/PopLocalFrame calls.
+  // Stack of cookies corresponding to PushLocalFrame/PopLocalFrame calls, each with the stack frame
+  // of its native method.
   // TODO: to avoid leaks (and bugs), we need to clear this vector on entry (or return)
   // to a native method.
-  std::vector<IRTSegmentState> stacked_local_ref_cookies_;
+  std::vector<std::pair<uintptr_t, IRTSegmentState>> stacked_local_ref_cookies_;
 
   // Entered JNI monitors, for bulk exit on thread detach.
   ReferenceTable monitors_;
@@ -184,14 +211,21 @@ class JNIEnvExt : public JNIEnv {
   // All locked objects, with the (Java caller) stack frame that locked them. Used in CheckJNI
   // to ensure that only monitors locked in this native frame are being unlocked, and that at
   // the end all are unlocked.
-  std::vector<std::pair<uintptr_t, jobject>> locked_objects_;
+  std::vector<std::pair<uintptr_t, GcRoot<mirror::Object>>> locked_objects_;
 
   // Start time of "critical" JNI calls to ensure that their use doesn't
   // excessively block the VM with CheckJNI.
   uint64_t critical_start_us_;
 
-  // How many nested "critical" JNI calls are we in? Used by CheckJNI to ensure that criticals are
-  uint32_t critical_;
+  // Used by CheckJNI: for each critical pointer that the thread has, the Java caller of the native
+  // method that got it, as in locked_objects_.
+  std::vector<uintptr_t> critical_frames_;
+
+  // Whether CheckJNI has reported a call in this critical region: once is enough.
+  bool critical_use_reported_;
+
+  // How many times this thread has disabled the moving GC, with CheckJNI and without.
+  uint32_t disabled_moves_;
 
   // Frequently-accessed fields cached from JavaVM.
   bool check_jni_;

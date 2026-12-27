@@ -1,0 +1,1 @@
+Class loaders on an archive whose dex file is broken: an exception each, and a good one still loads.

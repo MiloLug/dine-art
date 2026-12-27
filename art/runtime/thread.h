@@ -86,6 +86,7 @@ class ClassLinker;
 class Closure;
 class Context;
 struct DebugInvokeReq;
+struct ReferenceOwner;
 class DeoptimizationContextRecord;
 class DexFile;
 class FrameIdToShadowFrame;
@@ -986,7 +987,13 @@ class Thread {
   // Makes a thread of the VM's own one of the run with this tag. TakeEmbedderTag refuses that for
   // a run that has ended.
   void SetEmbedderTag(void* tag) REQUIRES(Locks::thread_list_lock_) {
-    embedder_tag_ = tag;
+    SetTag(tag);
+  }
+
+  // The run that this thread's global JNI references count for: null for none and always without
+  // -Xone-process.
+  ReferenceOwner* GetReferenceOwner() const {
+    return reference_owner_;
   }
 
   // The thread is the caller or suspended by it, and its run has ended: from here on it carries the
@@ -1387,6 +1394,7 @@ class Thread {
   static void* CreateCallback(void* arg);
 
   void SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group);
+  void SetTag(void* tag);
 
   // Whether the run of an app that this started thread was made in has ended.
   bool HasRunEnded() REQUIRES_SHARED(Locks::mutator_lock_);
@@ -1837,6 +1845,7 @@ class Thread {
   // Plain member, outside the structs compiled code reads: a signal handler reads it. With
   // -Xone-process it changes only under thread_list_lock_ once the thread is in the thread list.
   void* embedder_tag_;
+  ReferenceOwner* reference_owner_;
 
   StopState stop_state_;
 

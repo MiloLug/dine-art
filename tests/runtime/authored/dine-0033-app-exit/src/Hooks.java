@@ -145,9 +145,15 @@ public class Hooks {
         final Process process;
 
         Child(String name, String... options) throws Exception {
+            this(new String[0], name, options);
+        }
+
+        /** launcher: the command that starts the VM, before the VM's own */
+        Child(String[] launcher, String name, String... options) throws Exception {
             this.name = name;
             String jar = System.getProperty("java.class.path");
-            List<String> command = new ArrayList<>(Arrays.asList("dalvikvm", "-Xint", "-Xusejit:false", "-Xnorelocate",
+            List<String> command = new ArrayList<>(Arrays.asList(launcher));
+            command.addAll(Arrays.asList("dalvikvm", "-Xint", "-Xusejit:false", "-Xnorelocate",
                     "-Xcheck:jni", "-Djava.library.path=" + new File(jar).getAbsoluteFile().getParent()));
             command.addAll(Arrays.asList(options));
             command.addAll(Arrays.asList("-cp", jar, "Main", "child", name));

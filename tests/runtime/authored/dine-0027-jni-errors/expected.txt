@@ -1,0 +1,109 @@
+hook set: true
+Works: ended
+CheckJNI on
+ wrongArgument: jni: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to int Calls$Members.takesString(java.lang.String) (see above for details)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to int Calls$Members.takesString(java.lang.String) (see above for details)
+ wrongConstructorArgument: jni: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to java.lang.String java.lang.StringFactory.newStringFromChars(char[]) (see above for details)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to java.lang.String java.lang.StringFactory.newStringFromChars(char[]) (see above for details)
+ unconstructed: jni: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to void Calls$Members.<init>(java.lang.String) (see above for details)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to void Calls$Members.<init>(java.lang.String) (see above for details); jni of no app: JNI DETECTED ERROR IN APPLICATION: bad arguments passed to void Calls$Members.<init>(java.lang.String) (see above for details)
+ nullReceiver: jni: JNI DETECTED ERROR IN APPLICATION: can't call int Calls$Members.method() on null object
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: can't call int Calls$Members.method() on null object
+ nullNonvirtualReceiver: jni: JNI DETECTED ERROR IN APPLICATION: can't call int Calls$Members.method() on null object
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: can't call int Calls$Members.method() on null object
+ releaseNullArray: jni: JNI DETECTED ERROR IN APPLICATION: non-nullable argument was NULL
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: non-nullable argument was NULL
+ releaseNullString: jni: JNI DETECTED ERROR IN APPLICATION: non-nullable argument was NULL
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: non-nullable argument was NULL
+ releaseOfNothing: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] called too many critical releases
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"] called too many critical releases
+ refusedCritical: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jarray is an invalid Global: 0x.. ((nil))
+ callInCritical: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] using JNI after critical get
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"] using JNI after critical get
+ nestsInCritical: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] using JNI after critical get
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"] using JNI after critical get
+ nestsKeptCritical: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] using JNI after critical get
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"] using JNI after critical get; jni of no app: JNI DETECTED ERROR IN APPLICATION: Critical lock held when returning to Java on thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"]
+ keepsCritical: jni: JNI DETECTED ERROR IN APPLICATION: Critical lock held when returning to Java on thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."]
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: Critical lock held when returning to Java on thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"]
+ keepsMonitor: jni: JNI DETECTED ERROR IN APPLICATION: Still holding a locked object on JNI end: <0x..> (a java.lang.Object)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: Still holding a locked object on JNI end: <0x..> (a java.lang.Object)
+ keepsMonitorOfDeleted: jni: JNI DETECTED ERROR IN APPLICATION: Still holding a locked object on JNI end: <0x..> (a java.lang.Object)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: Still holding a locked object on JNI end: <0x..> (a java.lang.Object)
+ exitsDeleted: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil)); jni of no app: JNI DETECTED ERROR IN APPLICATION: Still holding a locked object on JNI end: <0x..> (a java.lang.Object)
+ entersAndCalls: jni: JNI DETECTED ERROR IN APPLICATION: Unlocking monitor that wasn't locked here: <0x..> (a java.lang.Object)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: Unlocking monitor that wasn't locked here: <0x..> (a java.lang.Object)
+ popsDeletedFirst: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil))
+ popsAfter: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil))
+ popsNothing: jni: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+ nestsPop: jni: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+ nestsPush:  [WENT ON, RAN ITS FINALLY], no hook call
+  of no app: no hook call
+ badDescriptor: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil)); jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil))
+ returnsWrongType: jni: JNI DETECTED ERROR IN APPLICATION: attempt to return an instance of java.lang.Object from java.lang.String Calls.returnsWrongType(java.lang.Object)
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: attempt to return an instance of java.lang.Object from java.lang.String Calls.returnsWrongType(java.lang.Object)
+ returnsDeleted: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ bad references: 164
+ deleted global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ deleted weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..
+ deleted local: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted local reference 0x..
+ cleared weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: expected non-null method
+ deleted global twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Global: 0x.. ((nil)); jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ deleted weak global twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid WeakGlobal: 0x.. ((nil)); jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..
+ deleted local twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted local reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: jobject is an invalid Local: 0x.. ((nil)); jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted local reference 0x..
+CheckJNI off
+ nullReceiver: jni: JNI DETECTED ERROR IN APPLICATION: obj == null
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: obj == null
+ nullNonvirtualReceiver: jni: JNI DETECTED ERROR IN APPLICATION: obj == null
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: obj == null
+ returnsDeleted: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ popsDeletedFirst: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ popsAfter: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ popsNothing: jni: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+ nestsPop: jni: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: no local frame to pop
+ nestsPush:  [WENT ON, RAN ITS FINALLY], no hook call
+  of no app: no hook call
+ badDescriptor: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ bad references: 164
+ deleted global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ deleted weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..
+ deleted local: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted local reference 0x..
+ cleared weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of weak global reference 0x.., whose object is gone
+ deleted global twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+ deleted weak global twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+ deleted local twice, of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+  of an app: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: delete of stale reference 0x..
+otherThreadsEnv
+  of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Native,Thread*=0x..,peer=0x..,"other"] using JNIEnv* 0x.., which is not its own; jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Native,Thread*=0x..,peer=0x..,"other"] using JNIEnv* 0x.., which is not its own
+after the stop: ended, ignored 2, no hook call
+a run that wrongArgument ended is let go: true
+a run that keepsMonitor ended is let go: true
+a run that keepsCritical ended is let go: true
+a run that returnsWrongType ended is let go: true
+two finalizers after the end, of no app on CleanupDaemon, of no app on CleanupDaemon
+a service: serves both: true, hook calls: 34
+a native service: works: true, jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"] using JNI after critical get; jni of no app: JNI DETECTED ERROR IN APPLICATION: Critical lock held when returning to Java on thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"]; jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"] using JNI after critical get
+a loop in a critical region: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] using JNI after critical get
+ another app: collections: 20 of 20, the loop's garbage is collected: true, threads in it: 1
+ after it: ended
+uncaught: 0
+monitors that nobody will release: 0

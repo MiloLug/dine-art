@@ -1,0 +1,5 @@
+runs with -1
+runs with -1048577
+runs with -9223372036854775808
+runs with 0
+runs with 1

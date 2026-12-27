@@ -342,7 +342,16 @@ int jniGetFDFromFileDescriptor(C_JNIEnv* env, jobject fileDescriptor) {
     JniConstants::init(e);
     static jfieldID fid = e->GetFieldID(JniConstants::fileDescriptorClass, "descriptor", "I");
     if (fileDescriptor != NULL) {
-        return (*env)->GetIntField(e, fileDescriptor, fid);
+        jint fd = (*env)->GetIntField(e, fileDescriptor, fid);
+        if (fd == 0) {
+            // A bad reference gives 0 too, which must not pass for the process's stdin.
+            jclass cls = (*env)->GetObjectClass(e, fileDescriptor);
+            if (cls == NULL) {
+                return -1;
+            }
+            (*env)->DeleteLocalRef(e, cls);
+        }
+        return fd;
     } else {
         return -1;
     }

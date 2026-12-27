@@ -35,7 +35,9 @@ class ArtMethod;
 class IsMarkedVisitor;
 class Libraries;
 class ParsedOptions;
+class ReferenceOwners;
 class Runtime;
+struct ReferenceOwner;
 struct RuntimeArgumentMap;
 
 class JavaVMExt;
@@ -75,9 +77,9 @@ class JavaVMExt : public JavaVM {
     check_jni_abort_hook_data_ = data;
   }
 
-  // Aborts execution unless there is an abort handler installed in which case it will return. Its
-  // therefore important that callers return after aborting as otherwise code following the abort
-  // will be executed in the abort handler case.
+  // Aborts execution unless there is an abort handler installed or the calling thread's app can end
+  // alone (app_failure.h), in which case it will return. Its therefore important that callers return
+  // after aborting, with a value that stands for a failure and nothing half done.
   void JniAbort(const char* jni_function_name, const char* msg);
 
   void JniAbortV(const char* jni_function_name, const char* fmt, va_list ap);
@@ -146,17 +148,40 @@ class JavaVMExt : public JavaVM {
   void BroadcastForNewWeakGlobals()
       REQUIRES(!Locks::jni_weak_globals_lock_);
 
-  jobject AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj)
+  // A reference of the calling thread's app, if it has one. The one over the app's limit is handed
+  // out too, and marks the thread to stop. may_refuse: null far over the limit, when that stop
+  // has begun and native code goes on adding.
+  jobject AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj, bool may_refuse = false)
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::jni_globals_lock_);
 
-  jweak AddWeakGlobalRef(Thread* self, ObjPtr<mirror::Object> obj)
+  jweak AddWeakGlobalRef(Thread* self, ObjPtr<mirror::Object> obj, bool may_refuse = false)
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::jni_weak_globals_lock_);
+
+  // A reference that the VM keeps for itself, whatever thread this runs on: it counts for no app.
+  jobject AddOwnGlobalRef(Thread* self, ObjPtr<mirror::Object> obj)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::jni_globals_lock_);
+
+  // Null without -Xone-process.
+  ReferenceOwners* GetReferenceOwners() const {
+    return reference_owners_.get();
+  }
 
   void DeleteGlobalRef(Thread* self, jobject obj) REQUIRES(!Locks::jni_globals_lock_);
 
   void DeleteWeakGlobalRef(Thread* self, jweak obj) REQUIRES(!Locks::jni_weak_globals_lock_);
+
+  // Reports obj, which decoded to null and has to name an object, if it is a weak reference whose
+  // object is gone: DecodeJObject has reported every other cause.
+  void ReportClearedWeakGlobal(Thread* self, const char* function_name, jobject obj)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::jni_weak_globals_lock_);
+
+  // Reports a delete that found another reference in the entry.
+  void StaleReferenceDeleted(Thread* self, const char* function_name, jobject obj)
+      REQUIRES(!Locks::jni_globals_lock_, !Locks::jni_weak_globals_lock_);
 
   void SweepJniWeakGlobals(IsMarkedVisitor* visitor)
       REQUIRES_SHARED(Locks::mutator_lock_)
@@ -223,6 +248,34 @@ class JavaVMExt : public JavaVM {
 
   void CheckGlobalRefAllocationTracking();
 
+  // Out of line: AddGlobalRef's path for no app needs no stack frame.
+  NO_INLINE jobject AddCountedGlobalRef(Thread* self,
+                                        ObjPtr<mirror::Object> obj,
+                                        ReferenceOwner* owner,
+                                        bool may_refuse)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::jni_globals_lock_);
+
+  // Adds to globals_; owner is null for no app. The owner's count goes to count if it has one.
+  ALWAYS_INLINE jobject AddGlobalRef(Thread* self,
+                                     ObjPtr<mirror::Object> obj,
+                                     ReferenceOwner* owner,
+                                     size_t* count)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::jni_globals_lock_);
+
+  // The calling thread has added a reference over owner's limit. False when it has to be refused.
+  bool OverReferenceLimit(Thread* self, ReferenceOwner* owner, IndirectRefKind kind, size_t count)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(!Locks::jni_globals_lock_, !Locks::jni_weak_globals_lock_);
+
+  // ref, whose entry in kind's table is gone, counts for its owner no more. Under the table's lock.
+  void ReferenceRemoved(IndirectRefKind kind, IndirectRef ref);
+
+  void WaitForWeakGlobalsAccess(Thread* self)
+      REQUIRES_SHARED(Locks::mutator_lock_)
+      REQUIRES(Locks::jni_weak_globals_lock_);
+
   Runtime* const runtime_;
 
   // Used for testing. By default, we'll LOG(FATAL) the reason.
@@ -255,6 +308,8 @@ class JavaVMExt : public JavaVM {
   // Not guarded by weak_globals_lock since we may use SynchronizedGet in DecodeWeakGlobal.
   Atomic<bool> allow_accessing_weak_globals_;
   ConditionVariable weak_globals_add_condition_ GUARDED_BY(Locks::jni_weak_globals_lock_);
+
+  std::unique_ptr<ReferenceOwners> reference_owners_;
 
   // TODO Maybe move this to Runtime.
   std::vector<GetEnvHook> env_hooks_;

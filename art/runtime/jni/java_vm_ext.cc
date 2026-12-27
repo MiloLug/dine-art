@@ -25,6 +25,8 @@
 
 #include "android-base/stringprintf.h"
 
+#include "app_failure.h"
+#include "app_stop.h"
 #include "art_method-inl.h"
 #include "base/dumpable.h"
 #include "base/mutex-inl.h"
@@ -41,6 +43,7 @@
 #include "indirect_reference_table-inl.h"
 #include "art_embedder.h"
 #include "jni_internal.h"
+#include "jni/reference_owners.h"
 #include "mirror/class-inl.h"
 #include "mirror/class_loader.h"
 #include "mirror/dex_cache-inl.h"
@@ -66,9 +69,16 @@ static std::atomic<jobject> gDefaultAttachGroup{nullptr};
 using android::base::StringAppendF;
 using android::base::StringAppendV;
 
-static constexpr size_t kGlobalsMax = 51200;  // Arbitrary sanity check. (Must fit in 16 bits.)
+// Live references of one kind that an app may have, Android's limit for a process.
+static constexpr size_t kReferencesMax = 51200;
 
-static constexpr size_t kWeakGlobalsMax = 51200;  // Arbitrary sanity check. (Must fit in 16 bits.)
+// The size of a table that several apps share. Present limit (MA4): what an ended run has leaked
+// stays, so about 20 leaking runs fill it, which ends the process.
+static constexpr size_t kSharedReferencesMax = 1048576;
+
+static size_t ReferenceTableSize(Runtime* runtime) {
+  return runtime->IsOneProcess() ? kSharedReferencesMax : kReferencesMax;
+}
 
 bool JavaVMExt::IsBadJniVersion(int version) {
   // We don't support JNI_VERSION_1_1. These are the only other valid versions.
@@ -536,10 +546,13 @@ JavaVMExt::JavaVMExt(Runtime* runtime,
       tracing_enabled_(runtime_options.Exists(RuntimeArgumentMap::JniTrace)
                        || VLOG_IS_ON(third_party_jni)),
       trace_(runtime_options.GetOrDefault(RuntimeArgumentMap::JniTrace)),
-      globals_(kGlobalsMax, kGlobal, IndirectReferenceTable::ResizableCapacity::kNo, error_msg),
+      globals_(ReferenceTableSize(runtime),
+               kGlobal,
+               IndirectReferenceTable::ResizableCapacity::kNo,
+               error_msg),
       libraries_(new Libraries),
       unchecked_functions_(&gJniInvokeInterface),
-      weak_globals_(kWeakGlobalsMax,
+      weak_globals_(ReferenceTableSize(runtime),
                     kWeakGlobal,
                     IndirectReferenceTable::ResizableCapacity::kNo,
                     error_msg),
@@ -567,10 +580,16 @@ std::unique_ptr<JavaVMExt> JavaVMExt::Create(Runtime* runtime,
                                              const RuntimeArgumentMap& runtime_options,
                                              std::string* error_msg) NO_THREAD_SAFETY_ANALYSIS {
   std::unique_ptr<JavaVMExt> java_vm(new JavaVMExt(runtime, runtime_options, error_msg));
-  if (java_vm && java_vm->globals_.IsValid() && java_vm->weak_globals_.IsValid()) {
-    return java_vm;
+  if (!java_vm->globals_.IsValid() || !java_vm->weak_globals_.IsValid()) {
+    return nullptr;
   }
-  return nullptr;
+  if (runtime->IsOneProcess()) {
+    java_vm->reference_owners_ = ReferenceOwners::Create(kSharedReferencesMax, error_msg);
+    if (java_vm->reference_owners_ == nullptr) {
+      return nullptr;
+    }
+  }
+  return java_vm;
 }
 
 jint JavaVMExt::HandleGetEnv(/*out*/void** env, jint version) {
@@ -611,6 +630,8 @@ void JavaVMExt::JniAbort(const char* jni_function_name, const char* msg) {
 
   if (check_jni_abort_hook_ != nullptr) {
     check_jni_abort_hook_(check_jni_abort_hook_data_, os.str());
+  } else if (app_failure::Survives(self)) {
+    app_failure::Fail(self, ART_FAILURE_JNI, os.str(), "");
   } else {
     // Ensure that we get a native stack trace for this thread.
     ScopedThreadSuspension sts(self, kNative);
@@ -698,7 +719,51 @@ void JavaVMExt::CheckGlobalRefAllocationTracking() {
   }
 }
 
-jobject JavaVMExt::AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj) {
+bool JavaVMExt::OverReferenceLimit(Thread* self,
+                                   ReferenceOwner* owner,
+                                   IndirectRefKind kind,
+                                   size_t count) {
+  if (self->ReadFlag(kStopping)) {
+    return count <= 2 * kReferencesMax || !self->GetStopState()->free;
+  }
+  using Report = ReferenceOwner::Report;
+  Report report = Report::kNone;
+  if (!owner->report.compare_exchange_strong(report, Report::kInHook)) {
+    // Until the embedder has recorded the run's failure no other thread of it ends: the end of its
+    // last thread could look like an end without one.
+    if (report == Report::kDone) {
+      app_stop::MarkCurrentThread(self);
+    }
+    return true;
+  }
+  std::ostringstream summary;
+  auto is_owners = [&](uint32_t index) {
+    return reference_owners_->OwnerAt(kind, index) == owner;
+  };
+  if (kind == kGlobal) {
+    ReaderMutexLock mu(self, *Locks::jni_globals_lock_);
+    globals_.DumpSummary(summary, is_owners);
+  } else {
+    MutexLock mu(self, *Locks::jni_weak_globals_lock_);
+    WaitForWeakGlobalsAccess(self);
+    weak_globals_.DumpSummary(summary, is_owners);
+  }
+  std::string message = android::base::StringPrintf(
+      "JNI %s reference table: more than %zu entries of one app",
+      kind == kGlobal ? "global" : "weak global",
+      kReferencesMax);
+  if (!app_failure::Survives(self)) {
+    LOG(FATAL) << message << "\n" << summary.str();
+  }
+  app_failure::Fail(self, ART_FAILURE_REFERENCES, message, summary.str());
+  owner->report = Report::kDone;
+  return true;
+}
+
+inline jobject JavaVMExt::AddGlobalRef(Thread* self,
+                                       ObjPtr<mirror::Object> obj,
+                                       ReferenceOwner* owner,
+                                       size_t* count) {
   // Check for null after decoding the object to handle cleared weak globals.
   if (obj == nullptr) {
     return nullptr;
@@ -708,6 +773,9 @@ jobject JavaVMExt::AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj) {
   {
     WriterMutexLock mu(self, *Locks::jni_globals_lock_);
     ref = globals_.Add(kIRTFirstSegment, obj, &error_msg);
+    if (owner != nullptr && ref != nullptr) {
+      *count = reference_owners_->Add(kGlobal, IndirectReferenceTable::ExtractIndex(ref), owner);
+    }
   }
   if (UNLIKELY(ref == nullptr)) {
     LOG(FATAL) << error_msg;
@@ -717,39 +785,112 @@ jobject JavaVMExt::AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj) {
   return reinterpret_cast<jobject>(ref);
 }
 
-jweak JavaVMExt::AddWeakGlobalRef(Thread* self, ObjPtr<mirror::Object> obj) {
-  if (obj == nullptr) {
+jobject JavaVMExt::AddGlobalRef(Thread* self, ObjPtr<mirror::Object> obj, bool may_refuse) {
+  ReferenceOwner* owner = self->GetReferenceOwner();
+  if (LIKELY(owner == nullptr)) {
+    return AddOwnGlobalRef(self, obj);
+  }
+  return AddCountedGlobalRef(self, obj, owner, may_refuse);
+}
+
+jobject JavaVMExt::AddCountedGlobalRef(Thread* self,
+                                       ObjPtr<mirror::Object> obj,
+                                       ReferenceOwner* owner,
+                                       bool may_refuse) {
+  size_t count = 0;
+  jobject ref = AddGlobalRef(self, obj, owner, &count);
+  if (UNLIKELY(count > kReferencesMax) && !OverReferenceLimit(self, owner, kGlobal, count) &&
+      may_refuse) {
+    DeleteGlobalRef(self, ref);
     return nullptr;
   }
-  MutexLock mu(self, *Locks::jni_weak_globals_lock_);
-  // CMS needs this to block for concurrent reference processing because an object allocated during
-  // the GC won't be marked and concurrent reference processing would incorrectly clear the JNI weak
-  // ref. But CC (kUseReadBarrier == true) doesn't because of the to-space invariant.
-  while (!kUseReadBarrier && UNLIKELY(!MayAccessWeakGlobals(self))) {
+  return ref;
+}
+
+jobject JavaVMExt::AddOwnGlobalRef(Thread* self, ObjPtr<mirror::Object> obj) {
+  return AddGlobalRef(self, obj, /*owner=*/ nullptr, /*count=*/ nullptr);
+}
+
+inline void JavaVMExt::WaitForWeakGlobalsAccess(Thread* self) {
+  while (UNLIKELY(!MayAccessWeakGlobals(self))) {
     // Check and run the empty checkpoint before blocking so the empty checkpoint will work in the
     // presence of threads blocking for weak ref access.
     self->CheckEmptyCheckpointFromWeakRefAccess(Locks::jni_weak_globals_lock_);
     weak_globals_add_condition_.WaitHoldingLocks(self);
   }
+}
+
+jweak JavaVMExt::AddWeakGlobalRef(Thread* self, ObjPtr<mirror::Object> obj, bool may_refuse) {
+  if (obj == nullptr) {
+    return nullptr;
+  }
+  ReferenceOwner* owner = self->GetReferenceOwner();
+  size_t count = 0;
+  IndirectRef ref;
   std::string error_msg;
-  IndirectRef ref = weak_globals_.Add(kIRTFirstSegment, obj, &error_msg);
+  {
+    MutexLock mu(self, *Locks::jni_weak_globals_lock_);
+    // CMS needs this to block for concurrent reference processing because an object allocated during
+    // the GC won't be marked and concurrent reference processing would incorrectly clear the JNI
+    // weak ref. But CC (kUseReadBarrier == true) doesn't because of the to-space invariant.
+    if (!kUseReadBarrier) {
+      WaitForWeakGlobalsAccess(self);
+    }
+    ref = weak_globals_.Add(kIRTFirstSegment, obj, &error_msg);
+    if (owner != nullptr && ref != nullptr) {
+      count = reference_owners_->Add(kWeakGlobal, IndirectReferenceTable::ExtractIndex(ref), owner);
+    }
+  }
   if (UNLIKELY(ref == nullptr)) {
     LOG(FATAL) << error_msg;
     UNREACHABLE();
   }
+  if (UNLIKELY(count > kReferencesMax) && !OverReferenceLimit(self, owner, kWeakGlobal, count) &&
+      may_refuse) {
+    DeleteWeakGlobalRef(self, reinterpret_cast<jweak>(ref));
+    return nullptr;
+  }
   return reinterpret_cast<jweak>(ref);
+}
+
+void JavaVMExt::ReferenceRemoved(IndirectRefKind kind, IndirectRef ref) {
+  // Remove also succeeds for a reference in a handle scope, which is no entry of the table.
+  if (IndirectReferenceTable::GetIndirectRefKind(ref) == kind) {
+    reference_owners_->Remove(kind, IndirectReferenceTable::ExtractIndex(ref));
+  }
+}
+
+void JavaVMExt::ReportClearedWeakGlobal(Thread* self, const char* function_name, jobject obj) {
+  if (obj != nullptr && IndirectReferenceTable::GetIndirectRefKind(obj) == kWeakGlobal &&
+      IsWeakGlobalCleared(self, obj)) {
+    JniAbortF(function_name, "use of weak global reference %p, whose object is gone", obj);
+  }
+}
+
+void JavaVMExt::StaleReferenceDeleted(Thread* self, const char* function_name, jobject obj) {
+  // Elsewhere the table has aborted, or CheckJNI is on and the log line is all.
+  if (app_failure::Survives(self)) {
+    JniAbortF(function_name, "delete of stale reference %p", obj);
+  }
 }
 
 void JavaVMExt::DeleteGlobalRef(Thread* self, jobject obj) {
   if (obj == nullptr) {
     return;
   }
+  bool stale = false;
   {
     WriterMutexLock mu(self, *Locks::jni_globals_lock_);
     if (!globals_.Remove(kIRTFirstSegment, obj)) {
+      stale = globals_.IsStale(kIRTFirstSegment, obj);
       LOG(WARNING) << "JNI WARNING: DeleteGlobalRef(" << obj << ") "
                    << "failed to find entry";
+    } else if (reference_owners_ != nullptr) {
+      ReferenceRemoved(kGlobal, obj);
     }
+  }
+  if (UNLIKELY(stale)) {
+    StaleReferenceDeleted(self, "DeleteGlobalRef", obj);
   }
   CheckGlobalRefAllocationTracking();
 }
@@ -758,10 +899,19 @@ void JavaVMExt::DeleteWeakGlobalRef(Thread* self, jweak obj) {
   if (obj == nullptr) {
     return;
   }
-  MutexLock mu(self, *Locks::jni_weak_globals_lock_);
-  if (!weak_globals_.Remove(kIRTFirstSegment, obj)) {
-    LOG(WARNING) << "JNI WARNING: DeleteWeakGlobalRef(" << obj << ") "
-                 << "failed to find entry";
+  bool stale = false;
+  {
+    MutexLock mu(self, *Locks::jni_weak_globals_lock_);
+    if (!weak_globals_.Remove(kIRTFirstSegment, obj)) {
+      stale = weak_globals_.IsStale(kIRTFirstSegment, obj);
+      LOG(WARNING) << "JNI WARNING: DeleteWeakGlobalRef(" << obj << ") "
+                   << "failed to find entry";
+    } else if (reference_owners_ != nullptr) {
+      ReferenceRemoved(kWeakGlobal, obj);
+    }
+  }
+  if (UNLIKELY(stale)) {
+    StaleReferenceDeleted(self, "DeleteWeakGlobalRef", obj);
   }
 }
 
@@ -867,12 +1017,7 @@ ObjPtr<mirror::Object> JavaVMExt::DecodeWeakGlobalLocked(Thread* self, IndirectR
   if (kDebugLocking) {
     Locks::jni_weak_globals_lock_->AssertHeld(self);
   }
-  while (UNLIKELY(!MayAccessWeakGlobals(self))) {
-    // Check and run the empty checkpoint before blocking so the empty checkpoint will work in the
-    // presence of threads blocking for weak ref access.
-    self->CheckEmptyCheckpointFromWeakRefAccess(Locks::jni_weak_globals_lock_);
-    weak_globals_add_condition_.WaitHoldingLocks(self);
-  }
+  WaitForWeakGlobalsAccess(self);
   return weak_globals_.Get(ref);
 }
 
@@ -892,12 +1037,7 @@ ObjPtr<mirror::Object> JavaVMExt::DecodeWeakGlobalDuringShutdown(Thread* self, I
 bool JavaVMExt::IsWeakGlobalCleared(Thread* self, IndirectRef ref) {
   DCHECK_EQ(IndirectReferenceTable::GetIndirectRefKind(ref), kWeakGlobal);
   MutexLock mu(self, *Locks::jni_weak_globals_lock_);
-  while (UNLIKELY(!MayAccessWeakGlobals(self))) {
-    // Check and run the empty checkpoint before blocking so the empty checkpoint will work in the
-    // presence of threads blocking for weak ref access.
-    self->CheckEmptyCheckpointFromWeakRefAccess(Locks::jni_weak_globals_lock_);
-    weak_globals_add_condition_.WaitHoldingLocks(self);
-  }
+  WaitForWeakGlobalsAccess(self);
   // When just checking a weak ref has been cleared, avoid triggering the read barrier in decode
   // (DecodeWeakGlobal) so that we won't accidentally mark the object alive. Since the cleared
   // sentinel is a non-moving object, we can compare the ref to it without the read barrier and
