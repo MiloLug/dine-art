@@ -440,7 +440,10 @@ class JII {
       return JNI_ERR;
     }
     JavaVMExt* raw_vm = reinterpret_cast<JavaVMExt*>(vm);
-    delete raw_vm->GetRuntime();
+    Runtime* runtime = raw_vm->GetRuntime();
+    if (runtime->ShutDown()) {
+      delete runtime;
+    }
     return JNI_OK;
   }
 

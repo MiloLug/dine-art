@@ -1,0 +1,14 @@
+VM waits
+  main returns
+  exit status: 0
+VM natives
+  main returns
+  exit status: 0
+VM a run is stopped
+  its threads: 1
+  main returns
+  exit status: 0
+VM a run is stopped, half a second later
+  its threads: 1
+  main returns
+  exit status: 0

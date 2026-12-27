@@ -89,7 +89,7 @@ ThreadList::~ThreadList() {
   CHECK(shut_down_);
 }
 
-void ThreadList::ShutDown() {
+bool ThreadList::ShutDown() {
   ScopedTrace trace(__PRETTY_FUNCTION__);
   // Detach the current thread if necessary. If we failed to start, there might not be any threads.
   // We need to detach the current thread here in case there's another thread waiting to join with
@@ -115,6 +115,8 @@ void ThreadList::ShutDown() {
   SuspendAllDaemonThreadsForShutdown();
 
   shut_down_ = true;
+  MutexLock mu(Thread::Current(), *Locks::thread_list_lock_);
+  return !list_.empty();
 }
 
 bool ThreadList::Contains(Thread* thread) {

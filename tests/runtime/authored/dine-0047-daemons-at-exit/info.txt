@@ -1,0 +1,2 @@
+A daemon thread that wakes while DestroyJavaVM ends the VM, or after it, stays stopped and doesn't crash the process
+(ART-71): the end of a timed wait, the return of a native method, and the thread that stops the threads of a run.

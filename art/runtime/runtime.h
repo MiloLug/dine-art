@@ -261,6 +261,11 @@ class Runtime {
   void DumpForSigQuit(std::ostream& os);
   void DumpLockHolders(std::ostream& os);
 
+  // Ends the VM. False when daemon threads are left: they can wake or return from native code at any
+  // time until the process ends, and use the VM's memory and compiled code then, so the Runtime must
+  // not be deleted.
+  bool ShutDown();
+
   ~Runtime();
 
   const std::vector<std::string>& GetBootClassPath() const {

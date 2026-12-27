@@ -318,7 +318,7 @@ Runtime::Runtime()
   }
 }
 
-Runtime::~Runtime() {
+bool Runtime::ShutDown() {
   ScopedTrace trace("Runtime shutdown");
   if (is_native_bridge_loaded_) {
     UnloadNativeBridge();
@@ -450,9 +450,10 @@ Runtime::~Runtime() {
   delete signal_catcher_;
 
   // Make sure all other non-daemon threads have terminated, and all daemon threads are suspended.
+  bool daemons_left;
   {
-    ScopedTrace trace2("Delete thread list");
-    thread_list_->ShutDown();
+    ScopedTrace trace2("Shut down thread list");
+    daemons_left = thread_list_->ShutDown();
   }
 
   // TODO Maybe do some locking.
@@ -463,6 +464,13 @@ Runtime::~Runtime() {
   // TODO Maybe do some locking
   for (auto& plugin : plugins_) {
     plugin.Unload();
+  }
+  return !daemons_left;
+}
+
+Runtime::~Runtime() {
+  if (!thread_list_->IsShutDown()) {
+    ShutDown();
   }
 
   // Finally delete the thread list.

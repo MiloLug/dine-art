@@ -52,7 +52,11 @@ class ThreadList {
   explicit ThreadList(uint64_t thread_suspend_timeout_ns);
   ~ThreadList();
 
-  void ShutDown();
+  // Returns whether daemon threads are left.
+  bool ShutDown();
+  bool IsShutDown() const {
+    return shut_down_;
+  }
 
   void DumpForSigQuit(std::ostream& os)
       REQUIRES(!Locks::thread_list_lock_, !Locks::mutator_lock_);

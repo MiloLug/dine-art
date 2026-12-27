@@ -41,8 +41,7 @@ public class Main extends Embedder {
             else
                 Main.class.getDeclaredMethod(args[1]).invoke(null);
             Hooks.none("at the end");
-            // not the end of main: a daemon whose wait is over during DestroyJavaVM crashes
-            Runtime.getRuntime().haltVm(0);
+            return;
         }
         String only = System.getProperty("only");
         String[] names = only != null ? new String[] {only} : CHILDREN;

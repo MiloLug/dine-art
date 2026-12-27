@@ -635,3 +635,4 @@ dine-0037-app-pools
 dine-0038-app-channels
 dine-0039-pools-one-app
 dine-0040-cached-overflow
+dine-0047-daemons-at-exit
