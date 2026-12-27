@@ -182,7 +182,13 @@ public class Main extends Embedder {
         next.set(broken, null);
         Method add = ReferenceQueue.class.getDeclaredMethod("add", Reference.class);
         add.setAccessible(true);
-        add.invoke(null, broken);
+        for (boolean added = false; !added; Thread.sleep(1)) {
+            synchronized (ReferenceQueue.PENDING_LOCK) {
+                // behind another pending reference it would fail here and not in the daemon
+                if (added = ReferenceQueue.unenqueued == null)
+                    add.invoke(null, broken);
+            }
+        }
         Hooks.next("ReferenceQueueDaemon", null);
         works("after it");
     }

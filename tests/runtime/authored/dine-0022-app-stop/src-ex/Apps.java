@@ -338,6 +338,9 @@ public class Apps {
             synchronized (first ? a : b) {
                 probe.meet(2);
                 synchronized (first ? b : a) {
+                    // a stopped thread that gets the lock, which the other's end left, goes on to its next poll
+                    for (int i = 0; i < 2; i++)
+                        Thread.yield();
                     probe.say("has both");
                 }
             }
