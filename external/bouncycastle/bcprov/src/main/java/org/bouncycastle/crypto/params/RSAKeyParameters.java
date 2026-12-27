@@ -1,5 +1,6 @@
 package org.bouncycastle.crypto.params;
 
+import java.lang.ref.PerApp;
 import java.math.BigInteger;
 
 import org.bouncycastle.crypto.CryptoServicesRegistrar;
@@ -10,7 +11,17 @@ import org.bouncycastle.util.Properties;
 public class RSAKeyParameters
     extends AsymmetricKeyParameter
 {
-    private static final BigIntegers.Cache validated = new BigIntegers.Cache();
+    private static final PerApp<BigIntegers.Cache> validated = new PerApp<BigIntegers.Cache>()
+    {
+        protected BigIntegers.Cache make()
+        {
+            return new BigIntegers.Cache();
+        }
+
+        protected void close(BigIntegers.Cache cache)
+        {
+        }
+    };
 
     // Hexadecimal value of the product of the 131 smallest odd primes from 3 to 743
     private static final BigInteger SMALL_PRIMES_PRODUCT = new BigInteger(
@@ -49,7 +60,7 @@ public class RSAKeyParameters
             }
         }
   
-        this.modulus = validated.contains(modulus) ? modulus : validate(modulus, isInternal);
+        this.modulus = validated.get().contains(modulus) ? modulus : validate(modulus, isInternal);
         this.exponent = exponent;
     }
 
@@ -57,7 +68,7 @@ public class RSAKeyParameters
     {
         if (isInternal)
         {
-            validated.add(modulus);
+            validated.get().add(modulus);
 
             return modulus;
         }
@@ -99,7 +110,7 @@ public class RSAKeyParameters
             }
         }
 
-        validated.add(modulus);
+        validated.get().add(modulus);
         
         return modulus;
     }

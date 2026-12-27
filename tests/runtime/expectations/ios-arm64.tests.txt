@@ -26,3 +26,6 @@ dine-0043-app-services
 dine-0044-app-info
 dine-0045-serial-waiter
 dine-0046-app-logging
+dine-0050-tls-per-app
+dine-0051-providers-per-app
+dine-0053-charsets-per-app

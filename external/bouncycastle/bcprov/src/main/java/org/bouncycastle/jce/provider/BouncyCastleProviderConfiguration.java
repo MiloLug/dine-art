@@ -1,5 +1,6 @@
 package org.bouncycastle.jce.provider;
 
+import java.lang.ref.PerApp;
 import java.security.Permission;
 import java.security.spec.DSAParameterSpec;
 import java.util.Collections;
@@ -39,10 +40,26 @@ class BouncyCastleProviderConfiguration
     private ThreadLocal ecThreadSpec = new ThreadLocal();
     private ThreadLocal dhThreadSpec = new ThreadLocal();
 
-    private volatile ECParameterSpec ecImplicitCaParams;
-    private volatile Object dhDefaultParams;
-    private volatile Set acceptableNamedCurves = new HashSet();
-    private volatile Map additionalECParameters = new HashMap();
+    // Also the lock of setParameter.
+    static final class Params
+    {
+        private volatile ECParameterSpec ecImplicitCaParams;
+        private volatile Object dhDefaultParams;
+        private volatile Set acceptableNamedCurves = new HashSet();
+        private volatile Map additionalECParameters = new HashMap();
+    }
+
+    static final PerApp<Params> PARAMS = new PerApp<Params>()
+    {
+        protected Params make()
+        {
+            return new Params();
+        }
+
+        protected void close(Params params)
+        {
+        }
+    };
 
     void setParameter(String parameterName, Object parameter)
     {
@@ -84,11 +101,11 @@ class BouncyCastleProviderConfiguration
 
             if (parameter instanceof ECParameterSpec || parameter == null)
             {
-                ecImplicitCaParams = (ECParameterSpec)parameter;
+                PARAMS.get().ecImplicitCaParams = (ECParameterSpec)parameter;
             }
             else  // assume java.security.spec
             {
-                ecImplicitCaParams = EC5Util.convertSpec((java.security.spec.ECParameterSpec)parameter);
+                PARAMS.get().ecImplicitCaParams = EC5Util.convertSpec((java.security.spec.ECParameterSpec)parameter);
             }
         }
         else if (parameterName.equals(ConfigurableProvider.THREAD_LOCAL_DH_DEFAULT_PARAMS))
@@ -127,7 +144,7 @@ class BouncyCastleProviderConfiguration
 
             if (parameter instanceof DHParameterSpec || parameter instanceof DHParameterSpec[] || parameter == null)
             {
-                dhDefaultParams = parameter;
+                PARAMS.get().dhDefaultParams = parameter;
             }
             else
             {
@@ -141,7 +158,7 @@ class BouncyCastleProviderConfiguration
                 securityManager.checkPermission(BC_EC_CURVE_PERMISSION);
             }
 
-            this.acceptableNamedCurves = (Set)parameter;
+            PARAMS.get().acceptableNamedCurves = (Set)parameter;
         }
         else if (parameterName.equals(ConfigurableProvider.ADDITIONAL_EC_PARAMETERS))
         {
@@ -150,7 +167,7 @@ class BouncyCastleProviderConfiguration
                 securityManager.checkPermission(BC_ADDITIONAL_EC_CURVE_PERMISSION);
             }
 
-            this.additionalECParameters = (Map)parameter;
+            PARAMS.get().additionalECParameters = (Map)parameter;
         }
     }
 
@@ -163,7 +180,7 @@ class BouncyCastleProviderConfiguration
             return spec;
         }
 
-        return ecImplicitCaParams;
+        return PARAMS.get().ecImplicitCaParams;
     }
 
     public DHParameterSpec getDHDefaultParameters(int keySize)
@@ -171,7 +188,7 @@ class BouncyCastleProviderConfiguration
         Object params = dhThreadSpec.get();
         if (params == null)
         {
-            params = dhDefaultParams;
+            params = PARAMS.get().dhDefaultParams;
         }
 
         if (params instanceof DHParameterSpec)
@@ -218,11 +235,11 @@ class BouncyCastleProviderConfiguration
 
     public Set getAcceptableNamedCurves()
     {
-        return Collections.unmodifiableSet(acceptableNamedCurves);
+        return Collections.unmodifiableSet(PARAMS.get().acceptableNamedCurves);
     }
 
     public Map getAdditionalECParameters()
     {
-        return Collections.unmodifiableMap(additionalECParameters);
+        return Collections.unmodifiableMap(PARAMS.get().additionalECParameters);
     }
 }

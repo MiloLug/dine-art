@@ -74,15 +74,8 @@ implements CertAttrSet<String> {
     /**
      * Object identifier for the Netscape-Cert-Type extension.
      */
-    public static ObjectIdentifier NetscapeCertType_Id;
-
-    static {
-        try {
-            NetscapeCertType_Id = new ObjectIdentifier(CertType_data);
-        } catch (IOException ioe) {
-            // should not happen
-        }
-    }
+    public static final ObjectIdentifier NetscapeCertType_Id =
+            ObjectIdentifier.newInternal(CertType_data);
 
     private boolean[] bitString;
 

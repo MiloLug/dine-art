@@ -17,6 +17,7 @@
 package org.conscrypt;
 
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.security.KeyManagementException;
@@ -31,7 +32,7 @@ import javax.net.ssl.SSLServerSocketFactory;
  * core {@code ProviderInstallerImpl}
  */
 final class OpenSSLServerSocketFactoryImpl extends SSLServerSocketFactory {
-    private static boolean useEngineSocketByDefault = SSLUtils.USE_ENGINE_SOCKET_BY_DEFAULT;
+    @AppStatic private static boolean useEngineSocketByDefault = SSLUtils.USE_ENGINE_SOCKET_BY_DEFAULT;
 
     private SSLParametersImpl sslParameters;
     private IOException instantiationException;

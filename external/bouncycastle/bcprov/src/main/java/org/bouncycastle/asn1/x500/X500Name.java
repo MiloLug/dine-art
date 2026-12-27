@@ -1,5 +1,7 @@
 package org.bouncycastle.asn1.x500;
 
+import java.lang.ref.PerApp;
+
 import org.bouncycastle.asn1.ASN1Choice;
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Object;
@@ -29,7 +31,16 @@ public class X500Name
     extends ASN1Object
     implements ASN1Choice
 {
-    private static X500NameStyle    defaultStyle = BCStyle.INSTANCE;
+    // one element: a run's setDefaultStyle replaces it
+    private static final PerApp<X500NameStyle[]> DEFAULT_STYLE = new PerApp<X500NameStyle[]>()
+    {
+        @Override protected X500NameStyle[] make()
+        {
+            return new X500NameStyle[] {BCStyle.INSTANCE};
+        }
+
+        @Override protected void close(X500NameStyle[] style) {}
+    };
 
     private boolean                 isHashCodeCalculated;
     private int                     hashCodeValue;
@@ -102,7 +113,7 @@ public class X500Name
     private X500Name(
         ASN1Sequence  seq)
     {
-        this(defaultStyle, seq);
+        this(DEFAULT_STYLE.get()[0], seq);
     }
 
     private X500Name(
@@ -136,7 +147,7 @@ public class X500Name
     public X500Name(
         RDN[] rDNs)
     {
-        this(defaultStyle, rDNs);
+        this(DEFAULT_STYLE.get()[0], rDNs);
     }
 
     public X500Name(
@@ -151,7 +162,7 @@ public class X500Name
     public X500Name(
         String dirName)
     {
-        this(defaultStyle, dirName);
+        this(DEFAULT_STYLE.get()[0], dirName);
     }
 
     public X500Name(
@@ -300,7 +311,7 @@ public class X500Name
             throw new NullPointerException("cannot set style to null");
         }
 
-        defaultStyle = style;
+        DEFAULT_STYLE.get()[0] = style;
     }
 
     /**
@@ -310,6 +321,6 @@ public class X500Name
      */
     public static X500NameStyle getDefaultStyle()
     {
-        return defaultStyle;
+        return DEFAULT_STYLE.get()[0];
     }
 }

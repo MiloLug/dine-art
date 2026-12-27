@@ -52,8 +52,10 @@ public abstract class AbstractAlgorithmConstraints
                         return Security.getProperty(propertyName);
                     }
                 });
+        return parseAlgorithms(property);
+    }
 
-
+    static String[] parseAlgorithms(String property) {
         String[] algorithmsInProperty = null;
         if (property != null && !property.isEmpty()) {
             // remove double quote marks from beginning/end of the property

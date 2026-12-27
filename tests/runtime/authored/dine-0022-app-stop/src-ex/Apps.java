@@ -172,6 +172,7 @@ public class Apps {
         static final Object[] locks = {new Object(), new Object()};
 
         @Override public void run(Probe probe) {
+            i = 0; // initializes Apps: at the stack's limit its initializer would overflow and break the class
             down(probe, 0);
         }
 

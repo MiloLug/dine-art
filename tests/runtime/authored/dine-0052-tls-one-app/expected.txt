@@ -1,0 +1,16 @@
+the field at first: null
+written before the first getDefault(): the platform's
+written after it: a the written one, b the written one, VM the written one
+then a provider added: a the platform's, b the platform's, VM the platform's
+read: true
+null written: another one true, kept true
+SSLContext: a true, b true, VM true
+HttpsURLConnection's factory: a true, b true, VM true
+  and verifier: a true, b true, VM true
+SocketFactory: a true, b true, VM true
+policy: a true, b true, VM true
+provider: a true, b true, VM true
+its object: a true, b true, VM true
+security property: a set, b set, VM set
+uncaught: 0
+monitors that nobody will release: 0

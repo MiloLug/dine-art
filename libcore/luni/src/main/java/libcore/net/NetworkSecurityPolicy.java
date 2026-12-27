@@ -16,6 +16,9 @@
 
 package libcore.net;
 
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
+
 /**
  * Network security policy for this process/application.
  *
@@ -28,10 +31,13 @@ package libcore.net;
  */
 public abstract class NetworkSecurityPolicy {
 
-    private static volatile NetworkSecurityPolicy instance = new DefaultNetworkSecurityPolicy();
+    private static final NetworkSecurityPolicy DEFAULT = new DefaultNetworkSecurityPolicy();
+
+    @AppStatic private static volatile NetworkSecurityPolicy instance; // null: DEFAULT
 
     public static NetworkSecurityPolicy getInstance() {
-        return instance;
+        NetworkSecurityPolicy policy = CleanupDomain.usesPlatformTrust() ? null : instance;
+        return policy != null ? policy : DEFAULT;
     }
 
     public static void setInstance(NetworkSecurityPolicy policy) {

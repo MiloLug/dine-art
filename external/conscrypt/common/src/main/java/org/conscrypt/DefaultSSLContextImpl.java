@@ -21,6 +21,8 @@ import java.io.BufferedInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.security.GeneralSecurityException;
 import java.security.KeyManagementException;
 import java.security.KeyStore;
@@ -39,20 +41,23 @@ import javax.net.ssl.TrustManagerFactory;
  */
 @Internal
 public class DefaultSSLContextImpl extends OpenSSLContextImpl {
-    /**
-     * Accessed by SSLContextImpl(DefaultSSLContextImpl) holding the
-     * DefaultSSLContextImpl.class monitor
-     */
-    private static KeyManager[] KEY_MANAGERS;
+    /** What the default SSLContexts share. Read and written under its own monitor. */
+    static final class Shared {
+        DefaultSSLContextImpl first;
+        KeyManager[] keyManagers;
+        TrustManager[] trustManagers;
+        // Cache the list of providers to detect changes
+        Provider[] lastProviders;
+    }
 
-    /**
-     * Accessed by SSLContextImpl(DefaultSSLContextImpl) holding the
-     * DefaultSSLContextImpl.class monitor
-     */
-    private static TrustManager[] TRUST_MANAGERS;
-
-    // Cache the list of providers to detect changes
-    private static Provider[] LAST_PROVIDERS;
+    static final PerApp<Shared> SHARED = new PerApp<Shared>() {
+        @Override
+        protected Shared make() {
+            return new Shared();
+        }
+        @Override
+        protected void close(Shared shared) {}
+    };
 
     /**
      * DefaultSSLContextImpl delegates the work to the super class since there
@@ -64,21 +69,24 @@ public class DefaultSSLContextImpl extends OpenSSLContextImpl {
         super(protocols, true);
     }
 
-    private static synchronized void clearCacheIfProvidersChanged() {
+    private static void clearCacheIfProvidersChanged(Shared shared) {
         Provider[] currentProviders = Security.getProviders();
-        if (!Arrays.equals(LAST_PROVIDERS, currentProviders)) {
-            KEY_MANAGERS = null;
-            TRUST_MANAGERS = null;
-            LAST_PROVIDERS = currentProviders;
+        if (!Arrays.equals(shared.lastProviders, currentProviders)) {
+            shared.keyManagers = null;
+            shared.trustManagers = null;
+            shared.lastProviders = currentProviders;
         }
     }
 
     // TODO javax.net.ssl.keyStoreProvider system property
-    KeyManager[] getKeyManagers() throws GeneralSecurityException, IOException {
-        clearCacheIfProvidersChanged();
+    static KeyManager[] getKeyManagers(Shared shared) throws GeneralSecurityException, IOException {
+        if (CleanupDomain.usesPlatformTrust()) {
+            return new KeyManager[0];
+        }
+        clearCacheIfProvidersChanged(shared);
 
-        if (KEY_MANAGERS != null) {
-            return KEY_MANAGERS;
+        if (shared.keyManagers != null) {
+            return shared.keyManagers;
         }
         // find KeyStore, KeyManagers
         String keystore = System.getProperty("javax.net.ssl.keyStore");
@@ -96,16 +104,19 @@ public class DefaultSSLContextImpl extends OpenSSLContextImpl {
         String kmfAlg = KeyManagerFactory.getDefaultAlgorithm();
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(kmfAlg);
         kmf.init(ks, pwd);
-        KEY_MANAGERS = kmf.getKeyManagers();
-        return KEY_MANAGERS;
+        shared.keyManagers = kmf.getKeyManagers();
+        return shared.keyManagers;
     }
 
     // TODO javax.net.ssl.trustStoreProvider system property
-    TrustManager[] getTrustManagers() throws GeneralSecurityException, IOException {
-        clearCacheIfProvidersChanged();
+    static TrustManager[] getTrustManagers(Shared shared) throws GeneralSecurityException, IOException {
+        if (CleanupDomain.usesPlatformTrust()) {
+            return null;
+        }
+        clearCacheIfProvidersChanged(shared);
 
-        if (TRUST_MANAGERS != null) {
-            return TRUST_MANAGERS;
+        if (shared.trustManagers != null) {
+            return shared.trustManagers;
         }
 
         // find TrustStore, TrustManagers
@@ -124,8 +135,8 @@ public class DefaultSSLContextImpl extends OpenSSLContextImpl {
         String tmfAlg = TrustManagerFactory.getDefaultAlgorithm();
         TrustManagerFactory tmf = TrustManagerFactory.getInstance(tmfAlg);
         tmf.init(ks);
-        TRUST_MANAGERS = tmf.getTrustManagers();
-        return TRUST_MANAGERS;
+        shared.trustManagers = tmf.getTrustManagers();
+        return shared.trustManagers;
     }
 
     @Override

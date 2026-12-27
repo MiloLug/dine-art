@@ -1,0 +1,2 @@
+Without -Xone-process the TLS defaults and the providers are the VM's, as on Android: what one group of threads sets
+all others get. An app that writes the default factory's field by reflection sees what it sees there.

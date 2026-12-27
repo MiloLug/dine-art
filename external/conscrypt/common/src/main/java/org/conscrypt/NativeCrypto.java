@@ -1500,7 +1500,7 @@ public final class NativeCrypto {
     static native void set_SSL_psk_server_callback_enabled(long ssl, NativeSsl ssl_holder,
                                                            boolean enabled);
 
-    public static void setTlsV1DeprecationStatus(boolean deprecated, boolean supported) {
+    private static void setTlsV1DeprecationStatus(boolean deprecated, boolean supported) {
         if (deprecated) {
             TLSV12_PROTOCOLS = new String[] {
                     SUPPORTED_PROTOCOL_TLSV1_2,

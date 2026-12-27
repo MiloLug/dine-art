@@ -1,6 +1,7 @@
 package org.bouncycastle.jce.provider;
 
 import java.io.IOException;
+import java.lang.ref.PerApp;
 import java.security.AccessController;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
@@ -78,7 +79,7 @@ import org.bouncycastle.util.Strings;
  * test for getInstance works.
  */
 public final class BouncyCastleProvider extends Provider
-    implements ConfigurableProvider
+    implements ConfigurableProvider, Provider.Copied
 {
     private static final Logger LOG = Logger.getLogger(BouncyCastleProvider.class.getName());
 
@@ -88,7 +89,20 @@ public final class BouncyCastleProvider extends Provider
 
     public static final ProviderConfiguration CONFIGURATION = new BouncyCastleProviderConfiguration();
 
-    private static final Map keyInfoConverters = new HashMap();
+    // Set by the first copy, which is made before any run starts: a run's provider is a copy and ran no setup().
+    private static volatile Map convertersForApps;
+
+    private static final PerApp<Map> KEY_INFO_CONVERTERS = new PerApp<Map>()
+    {
+        protected Map make()
+        {
+            return convertersForApps != null ? new HashMap(convertersForApps) : new HashMap();
+        }
+
+        protected void close(Map converters)
+        {
+        }
+    };
 
     private static final Class revChkClass = ClassUtil.loadClass(BouncyCastleProvider.class, "java.security.cert.PKIXRevocationChecker");
 
@@ -483,7 +497,7 @@ public final class BouncyCastleProvider extends Provider
 
     public void setParameter(String parameterName, Object parameter)
     {
-        synchronized (CONFIGURATION)
+        synchronized (BouncyCastleProviderConfiguration.PARAMS.get())
         {
             ((BouncyCastleProviderConfiguration)CONFIGURATION).setParameter(parameterName, parameter);
         }
@@ -525,6 +539,7 @@ public final class BouncyCastleProvider extends Provider
     
     public void addKeyInfoConverter(ASN1ObjectIdentifier oid, AsymmetricKeyInfoConverter keyInfoConverter)
     {
+        Map keyInfoConverters = KEY_INFO_CONVERTERS.get();
         synchronized (keyInfoConverters)
         {
             keyInfoConverters.put(oid, keyInfoConverter);
@@ -533,7 +548,7 @@ public final class BouncyCastleProvider extends Provider
 
     public AsymmetricKeyInfoConverter getKeyInfoConverter(ASN1ObjectIdentifier oid)
     {
-        return (AsymmetricKeyInfoConverter)keyInfoConverters.get(oid);
+        return (AsymmetricKeyInfoConverter)KEY_INFO_CONVERTERS.get().get(oid);
     }
 
     public void addAttributes(String key, Map<String, String> attributeMap)
@@ -555,6 +570,7 @@ public final class BouncyCastleProvider extends Provider
 
     private static AsymmetricKeyInfoConverter getAsymmetricKeyInfoConverter(ASN1ObjectIdentifier algorithm)
     {
+        Map keyInfoConverters = KEY_INFO_CONVERTERS.get();
         synchronized (keyInfoConverters)
         {
             return (AsymmetricKeyInfoConverter)keyInfoConverters.get(algorithm);
@@ -622,7 +638,18 @@ public final class BouncyCastleProvider extends Provider
         }
     }
 
-    private final Provider privateProvider = new PrivateProvider();
+    private Provider privateProvider = new PrivateProvider();
+
+    @Override
+    public void onCopied(boolean fixed)
+    {
+        privateProvider = Provider.copyOf(privateProvider, fixed);
+        serviceMap = new ConcurrentHashMap<String, Service>();
+        if (convertersForApps == null)
+        {
+            convertersForApps = new HashMap(KEY_INFO_CONVERTERS.getForVm());
+        }
+    }
 
     public void addPrivateAlgorithm(String key, String value)
     {

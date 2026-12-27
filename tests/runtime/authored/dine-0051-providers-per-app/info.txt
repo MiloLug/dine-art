@@ -1,0 +1,2 @@
+Each run of an app has the JCA providers, the security properties and what is cached from them for itself with
+-Xone-process: it starts with copies of the VM's, and no change that one makes reaches another or the VM.

@@ -1,0 +1,43 @@
+SSLContext.setDefault: a answered, its pool answered; b refused, its pool refused; no app refused
+HttpsURLConnection.setDefaultSSLSocketFactory: a answered, its pool answered; b refused, its pool refused; no app refused
+the default factory's field: a answered, its pool answered; b refused, its pool refused; no app refused
+  and HttpsURLConnection: a answered, its pool answered; b refused, its pool refused; no app refused
+ssl.SocketFactory.provider: a answered, its pool answered; b refused, its pool refused; no app refused
+  and HttpsURLConnection: a answered, its pool answered; b refused, its pool refused; no app refused
+an own provider of SSLContext.Default: a answered, its pool answered; b refused, its pool refused; no app refused
+  and HttpsURLConnection: a answered, its pool answered; b refused, its pool refused; no app refused
+SocketFactory.setDefault: a a's, its pool a's; b the platform's, its pool the platform's; no app the platform's
+  and on no app's: a a's, its pool a's; b the platform's, its pool the platform's; no app the platform's
+all of them on a thread of no app, SSLContext: a refused, its pool refused; b refused, its pool refused; no app refused
+  factory: a refused, its pool refused; b refused, its pool refused; no app refused
+  HttpsURLConnection: a refused, its pool refused; b refused, its pool refused; no app refused
+on a thread of no app: the same context true, the same factory true, init refused, then refused; the next one's verifier in apache's factory checks
+the wrong host: a answered, with apache's factory answered
+the wrong host: b refused for the host, with apache's factory refused for the host
+javax.net.ssl.trustStore of a, a first: a answered, b refused, no app refused
+javax.net.ssl.trustStore of a, b first: a answered, b refused, no app refused
+  of no app: b refused, no app refused, by its name refused
+pooled: answered answered answered; connections for a's two requests 1, with b's 2; b without settings refused
+TLSv1.2 sessions: answered answered answered; full handshakes of a's two 1, with b's 2
+TLSv1.3 sessions: answered answered answered; full handshakes of a's two 1, with b's 2
+SSLSocketFactory, of a, b and no app: clientSessionContext 3 of 3 serverSessionContext 3 of 3 x509TrustManager 3 of 3, a's key manager is b's false
+SSLServerSocketFactory, of a, b and no app: clientSessionContext 3 of 3 serverSessionContext 3 of 3 x509TrustManager 3 of 3, a's key manager is b's false
+SSLContext.getInstance("Default"), of a, b and no app: clientSessionContext 3 of 3 serverSessionContext 3 of 3 x509TrustManager 3 of 3, a's key manager is b's false
+okhttp, of a, b and no app: clientSessionContext 3 of 3 serverSessionContext 3 of 3 x509TrustManager 3 of 3, a's key manager is b's false
+javax.net.ssl.keyStore of a, the default context: a answered as CN=Dine test client b answered as nobody a answered as CN=Dine test client
+javax.net.ssl.keyStore of a, a context without key managers: a answered as CN=Dine test client b answered as nobody a answered as CN=Dine test client
+session timeout: a 7, b 28800, VM 28800
+buffer allocator of a: a used, b not used, VM not used
+server sockets over an engine, changed by a: a true, b false, VM false
+named groups: a [715], b, which names none, null, VM null
+TLS 1.0 from a: refused; protocols a [TLSv1.2, TLSv1.3], b [TLSv1.2, TLSv1.3], VM [TLSv1.2, TLSv1.3]
+a strict policy of a: cleartext a refused as cleartext, b answered, VM answered; transparency a refused, b answered, VM answered
+a strict policy of no app: cleartext a answered, b answered, VM answered; transparency a answered, b answered, VM answered
+a blocklisted key, and a's digests are all the same: a blocklisted, b blocklisted
+a forged chain, and a provider of a's that takes every signature: a built, b refused, VM refused; a good chain: a built, b built, VM built
+HTTP/2 streams run in the group of: a a, b b
+okhttp's internals after a's call: the same
+beside an app that hangs in its defaults: b refused refused refused answered; no app refused refused refused answered
+an ended run is let go: all
+uncaught: 0
+monitors that nobody will release: 0

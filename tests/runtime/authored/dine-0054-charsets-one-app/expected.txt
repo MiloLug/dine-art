@@ -1,0 +1,44 @@
+X-OWN:
+  at first a none, b none, VM none
+  a's own  a own X-OWN, b own X-OWN, VM own X-OWN
+  the VM's a own X-OWN, b own X-OWN, VM own X-OWN, a new run own X-OWN
+X-ALIAS:
+  at first a own X-OWN, b own X-OWN, VM own X-OWN
+  a's own  a own X-OWN, b own X-OWN, VM own X-OWN
+  the VM's a own X-OWN, b own X-OWN, VM own X-OWN, a new run own X-OWN
+X-UTF-8:
+  at first a own UTF-8, b own UTF-8, VM own UTF-8
+  a's own  a own UTF-8, b own UTF-8, VM own UTF-8
+  the VM's a own UTF-8, b own UTF-8, VM own UTF-8, a new run own UTF-8
+UTF-8:
+  at first a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  a's own  a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  the VM's a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8, a new run the platform's UTF-8
+UTF8:
+  at first a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  a's own  a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  the VM's a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8, a new run the platform's UTF-8
+utf8:
+  at first a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  a's own  a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8
+  the VM's a the platform's UTF-8, b the platform's UTF-8, VM the platform's UTF-8, a new run the platform's UTF-8
+ISO-8859-1:
+  at first a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1
+  a's own  a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1
+  the VM's a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1, a new run the platform's ISO-8859-1
+latin1:
+  at first a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1
+  a's own  a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1
+  the VM's a the platform's ISO-8859-1, b the platform's ISO-8859-1, VM the platform's ISO-8859-1, a new run the platform's ISO-8859-1
+a text:
+  at first a text text text, b text text text, VM text text text
+  a's own  a text text text, b text text text, VM text text text
+  the VM's a text text text, b text text text, VM text text text, a new run text text text
+read as X-OWN by a: TEXT
+a thread of no app that brings its own finds TEXT, the platform's UTF-8; the next one own X-OWN, b own X-OWN
+a jar and the same one changed:
+  at first a 1 signers refused, b 1 signers refused, VM 1 signers refused
+  a's own  a 1 signers refused, b 1 signers refused, VM 1 signers refused
+  the VM's a 1 signers refused, b 1 signers refused, VM 1 signers refused, a new run 1 signers refused
+uncaught: 0
+monitors that nobody will release: 0

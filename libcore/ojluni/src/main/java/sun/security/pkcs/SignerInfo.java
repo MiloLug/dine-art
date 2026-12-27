@@ -59,7 +59,7 @@ import sun.security.util.DerEncoder;
 import sun.security.util.DerInputStream;
 import sun.security.util.DerOutputStream;
 import sun.security.util.DerValue;
-import sun.security.util.DisabledAlgorithmConstraints;
+import sun.security.util.JarConstraints;
 import sun.security.util.KeyUtil;
 import sun.security.util.ObjectIdentifier;
 import sun.security.x509.AlgorithmId;
@@ -81,9 +81,7 @@ public class SignerInfo implements DerEncoder {
     private static final Set<CryptoPrimitive> SIG_PRIMITIVE_SET =
             Collections.unmodifiableSet(EnumSet.of(CryptoPrimitive.SIGNATURE));
 
-    private static final DisabledAlgorithmConstraints JAR_DISABLED_CHECK =
-            new DisabledAlgorithmConstraints(
-                    DisabledAlgorithmConstraints.PROPERTY_JAR_DISABLED_ALGS);
+    private static final JarConstraints JAR_DISABLED_CHECK = JarConstraints.INSTANCE;
 
     BigInteger version;
     X500Name issuerName;
@@ -417,10 +415,10 @@ public class SignerInfo implements DerEncoder {
             }
 
             X509Certificate cert = getCertificate(block);
-            PublicKey key = cert.getPublicKey();
             if (cert == null) {
                 return null;
             }
+            PublicKey key = cert.getPublicKey();
 
             // check if the public key is restricted
             if (!JAR_DISABLED_CHECK.permits(SIG_PRIMITIVE_SET, key)) {
@@ -483,12 +481,26 @@ public class SignerInfo implements DerEncoder {
                                          e.getMessage());
 
         } catch (InvalidKeyException e) {
-            throw new SignatureException("InvalidKey: " + e.getMessage());
+            throw new SignatureException("InvalidKey: " + e.getMessage()
+                    + describeKey(getCertificate(block)), e);
 
         }
         return null;
     }
     // END Android-changed
+
+    // The key's algorithm, and its curve if it names one: a provider's message has neither.
+    private static String describeKey(X509Certificate cert) throws SignatureException {
+        try {
+            DerValue algorithm = new DerValue(cert.getPublicKey().getEncoded()).data.getDerValue();
+            String described = " (algorithm " + algorithm.data.getOID();
+            DerValue params = algorithm.data.available() != 0 ? algorithm.data.getDerValue() : null;
+            return described + (params != null && params.tag == DerValue.tag_ObjectId
+                    ? ", curve " + params.getOID() : "") + ")";
+        } catch (IOException e) {
+            throw new SignatureException(e);
+        }
+    }
 
     /* Verify the content of the pkcs7 block. */
     SignerInfo verify(PKCS7 block)

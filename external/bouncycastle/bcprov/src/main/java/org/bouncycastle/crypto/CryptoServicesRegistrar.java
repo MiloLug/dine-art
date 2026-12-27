@@ -1,5 +1,6 @@
 package org.bouncycastle.crypto;
 
+import java.lang.ref.PerApp;
 import java.math.BigInteger;
 import java.security.AccessController;
 import java.security.Permission;
@@ -33,7 +34,8 @@ public final class CryptoServicesRegistrar
     private static final Permission CanSetConstraints = new CryptoServicesPermission(CryptoServicesPermission.CONSTRAINTS);
 
     private static final ThreadLocal<Map<String, Object[]>> threadProperties = new ThreadLocal<Map<String, Object[]>>();
-    private static final Map<String, Object[]> globalProperties = Collections.synchronizedMap(new HashMap<String, Object[]>());
+    // The initializer's global properties, which each run starts with; never written after it.
+    private static final Map<String, Object[]> initialProperties = new HashMap<String, Object[]>();
     private static final SecureRandomProvider defaultRandomProviderImpl = new ThreadLocalSecureRandomProvider();
 
     private static final CryptoServicesConstraints noConstraintsImpl = new CryptoServicesConstraints()
@@ -44,9 +46,36 @@ public final class CryptoServicesRegistrar
         }
     };
 
-    private static final AtomicReference<SecureRandomProvider> defaultSecureRandomProvider = new AtomicReference<SecureRandomProvider>();
     private static final boolean preconfiguredConstraints;
-    private static final AtomicReference<CryptoServicesConstraints> servicesConstraints = new AtomicReference<CryptoServicesConstraints>();
+
+    // What holds for all of a run's threads.
+    private static final class Settings
+    {
+        final AtomicReference<SecureRandomProvider> randomProvider = new AtomicReference<SecureRandomProvider>();
+        final AtomicReference<CryptoServicesConstraints> constraints = new AtomicReference<CryptoServicesConstraints>(getDefaultConstraints());
+        final Map<String, Object[]> properties = Collections.synchronizedMap(new HashMap<String, Object[]>());
+
+        Settings()
+        {
+            // clearGlobalProperty hands an array out
+            for (Map.Entry<String, Object[]> property : initialProperties.entrySet())
+            {
+                properties.put(property.getKey(), property.getValue().clone());
+            }
+        }
+    }
+
+    private static final PerApp<Settings> SETTINGS = new PerApp<Settings>()
+    {
+        protected Settings make()
+        {
+            return new Settings();
+        }
+
+        protected void close(Settings settings)
+        {
+        }
+    };
 
     static
     {
@@ -108,11 +137,10 @@ public final class CryptoServicesRegistrar
                 "78693c7a", 16),
             new DSAValidationParameters(Hex.decodeStrict("b0b4417601b59cbc9d8ac8f935cadaec4f5fbb2f23785609ae466748d9b5a536"), 497));
 
-        localSetGlobalProperty(Property.DSA_DEFAULT_PARAMS, def512Params, def768Params, def1024Params, def2048Params);
-        localSetGlobalProperty(Property.DH_DEFAULT_PARAMS, toDH(def512Params), toDH(def768Params), toDH(def1024Params), toDH(def2048Params));
+        setInitialProperty(Property.DSA_DEFAULT_PARAMS, def512Params, def768Params, def1024Params, def2048Params);
+        setInitialProperty(Property.DH_DEFAULT_PARAMS, toDH(def512Params), toDH(def768Params), toDH(def1024Params), toDH(def2048Params));
 
-        servicesConstraints.set(getDefaultConstraints());
-        preconfiguredConstraints = (servicesConstraints.get() != noConstraintsImpl);
+        preconfiguredConstraints = (getDefaultConstraints() != noConstraintsImpl);
     }
 
     private CryptoServicesRegistrar()
@@ -127,9 +155,10 @@ public final class CryptoServicesRegistrar
      */
     public static SecureRandom getSecureRandom()
     {
-        defaultSecureRandomProvider.compareAndSet(null, defaultRandomProviderImpl);
+        AtomicReference<SecureRandomProvider> randomProvider = SETTINGS.get().randomProvider;
+        randomProvider.compareAndSet(null, defaultRandomProviderImpl);
 
-        return defaultSecureRandomProvider.get().get();
+        return randomProvider.get().get();
     }
 
     /**
@@ -154,11 +183,11 @@ public final class CryptoServicesRegistrar
 
         if (secureRandom == null)
         {
-            defaultSecureRandomProvider.set(defaultRandomProviderImpl);
+            SETTINGS.get().randomProvider.set(defaultRandomProviderImpl);
         }
         else
         {
-            defaultSecureRandomProvider.set(new SecureRandomProvider()
+            SETTINGS.get().randomProvider.set(new SecureRandomProvider()
             {
                 public SecureRandom get()
                 {
@@ -177,7 +206,7 @@ public final class CryptoServicesRegistrar
     {
         checkPermission(CanSetDefaultRandom);
 
-        defaultSecureRandomProvider.set(secureRandomProvider);
+        SETTINGS.get().randomProvider.set(secureRandomProvider);
     }
 
     /**
@@ -187,7 +216,7 @@ public final class CryptoServicesRegistrar
      */
     public static CryptoServicesConstraints getServicesConstraints()
     {
-        return servicesConstraints.get();
+        return SETTINGS.get().constraints.get();
     }
 
     /**
@@ -198,7 +227,7 @@ public final class CryptoServicesRegistrar
      */
     public static void checkConstraints(CryptoServiceProperties cryptoService)
     {
-        servicesConstraints.get().check(cryptoService);
+        SETTINGS.get().constraints.get().check(cryptoService);
     }
 
     /**
@@ -214,7 +243,7 @@ public final class CryptoServicesRegistrar
         {
             if (Properties.isOverrideSet("org.bouncycastle.constraints.allow_override"))
             {
-                servicesConstraints.set(newConstraints);
+                SETTINGS.get().constraints.set(newConstraints);
             }
             else
             {
@@ -224,7 +253,7 @@ public final class CryptoServicesRegistrar
         else
         {
             // TODO: should this only be allowed once?
-            servicesConstraints.set(newConstraints);
+            SETTINGS.get().constraints.set(newConstraints);
         }
     }
 
@@ -255,7 +284,7 @@ public final class CryptoServicesRegistrar
 
         if (properties == null || !properties.containsKey(property.name))
         {
-            values = globalProperties.get(property.name);
+            values = SETTINGS.get().properties.get(property.name);
         }
         else
         {
@@ -367,6 +396,13 @@ public final class CryptoServicesRegistrar
         localSetGlobalProperty(property, propertyValue.clone());
     }
 
+    private static <T> void setInitialProperty(Property property, T... propertyValue)
+    {
+        localSetThread(property, propertyValue.clone());
+
+        initialProperties.put(property.name, propertyValue);
+    }
+
     private static <T> void localSetThread(Property property, T[] propertyValue)
     {
         Map<String, Object[]> properties = threadProperties.get();
@@ -390,7 +426,7 @@ public final class CryptoServicesRegistrar
         // set the property for the current thread as well to avoid mass confusion
         localSetThread(property, propertyValue);
 
-        globalProperties.put(property.name, propertyValue);
+        SETTINGS.get().properties.put(property.name, propertyValue);
     }
 
     /**
@@ -407,7 +443,7 @@ public final class CryptoServicesRegistrar
         // clear the property for the current thread as well to avoid confusion
         localClearThreadProperty(property);
 
-        return (T[])globalProperties.remove(property.name);
+        return (T[])SETTINGS.get().properties.remove(property.name);
     }
 
     /**

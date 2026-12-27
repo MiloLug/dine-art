@@ -48,7 +48,6 @@ import javax.security.auth.x500.X500Principal;
 import sun.security.util.*;
 import sun.security.x509.AlgorithmId;
 import sun.security.x509.X509CertImpl;
-import sun.security.x509.X509CertInfo;
 import sun.security.x509.X509CRLImpl;
 import sun.security.x509.X500Name;
 
@@ -748,11 +747,8 @@ public class PKCS7 {
                 // String and back to an encoded DN could cause the
                 // types of String attribute values to be changed)
                 try {
-                    X509CertInfo tbsCert =
-                        new X509CertInfo(cert.getTBSCertificate());
-                    certIssuerName = (Principal)
-                        tbsCert.get(X509CertInfo.ISSUER + "." +
-                                    X509CertInfo.DN_NAME);
+                    // ATL-changed: X509CertInfo refuses a certificate whose key no provider takes
+                    certIssuerName = new X500Name(cert.getIssuerX500Principal().getEncoded());
                 } catch (Exception e) {
                     // error generating X500Name object from the cert's
                     // issuer DN, leave name as is.

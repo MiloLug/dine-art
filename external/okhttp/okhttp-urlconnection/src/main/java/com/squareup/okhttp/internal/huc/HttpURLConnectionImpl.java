@@ -342,7 +342,7 @@ public class HttpURLConnectionImpl extends HttpURLConnection {
         ? EMPTY_REQUEST_BODY
         : null;
     URL url = getURL();
-    HttpUrl httpUrl = Internal.instance.getHttpUrlChecked(url.toString());
+    HttpUrl httpUrl = Internal.instance().getHttpUrlChecked(url.toString());
     Request.Builder builder = new Request.Builder()
         .url(httpUrl)
         .method(method, placeholderBody);
@@ -376,7 +376,7 @@ public class HttpURLConnectionImpl extends HttpURLConnection {
 
     // If we're currently not using caches, make sure the engine's client doesn't have one.
     OkHttpClient engineClient = client;
-    if (Internal.instance.internalCache(engineClient) != null && !getUseCaches()) {
+    if (Internal.instance().internalCache(engineClient) != null && !getUseCaches()) {
       engineClient = client.clone().setCache(null);
     }
 

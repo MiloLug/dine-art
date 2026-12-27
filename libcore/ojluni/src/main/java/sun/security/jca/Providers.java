@@ -26,7 +26,10 @@
 
 package sun.security.jca;
 
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.security.Provider;
+import java.util.Arrays;
 
 /**
  * Collection of methods to get and set provider list. Also includes
@@ -40,30 +43,50 @@ public class Providers {
     private static final ThreadLocal<ProviderList> threadLists =
         new InheritableThreadLocal<>();
 
-    // number of threads currently using thread-local provider lists
-    // tracked to allow an optimization if == 0
-    private static volatile int threadListsUsed;
+    // Whether a thread has ever had a list of its own; never cleared. A count could be brought to 0 by
+    // calls without a partner, and a jar verification would then go by the app's list.
+    private static volatile boolean threadListsUsed;
 
-    // current system-wide provider list
-    // Note volatile immutable object, so no synchronization needed.
-    private static volatile ProviderList providerList;
+    // A run's list, or the VM's.
+    private static final class Installed {
+        volatile ProviderList list; // immutable
+    }
+
+    private static final PerApp<Installed> INSTALLED = new PerApp<Installed>() {
+        @Override protected Installed make() {
+            Installed installed = new Installed();
+            // EMPTY: for the VM, whose list the initializer sets
+            installed.list = forApps != null ? forApps.copyLazily(false) : ProviderList.EMPTY;
+            return installed;
+        }
+        @Override protected void close(Installed installed) {}
+    };
+
+    // Set before the first run starts, then copied by each; handed out to nobody.
+    private static volatile ProviderList forApps;
 
     static {
-        // set providerList to empty list first in case initialization somehow
-        // triggers a getInstance() call (although that should not happen)
-        providerList = ProviderList.EMPTY;
-        providerList = ProviderList.fromSecurityProperties();
-
         // BEGIN Android-added: Initialize all providers and assert that this succeeds.
         // removeInvalid is specified to try initializing all configured providers
         // and removing those that aren't instantiable. This has the side effect
         // of eagerly initializing all providers.
+        Installed ofVm = INSTALLED.getForVm();
+        ProviderList providerList = ProviderList.fromSecurityProperties();
+        ofVm.list = providerList;
         final int numConfiguredProviders = providerList.size();
         providerList = providerList.removeInvalid();
+        ofVm.list = providerList;
         if (numConfiguredProviders != providerList.size()) {
             throw new AssertionError("Unable to configure default providers");
         }
         // END Android-added: Initialize all providers and assert that this succeeds.
+    }
+
+    /** Keeps the VM's list for the runs of apps; Security.keepForApps calls it. */
+    public static void keepForApps() {
+        if (CleanupDomain.any())
+            throw new IllegalStateException("an app has started");
+        forApps = INSTALLED.getForVm().list.copy();
     }
 
     private Providers() {
@@ -87,11 +110,7 @@ public class Providers {
     // The code here is used by sun.security.util.SignatureFileVerifier.
     // See there for details.
 
-    private static final String BACKUP_PROVIDER_CLASSNAME =
-        "sun.security.provider.VerificationProvider";
-
     // Hardcoded classnames of providers to use for JAR verification.
-    // MUST NOT be on the bootclasspath and not in signed JAR files.
     private static final String[] jarVerificationProviders = {
         // BEGIN Android-changed: Use Conscrypt and BC, not the sun.security providers.
         /*
@@ -105,24 +124,49 @@ public class Providers {
         "com.android.org.bouncycastle.jce.provider.BouncyCastleProvider",
         "com.android.org.conscrypt.JSSEProvider",
         // END Android-changed: Use Conscrypt and BC, not the sun.security providers.
-        BACKUP_PROVIDER_CLASSNAME,
     };
 
-    // Return to Sun provider or its backup.
-    // This method should only be called by
-    // sun.security.util.ManifestEntryVerifier and java.security.SecureRandom.
-    public static Provider getSunProvider() {
-        try {
-            Class<?> clazz = Class.forName(jarVerificationProviders[0]);
-            return (Provider)clazz.newInstance();
-        } catch (Exception e) {
-            try {
-                Class<?> clazz = Class.forName(BACKUP_PROVIDER_CLASSNAME);
-                return (Provider)clazz.newInstance();
-            } catch (Exception ee) {
-                throw new RuntimeException("Sun provider not found", e);
+    // All that a verification needs of BC, as "type.algorithm"; the rest is Conscrypt's. BC's other
+    // code goes by objects that an app can reach, its elliptic curves for one.
+    private static final String[] BC_FOR_JARS = {
+        "AlgorithmParameters.DSA", "KeyFactory.DSA",
+        "Signature.SHA1withDSA", "Signature.SHA224WITHDSA", "Signature.SHA256WITHDSA",
+    };
+
+    // The providers of startJarVerification, copied for each verification and handed out to nobody: an app that installs a
+    // package runs the verification, and must not choose what checks the signature.
+    private static final ProviderList FOR_JARS = forJars();
+
+    private static ProviderList forJars() {
+        ProviderList list = INSTALLED.getForVm().list.copyOf(jarVerificationProviders);
+        Provider bc = list.getProvider(1); // in copyOf's order; a security property can choose the names
+        for (Object key : bc.keySet().toArray()) {
+            String service = (String) key;
+            if (service.startsWith("Alg.Alias.")) {
+                int type = "Alg.Alias.".length();
+                service = service.substring(type, service.indexOf('.', type) + 1) + bc.get(key);
+            }
+            if (!Arrays.asList(BC_FOR_JARS).contains(service)) {
+                bc.remove(key);
             }
         }
+        return list;
+    }
+
+    /** New copies of the providers that verify jars. */
+    public static Provider[] newJarProviders() {
+        return FOR_JARS.copy().toArray();
+    }
+
+    /** Whether the calling thread is between startJarVerification and stopJarVerification. */
+    public static boolean inJarVerification() {
+        ProviderList list = getThreadProviderList();
+        return list != null && list.verifiesJars;
+    }
+
+    // A Conscrypt provider of the caller's own, for sun.security.util.ManifestEntryVerifier.
+    public static Provider getSunProvider() {
+        return FOR_JARS.copyLazily(true).getProvider(0);
     }
 
     /**
@@ -132,18 +176,40 @@ public class Providers {
      * once you are done.
      */
     public static Object startJarVerification() {
-        ProviderList currentList = getProviderList();
-        ProviderList jarList = currentList.getJarList(jarVerificationProviders);
-        // return the old thread-local provider list, usually null
-        return beginThreadProviderList(jarList);
+        JarVerification verification = new JarVerification(FOR_JARS.copyLazily(true), threadLists.get());
+        threadListsUsed = true;
+        threadLists.set(verification.list);
+        return verification;
+    }
+
+    // An app's code can run inside, a class that it has registered for a certificate's extension for
+    // one. It can't end the verification, whose object only the starter has, nor change its list:
+    // refuseInJarVerification, and the copies are fixed.
+    private static final class JarVerification {
+        final ProviderList list;
+        final ProviderList before; // null: none
+
+        JarVerification(ProviderList list, ProviderList before) {
+            this.list = list;
+            this.before = before;
+        }
+    }
+
+    private static void refuseInJarVerification() {
+        if (inJarVerification()) {
+            throw new IllegalStateException("in a jar verification");
+        }
     }
 
     /**
      * Stop JAR verification. Call once you have completed JAR verification.
      */
     public static void stopJarVerification(Object obj) {
-        // restore old thread-local provider list
-        endThreadProviderList((ProviderList)obj);
+        JarVerification verification = (JarVerification) obj;
+        if (verification == null || verification.list != threadLists.get()) {
+            throw new IllegalStateException("not the current jar verification");
+        }
+        setThreadProviderList(verification.before);
     }
 
     /**
@@ -176,17 +242,14 @@ public class Providers {
      * present to applications.
      */
     public static ProviderList getFullProviderList() {
-        ProviderList list;
-        synchronized (Providers.class) {
-            list = getThreadProviderList();
-            if (list != null) {
-                ProviderList newList = list.removeInvalid();
-                if (newList != list) {
-                    changeThreadProviderList(newList);
-                    list = newList;
-                }
-                return list;
+        ProviderList list = getThreadProviderList();
+        if (list != null) {
+            ProviderList newList = list.removeInvalid();
+            if (newList != list) {
+                changeThreadProviderList(newList);
+                list = newList;
             }
+            return list;
         }
         list = getSystemProviderList();
         ProviderList newList = list.removeInvalid();
@@ -198,17 +261,17 @@ public class Providers {
     }
 
     private static ProviderList getSystemProviderList() {
-        return providerList;
+        return INSTALLED.get().list;
     }
 
     private static void setSystemProviderList(ProviderList list) {
-        providerList = list;
+        INSTALLED.get().list = list;
     }
 
     public static ProviderList getThreadProviderList() {
-        // avoid accessing the threadlocal if none are currently in use
+        // avoid accessing the threadlocal if none was ever in use
         // (first use of ThreadLocal.get() for a Thread allocates a Map)
-        if (threadListsUsed == 0) {
+        if (!threadListsUsed) {
             return null;
         }
         return threadLists.get();
@@ -218,6 +281,7 @@ public class Providers {
     // is already using a thread local list and you want to change it in place.
     // In other cases, use the begin/endThreadProviderList() methods.
     private static void changeThreadProviderList(ProviderList list) {
+        refuseInJarVerification();
         threadLists.set(list);
     }
 
@@ -237,17 +301,23 @@ public class Providers {
      *
      */
 
-    public static synchronized ProviderList beginThreadProviderList(ProviderList list) {
+    public static ProviderList beginThreadProviderList(ProviderList list) {
+        refuseInJarVerification();
         if (ProviderList.debug != null) {
             ProviderList.debug.println("ThreadLocal providers: " + list);
         }
         ProviderList oldList = threadLists.get();
-        threadListsUsed++;
+        threadListsUsed = true;
         threadLists.set(list);
         return oldList;
     }
 
-    public static synchronized void endThreadProviderList(ProviderList list) {
+    public static void endThreadProviderList(ProviderList list) {
+        refuseInJarVerification();
+        setThreadProviderList(list);
+    }
+
+    private static void setThreadProviderList(ProviderList list) {
         if (list == null) {
             if (ProviderList.debug != null) {
                 ProviderList.debug.println("Disabling ThreadLocal providers");
@@ -260,7 +330,6 @@ public class Providers {
             }
             threadLists.set(list);
         }
-        threadListsUsed--;
     }
 
 }

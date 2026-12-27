@@ -51,17 +51,17 @@ public class ContentInfo {
     // this is for backwards-compatibility with JDK 1.1.x
     private static final int[] OLD_SDATA = {1, 2, 840, 1113549, 1, 7, 2};
     private static final int[] OLD_DATA = {1, 2, 840, 1113549, 1, 7, 1};
-    public static ObjectIdentifier PKCS7_OID;
-    public static ObjectIdentifier DATA_OID;
-    public static ObjectIdentifier SIGNED_DATA_OID;
-    public static ObjectIdentifier ENVELOPED_DATA_OID;
-    public static ObjectIdentifier SIGNED_AND_ENVELOPED_DATA_OID;
-    public static ObjectIdentifier DIGESTED_DATA_OID;
-    public static ObjectIdentifier ENCRYPTED_DATA_OID;
-    public static ObjectIdentifier OLD_SIGNED_DATA_OID;
-    public static ObjectIdentifier OLD_DATA_OID;
-    public static ObjectIdentifier NETSCAPE_CERT_SEQUENCE_OID;
-    public static ObjectIdentifier TIMESTAMP_TOKEN_INFO_OID;
+    public static final ObjectIdentifier PKCS7_OID;
+    public static final ObjectIdentifier DATA_OID;
+    public static final ObjectIdentifier SIGNED_DATA_OID;
+    public static final ObjectIdentifier ENVELOPED_DATA_OID;
+    public static final ObjectIdentifier SIGNED_AND_ENVELOPED_DATA_OID;
+    public static final ObjectIdentifier DIGESTED_DATA_OID;
+    public static final ObjectIdentifier ENCRYPTED_DATA_OID;
+    public static final ObjectIdentifier OLD_SIGNED_DATA_OID;
+    public static final ObjectIdentifier OLD_DATA_OID;
+    public static final ObjectIdentifier NETSCAPE_CERT_SEQUENCE_OID;
+    public static final ObjectIdentifier TIMESTAMP_TOKEN_INFO_OID;
 
     static {
         PKCS7_OID =  ObjectIdentifier.newInternal(pkcs7);

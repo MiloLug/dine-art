@@ -31,6 +31,7 @@ import com.sun.security.cert.internal.x509.X509V1CertImpl;
 
 import java.io.InputStream;
 import java.lang.Class;
+import java.lang.ref.PerApp;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.security.Security;
@@ -139,20 +140,24 @@ public abstract class X509Certificate extends Certificate {
      * </pre>
      */
     private static final String X509_PROVIDER = "cert.provider.x509v1";
-    private static String X509Provider;
 
     // Android-added.
     private static final String DEFAULT_X509_CERT_CLASS = X509V1CertImpl.class.getName();
 
-    static {
-        X509Provider = AccessController.doPrivileged(
-            new PrivilegedAction<String>() {
-                public String run() {
-                    return Security.getProperty(X509_PROVIDER);
+    // "" for none: a PerApp value isn't null.
+    private static final PerApp<String> X509Provider = new PerApp<String>() {
+        @Override protected String make() {
+            String name = AccessController.doPrivileged(
+                new PrivilegedAction<String>() {
+                    public String run() {
+                        return Security.getProperty(X509_PROVIDER);
+                    }
                 }
-            }
-        );
-    }
+            );
+            return name != null ? name : "";
+        }
+        @Override protected void close(String name) {}
+    };
 
     /**
      * Instantiates an X509Certificate object, and initializes it with
@@ -213,8 +218,8 @@ public abstract class X509Certificate extends Certificate {
          * need to call beginPrivileged() but we can't do that and run
          * under JDK1.1.
          */
-        String className = X509Provider;
-        if (className == null || className.length() == 0) {
+        String className = X509Provider.get();
+        if (className.length() == 0) {
             // shouldn't happen, but assume corrupted properties file
             // provide access to sun implementation
             //

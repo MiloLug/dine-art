@@ -139,6 +139,9 @@ public final class ProviderList {
     // flag indicating whether all configs have been loaded successfully
     private volatile boolean allLoaded;
 
+    // Whether Providers.startJarVerification made this list, whose providers nobody can change then.
+    final boolean verifiesJars;
+
     // List returned by providers()
     private final List<Provider> userList = new AbstractList<Provider>() {
         public int size() {
@@ -153,8 +156,13 @@ public final class ProviderList {
      * Create a new ProviderList from an array of configs
      */
     private ProviderList(ProviderConfig[] configs, boolean allLoaded) {
+        this(configs, allLoaded, false);
+    }
+
+    private ProviderList(ProviderConfig[] configs, boolean allLoaded, boolean verifiesJars) {
         this.configs = configs;
         this.allLoaded = allLoaded;
+        this.verifiesJars = verifiesJars;
     }
 
     /**
@@ -189,36 +197,43 @@ public final class ProviderList {
             }
         }
         configs = configList.toArray(PC0);
+        verifiesJars = false;
         if (debug != null) {
             debug.println("provider configuration: " + configList);
         }
     }
 
-    /**
-     * Construct a special ProviderList for JAR verification. It consists
-     * of the providers specified via jarClassNames, which must be on the
-     * bootclasspath and cannot be in signed JAR files. This is to avoid
-     * possible recursion and deadlock during verification.
-     */
-    ProviderList getJarList(String[] jarClassNames) {
-        List<ProviderConfig> newConfigs = new ArrayList<>();
-        for (String className : jarClassNames) {
-            ProviderConfig newConfig = new ProviderConfig(className);
-            for (ProviderConfig config : configs) {
-                // if the equivalent object is present in this provider list,
-                // use the old object rather than the new object.
-                // this ensures that when the provider is loaded in the
-                // new thread local list, it will also become available
-                // in this provider list
-                if (config.equals(newConfig)) {
-                    newConfig = config;
-                    break;
-                }
+    // Copies of the providers of these classes, made now. All have to be in this list.
+    ProviderList copyOf(String... classNames) {
+        Provider[] copies = new Provider[classNames.length];
+        for (Provider provider : providers()) {
+            int i = Arrays.asList(classNames).indexOf(provider.getClass().getName());
+            if (i != -1) {
+                copies[i] = Provider.copyOf(provider);
             }
-            newConfigs.add(newConfig);
         }
-        ProviderConfig[] configArray = newConfigs.toArray(PC0);
-        return new ProviderList(configArray, false);
+        if (Arrays.asList(copies).contains(null)) {
+            throw new AssertionError("no provider for each of " + Arrays.toString(classNames));
+        }
+        return newList(copies);
+    }
+
+    // A list of copies of the providers, made now.
+    ProviderList copy() {
+        Provider[] copies = removeInvalid().toArray();
+        for (int i = 0; i < copies.length; i++) {
+            copies[i] = Provider.copyOf(copies[i]);
+        }
+        return newList(copies);
+    }
+
+    // The same, but each copy is made when it is first asked for. Nothing may change this list's providers.
+    ProviderList copyLazily(boolean verifiesJars) {
+        ProviderConfig[] copies = new ProviderConfig[configs.length];
+        for (int i = 0; i < copies.length; i++) {
+            copies[i] = ProviderConfig.copyOf(configs[i].getProvider(), verifiesJars);
+        }
+        return new ProviderList(copies, false, verifiesJars);
     }
 
     public int size() {
@@ -307,7 +322,7 @@ public final class ProviderList {
                 newConfigs[j++] = config;
             }
         }
-        return new ProviderList(newConfigs, true);
+        return new ProviderList(newConfigs, true, verifiesJars);
     }
 
     // return the providers as an array

@@ -74,6 +74,8 @@ import org.conscrypt.metrics.TlsEncryptedClientHelloHandshake;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
 import java.nio.ByteBuffer;
 import java.nio.ReadOnlyBufferException;
 import java.security.cert.CertificateEncodingException;
@@ -112,10 +114,10 @@ final class ConscryptEngine extends AbstractConscryptEngine
     private static final SSLEngineResult CLOSED_NOT_HANDSHAKING =
             new SSLEngineResult(CLOSED, NOT_HANDSHAKING, 0, 0);
 
-    private static BufferAllocator defaultBufferAllocator = null;
+    @AppStatic private static BufferAllocator defaultBufferAllocator = null;
 
     private final SSLParametersImpl sslParameters;
-    private BufferAllocator bufferAllocator = defaultBufferAllocator;
+    private BufferAllocator bufferAllocator = getDefaultBufferAllocator();
 
     /**
      * A lazy-created direct buffer used as a bridge between heap buffers provided by the
@@ -239,7 +241,7 @@ final class ConscryptEngine extends AbstractConscryptEngine
      * has been explicitly set.
      */
     static BufferAllocator getDefaultBufferAllocator() {
-        return defaultBufferAllocator;
+        return CleanupDomain.usesPlatformTrust() ? null : defaultBufferAllocator;
     }
 
     @Override

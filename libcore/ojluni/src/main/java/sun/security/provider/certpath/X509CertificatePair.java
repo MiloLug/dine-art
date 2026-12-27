@@ -25,6 +25,7 @@
 package sun.security.provider.certpath;
 
 import java.io.IOException;
+import java.lang.ref.PerApp;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.security.cert.CertificateEncodingException;
@@ -79,8 +80,13 @@ public class X509CertificatePair {
     private X509Certificate reverse;
     private byte[] encoded;
 
-    private static final Cache<Object, X509CertificatePair> cache
-        = Cache.newSoftMemoryCache(750);
+    private static final PerApp<Cache<Object, X509CertificatePair>> CACHE =
+            new PerApp<Cache<Object, X509CertificatePair>>() {
+        @Override protected Cache<Object, X509CertificatePair> make() {
+            return Cache.newSoftMemoryCache(750);
+        }
+        @Override protected void close(Cache<Object, X509CertificatePair> cache) {}
+    };
 
     /**
      * Creates an empty instance of X509CertificatePair.
@@ -128,25 +134,28 @@ public class X509CertificatePair {
     /**
      * Clear the cache for debugging.
      */
-    public static synchronized void clearCache() {
-        cache.clear();
+    public static void clearCache() {
+        CACHE.get().clear();
     }
 
     /**
      * Create a X509CertificatePair from its encoding. Uses cache lookup
      * if possible.
      */
-    public static synchronized X509CertificatePair generateCertificatePair
+    public static X509CertificatePair generateCertificatePair
             (byte[] encoded) throws CertificateException {
-        Object key = new Cache.EqualByteArray(encoded);
-        X509CertificatePair pair = cache.get(key);
-        if (pair != null) {
+        Cache<Object, X509CertificatePair> cache = CACHE.get();
+        synchronized (cache) {
+            Object key = new Cache.EqualByteArray(encoded);
+            X509CertificatePair pair = cache.get(key);
+            if (pair != null) {
+                return pair;
+            }
+            pair = new X509CertificatePair(encoded);
+            key = new Cache.EqualByteArray(pair.encoded);
+            cache.put(key, pair);
             return pair;
         }
-        pair = new X509CertificatePair(encoded);
-        key = new Cache.EqualByteArray(pair.encoded);
-        cache.put(key, pair);
-        return pair;
     }
 
     /**

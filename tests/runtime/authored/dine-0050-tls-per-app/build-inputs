@@ -1,0 +1,14 @@
+dine-art/libnativehelper/include/nativehelper
+dine-art/art/runtime/art_embedder.h
+$DINE_LINUX_PREFIX/lib/art/libart.so
+dine-art/art/runtime/app_stop_check.h
+dine-art/tests/runtime/authored/dine-0022-app-stop/src/Embedder.java
+dine-art/tests/runtime/authored/dine-0022-app-stop/src/Probe.java
+dine-art/tests/runtime/authored/dine-0022-app-stop/embedder.cc
+dine-art/tests/runtime/authored/dine-0022-app-stop/embedder.h
+dine-art/tests/runtime/authored/dine-0022-app-stop/no_cases.cc
+dine-art/tests/runtime/authored/dine-0051-providers-per-app/src/TwoRuns.java
+dine-art/tests/runtime/authored/dine-0013-tls/src/Certs.java
+$DINE_LINUX_PREFIX/lib/java/okhttp_classes.jar
+$DINE_LINUX_PREFIX/lib/java/conscrypt_classes.jar
+$DINE_LINUX_PREFIX/lib/java/apachehttp_classes.jar

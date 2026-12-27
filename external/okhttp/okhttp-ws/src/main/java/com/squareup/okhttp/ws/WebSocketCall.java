@@ -110,7 +110,7 @@ public final class WebSocketCall {
       }
     };
     // TODO call.enqueue(responseCallback, true);
-    Internal.instance.callEnqueue(call, responseCallback, true);
+    Internal.instance().callEnqueue(call, responseCallback, true);
   }
 
   /** Cancels the request, if possible. Requests that are already complete cannot be canceled. */
@@ -122,7 +122,7 @@ public final class WebSocketCall {
       throws IOException {
     if (response.code() != 101) {
       // TODO call.engine.releaseConnection();
-      Internal.instance.callEngineReleaseConnection(call);
+      Internal.instance().callEngineReleaseConnection(call);
       throw new ProtocolException("Expected HTTP 101 response but was '"
           + response.code()
           + " "
@@ -151,20 +151,20 @@ public final class WebSocketCall {
     }
 
     // TODO connection = call.engine.getConnection();
-    Connection connection = Internal.instance.callEngineGetConnection(call);
+    Connection connection = Internal.instance().callEngineGetConnection(call);
     // TODO if (!connection.clearOwner()) {
-    if (!Internal.instance.clearOwner(connection)) {
+    if (!Internal.instance().clearOwner(connection)) {
       throw new IllegalStateException("Unable to take ownership of connection.");
     }
 
-    BufferedSource source = Internal.instance.connectionRawSource(connection);
-    BufferedSink sink = Internal.instance.connectionRawSink(connection);
+    BufferedSource source = Internal.instance().connectionRawSource(connection);
+    BufferedSink sink = Internal.instance().connectionRawSink(connection);
 
     final RealWebSocket webSocket =
         ConnectionWebSocket.create(response, connection, source, sink, random, listener);
 
     // TODO connection.setOwner(webSocket);
-    Internal.instance.connectionSetOwner(connection, webSocket);
+    Internal.instance().connectionSetOwner(connection, webSocket);
 
     listener.onOpen(webSocket, response);
 
@@ -196,7 +196,7 @@ public final class WebSocketCall {
 
     @Override protected void closeConnection() throws IOException {
       // TODO connection.closeIfOwnedBy(this);
-      Internal.instance.closeIfOwnedBy(connection, this);
+      Internal.instance().closeIfOwnedBy(connection, this);
     }
   }
 }

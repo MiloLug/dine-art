@@ -129,7 +129,7 @@ public final class URLEncodingTest {
     final AtomicReference<URI> uriReference = new AtomicReference<>();
 
     OkHttpClient client = new OkHttpClient();
-    Internal.instance.setCache(client, new InternalCache() {
+    Internal.instance().setCache(client, new InternalCache() {
       @Override
       public Response get(Request request) throws IOException {
         uriReference.set(request.uri());

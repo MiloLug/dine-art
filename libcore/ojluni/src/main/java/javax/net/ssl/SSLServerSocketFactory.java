@@ -28,6 +28,9 @@
 package javax.net.ssl;
 
 import java.io.IOException;
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.SocketException;
@@ -48,14 +51,36 @@ public abstract class SSLServerSocketFactory extends ServerSocketFactory
     // Android-changed: Renamed field.
     // Some apps rely on changing this field via reflection, so we can't change the name
     // without introducing app compatibility problems.  See http://b/62248930.
-    private static SSLServerSocketFactory defaultServerSocketFactory;
+    @AppStatic private static SSLServerSocketFactory defaultServerSocketFactory;
 
     // Android-changed: Check Security.getVersion() on each update.
     // If the set of providers or other such things changes, it may change the default
     // factory, so we track the version returned from Security.getVersion() instead of
     // only having a flag that says if we've ever initialized the default.
     // private static boolean propertyChecked;
-    private static int lastVersion = -1;
+    private static final class LastVersion {
+        int value = -1;
+    }
+
+    // Also the lock of the default: an app's factory class and provider run under it.
+    private static final PerApp<LastVersion> LAST_VERSION = new PerApp<LastVersion>() {
+        @Override protected LastVersion make() {
+            return new LastVersion();
+        }
+        @Override protected void close(LastVersion version) {}
+    };
+
+    /** The default where CleanupDomain.usesPlatformTrust(). */
+    private static final class OfPlatform {
+        static final SSLServerSocketFactory FACTORY;
+        static {
+            try {
+                FACTORY = SSLContext.getDefault().getServerSocketFactory();
+            } catch (NoSuchAlgorithmException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
 
     private static void log(String msg) {
         if (SSLSocketFactory.DEBUG) {
@@ -84,68 +109,74 @@ public abstract class SSLServerSocketFactory extends ServerSocketFactory
      * @return the default <code>ServerSocketFactory</code>
      * @see SSLContext#getDefault
      */
-    public static synchronized ServerSocketFactory getDefault() {
-        // Android-changed: Check Security.getVersion() on each update.
-        if (defaultServerSocketFactory != null && lastVersion == Security.getVersion()) {
-            return defaultServerSocketFactory;
+    public static ServerSocketFactory getDefault() {
+        if (CleanupDomain.usesPlatformTrust()) {
+            return OfPlatform.FACTORY;
         }
-
-        lastVersion = Security.getVersion();
-        SSLServerSocketFactory previousDefaultServerSocketFactory = defaultServerSocketFactory;
-        defaultServerSocketFactory = null;
-
-        String clsName = SSLSocketFactory.getSecurityProperty
-                                    ("ssl.ServerSocketFactory.provider");
-        if (clsName != null) {
-            // Android-changed: Check if we already have an instance of the default factory class.
-            // The instance for the default socket factory is checked for updates quite
-            // often (for instance, every time a security provider is added). Which leads
-            // to unnecessary overload and excessive error messages in case of class-loading
-            // errors. Avoid creating a new object if the class name is the same as before.
-            if (previousDefaultServerSocketFactory != null
-                    && clsName.equals(previousDefaultServerSocketFactory.getClass().getName())) {
-                defaultServerSocketFactory = previousDefaultServerSocketFactory;
+        LastVersion lastVersion = LAST_VERSION.get();
+        synchronized (lastVersion) {
+            // Android-changed: Check Security.getVersion() on each update.
+            if (defaultServerSocketFactory != null && lastVersion.value == Security.getVersion()) {
                 return defaultServerSocketFactory;
             }
-            log("setting up default SSLServerSocketFactory");
-            try {
-                Class<?> cls = null;
-                try {
-                    cls = Class.forName(clsName);
-                } catch (ClassNotFoundException e) {
-                    // Android-changed; Try the contextClassLoader first.
-                    ClassLoader cl = Thread.currentThread().getContextClassLoader();
-                    if (cl == null) {
-                        cl = ClassLoader.getSystemClassLoader();
-                    }
 
-                    if (cl != null) {
-                        // Android-changed: Use Class.forName() so the class gets initialized.
-                        cls = Class.forName(clsName, true, cl);
-                    }
+            lastVersion.value = Security.getVersion();
+            SSLServerSocketFactory previousDefaultServerSocketFactory = defaultServerSocketFactory;
+            defaultServerSocketFactory = null;
+
+            String clsName = SSLSocketFactory.getSecurityProperty
+                                        ("ssl.ServerSocketFactory.provider");
+            if (clsName != null) {
+                // Android-changed: Check if we already have an instance of the default factory class.
+                // The instance for the default socket factory is checked for updates quite
+                // often (for instance, every time a security provider is added). Which leads
+                // to unnecessary overload and excessive error messages in case of class-loading
+                // errors. Avoid creating a new object if the class name is the same as before.
+                if (previousDefaultServerSocketFactory != null
+                        && clsName.equals(previousDefaultServerSocketFactory.getClass().getName())) {
+                    defaultServerSocketFactory = previousDefaultServerSocketFactory;
+                    return defaultServerSocketFactory;
                 }
-                log("class " + clsName + " is loaded");
-                SSLServerSocketFactory fac = (SSLServerSocketFactory)cls.newInstance();
-                log("instantiated an instance of class " + clsName);
-                defaultServerSocketFactory = fac;
-                return fac;
-            } catch (Exception e) {
-                log("SSLServerSocketFactory instantiation failed: " + e);
-                // Android-changed: Fallback to the default SSLContext on exception.
-            }
-        }
+                log("setting up default SSLServerSocketFactory");
+                try {
+                    Class<?> cls = null;
+                    try {
+                        cls = Class.forName(clsName);
+                    } catch (ClassNotFoundException e) {
+                        // Android-changed; Try the contextClassLoader first.
+                        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+                        if (cl == null) {
+                            cl = ClassLoader.getSystemClassLoader();
+                        }
 
-        try {
-            // Android-changed: Allow for {@code null} SSLContext.getDefault.
-            SSLContext context = SSLContext.getDefault();
-            if (context != null) {
-                defaultServerSocketFactory = context.getServerSocketFactory();
-            } else {
-                defaultServerSocketFactory = new DefaultSSLServerSocketFactory(new IllegalStateException("No factory found."));
+                        if (cl != null) {
+                            // Android-changed: Use Class.forName() so the class gets initialized.
+                            cls = Class.forName(clsName, true, cl);
+                        }
+                    }
+                    log("class " + clsName + " is loaded");
+                    SSLServerSocketFactory fac = (SSLServerSocketFactory)cls.newInstance();
+                    log("instantiated an instance of class " + clsName);
+                    defaultServerSocketFactory = fac;
+                    return fac;
+                } catch (Exception e) {
+                    log("SSLServerSocketFactory instantiation failed: " + e);
+                    // Android-changed: Fallback to the default SSLContext on exception.
+                }
             }
-            return defaultServerSocketFactory;
-        } catch (NoSuchAlgorithmException e) {
-            return new DefaultSSLServerSocketFactory(e);
+
+            try {
+                // Android-changed: Allow for {@code null} SSLContext.getDefault.
+                SSLContext context = SSLContext.getDefault();
+                if (context != null) {
+                    defaultServerSocketFactory = context.getServerSocketFactory();
+                } else {
+                    defaultServerSocketFactory = new DefaultSSLServerSocketFactory(new IllegalStateException("No factory found."));
+                }
+                return defaultServerSocketFactory;
+            } catch (NoSuchAlgorithmException e) {
+                return new DefaultSSLServerSocketFactory(e);
+            }
         }
     }
 

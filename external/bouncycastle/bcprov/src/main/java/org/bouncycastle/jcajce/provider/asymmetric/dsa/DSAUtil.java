@@ -24,12 +24,18 @@ import org.bouncycastle.util.Fingerprint;
  */
 public class DSAUtil
 {
-    public static final ASN1ObjectIdentifier[] dsaOids =
+    // ATL-changed: private, an app could write into it
+    private static final ASN1ObjectIdentifier[] dsaOids =
     {
         X9ObjectIdentifiers.id_dsa,
         OIWObjectIdentifiers.dsaWithSHA1,
         X9ObjectIdentifiers.id_dsa_with_sha1
     };
+
+    public static ASN1ObjectIdentifier[] getDsaOids()
+    {
+        return dsaOids.clone();
+    }
 
     /**
      * Return true if the passed in OID could be associated with a DSA key.

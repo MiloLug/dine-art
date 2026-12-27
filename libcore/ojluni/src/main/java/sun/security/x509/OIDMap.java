@@ -28,6 +28,7 @@ package sun.security.x509;
 
 import java.util.*;
 import java.io.IOException;
+import java.lang.ref.PerApp;
 
 import java.security.cert.CertificateException;
 
@@ -106,11 +107,21 @@ public class OIDMap {
     private static final int NetscapeCertType_data[] =
         { 2, 16, 840, 1, 113730, 1, 1 };
 
-    /** Map ObjectIdentifier(oid) -> OIDInfo(info) */
+    // The initializer's entries, which each run's maps start with; never written after it.
     private final static Map<ObjectIdentifier,OIDInfo> oidMap;
-
-    /** Map String(friendly name) -> OIDInfo(info) */
     private final static Map<String,OIDInfo> nameMap;
+
+    private static final class Maps {
+        /** Map ObjectIdentifier(oid) -> OIDInfo(info) */
+        final Map<ObjectIdentifier,OIDInfo> oids = new HashMap<ObjectIdentifier,OIDInfo>(oidMap);
+        /** Map String(friendly name) -> OIDInfo(info) */
+        final Map<String,OIDInfo> names = new HashMap<String,OIDInfo>(nameMap);
+    }
+
+    private static final PerApp<Maps> MAPS = new PerApp<Maps>() {
+        @Override protected Maps make() { return new Maps(); }
+        @Override protected void close(Maps maps) {}
+    };
 
     // BEGIN Android-changed: Specify Class objects rather for oidMap rather than String
     // literals + reflection.
@@ -224,11 +235,12 @@ public class OIDMap {
                                 ("Invalid Object identifier: " + oid);
         }
         OIDInfo info = new OIDInfo(name, objId, clazz);
-        if (oidMap.put(objId, info) != null) {
+        Maps maps = MAPS.get();
+        if (maps.oids.put(objId, info) != null) {
             throw new CertificateException
                                 ("Object identifier already exists: " + oid);
         }
-        if (nameMap.put(name, info) != null) {
+        if (maps.names.put(name, info) != null) {
             throw new CertificateException("Name already exists: " + name);
         }
     }
@@ -241,7 +253,7 @@ public class OIDMap {
      * is registered for this oid.
      */
     public static String getName(ObjectIdentifier oid) {
-        OIDInfo info = oidMap.get(oid);
+        OIDInfo info = MAPS.get().oids.get(oid);
         return (info == null) ? null : info.name;
     }
 
@@ -253,7 +265,7 @@ public class OIDMap {
      * is registered for this name.
      */
     public static ObjectIdentifier getOID(String name) {
-        OIDInfo info = nameMap.get(name);
+        OIDInfo info = MAPS.get().names.get(name);
         return (info == null) ? null : info.oid;
     }
 
@@ -264,7 +276,7 @@ public class OIDMap {
      * @exception CertificateException if class cannot be instantiated.
      */
     public static Class<?> getClass(String name) throws CertificateException {
-        OIDInfo info = nameMap.get(name);
+        OIDInfo info = MAPS.get().names.get(name);
         return (info == null) ? null : info.getClazz();
     }
 
@@ -276,7 +288,7 @@ public class OIDMap {
      */
     public static Class<?> getClass(ObjectIdentifier oid)
             throws CertificateException {
-        OIDInfo info = oidMap.get(oid);
+        OIDInfo info = MAPS.get().oids.get(oid);
         return (info == null) ? null : info.getClazz();
     }
 

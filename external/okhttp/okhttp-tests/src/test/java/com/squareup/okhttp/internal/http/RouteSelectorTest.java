@@ -94,9 +94,9 @@ public final class RouteSelectorTest {
         .setProtocols(protocols)
         .setConnectionSpecs(connectionSpecs)
         .setConnectionPool(ConnectionPool.getDefault());
-    Internal.instance.setNetwork(client, dns);
+    Internal.instance().setNetwork(client, dns);
 
-    routeDatabase = Internal.instance.routeDatabase(client);
+    routeDatabase = Internal.instance().routeDatabase(client);
 
     httpRequest = new Request.Builder()
         .url("http://" + uriHost + ":" + uriPort + "/path")

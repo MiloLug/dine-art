@@ -1,0 +1,2 @@
+With -Xone-process a charset that an app's CharsetProvider returns is that app's alone and goes with it. Under a name
+that the platform knows everybody gets the platform's, whatever the app's calls itself.

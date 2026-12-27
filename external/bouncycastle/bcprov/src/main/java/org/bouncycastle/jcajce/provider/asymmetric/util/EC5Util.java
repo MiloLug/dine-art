@@ -1,5 +1,6 @@
 package org.bouncycastle.jcajce.provider.asymmetric.util;
 
+import java.lang.ref.PerApp;
 import java.math.BigInteger;
 import java.security.spec.ECField;
 import java.security.spec.ECFieldF2m;
@@ -38,7 +39,16 @@ public class EC5Util
 {
     private static class CustomCurves
     {
-        private static Map CURVE_MAP = createCurveMap();
+        // ATL-changed: per run, as the curves are (X9ECParametersHolder)
+        private static final PerApp<Map> CURVE_MAP = new PerApp<Map>()
+        {
+            @Override protected Map make()
+            {
+                return createCurveMap();
+            }
+
+            @Override protected void close(Map map) {}
+        };
 
         private static Map createCurveMap()
         {
@@ -89,7 +99,7 @@ public class EC5Util
         // END Android-removed: Unsupported curves
         static ECCurve substitute(ECCurve c)
         {
-            ECCurve custom = (ECCurve)CURVE_MAP.get(c);
+            ECCurve custom = (ECCurve)CURVE_MAP.get().get(c);
             return null != custom ? custom : c;
         }
     }

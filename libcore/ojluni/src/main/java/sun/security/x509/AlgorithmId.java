@@ -27,9 +27,11 @@
 package sun.security.x509;
 
 import java.io.*;
+import java.lang.ref.PerApp;
 import java.util.*;
 import java.security.*;
 
+import sun.security.jca.Providers;
 import sun.security.util.*;
 
 
@@ -244,10 +246,7 @@ public class AlgorithmId implements Serializable, DerEncoder {
 
         // BEGIN Android-added: Update algorithm mapping tables for names when OID is used
         // Try to update the name <-> OID mapping table.
-        synchronized (oidTable) {
-            reinitializeMappingTableLocked();
-            algName = nameTable.get(algid);
-        }
+        algName = Aliases.current().name(algid);
         // END Android-added: Update algorithm mapping tables for names when OID is used
 
         return (algName == null) ? algid.toString() : algName;
@@ -565,18 +564,73 @@ public class AlgorithmId implements Serializable, DerEncoder {
         // See if any of the installed providers supply a mapping from
         // the given algorithm name to an OID string
         // BEGIN Android-changed: Update algorithm mapping tables for names when OID is used
-        synchronized (oidTable) {
-            reinitializeMappingTableLocked();
-            return oidTable.get(name.toUpperCase(Locale.ENGLISH));
-        }
+        return Aliases.current().oid(name.toUpperCase(Locale.ENGLISH));
+        // END Android-changed: Update algorithm mapping tables for names when OID is used
     }
 
-    private static void reinitializeMappingTableLocked() {
-        // Android-changed: Update the table only if the OID changed. Also synchronize
-        // on oidTable for thread safety.
-        int currentVersion = Security.getVersion();
-        if (initOidTableVersion != currentVersion) {
-            Provider[] provs = Security.getProviders();
+    private static ObjectIdentifier oid(int ... values) {
+        return ObjectIdentifier.newInternal(values);
+    }
+
+    // The names defined below; written only by the initializer.
+    private static final Map<ObjectIdentifier,String> nameTable =
+        new HashMap<ObjectIdentifier,String>();
+
+    // BEGIN Android-changed: Parsing mapping as OID even if "OID." prefix isn't specified
+    // The names and OIDs that the aliases of the installed providers define.
+    private static final class Aliases {
+        private static final PerApp<Aliases> OF_APP = new PerApp<Aliases>() {
+            @Override protected Aliases make() { return new Aliases(false); }
+            @Override protected void close(Aliases aliases) {}
+        };
+        // Of the fixed providers. With an alias of its own an app that installs a package could have
+        // the signature checked with NONEwithECDSA, which takes any data for the digest.
+        // Set when complete, and not by an initializer, whose failure would last.
+        private static volatile Aliases ofJars;
+
+        private final boolean fixed;
+        private int version = -1;
+        private final Map<String,ObjectIdentifier> oids = new HashMap<>();
+        private final Map<ObjectIdentifier,String> names = new HashMap<>();
+
+        private Aliases(boolean fixed) {
+            this.fixed = fixed;
+        }
+
+        static Aliases current() {
+            return Providers.inJarVerification() ? ofJars() : OF_APP.get();
+        }
+
+        private static Aliases ofJars() {
+            Aliases aliases = ofJars;
+            if (aliases == null) {
+                aliases = new Aliases(true);
+                aliases.add(Providers.newJarProviders());
+                ofJars = aliases;
+            }
+            return aliases;
+        }
+
+        synchronized String name(ObjectIdentifier oid) {
+            update();
+            return names.get(oid);
+        }
+
+        synchronized ObjectIdentifier oid(String upperCaseName) {
+            update();
+            return oids.get(upperCaseName);
+        }
+
+        private void update() {
+            // Android-changed: Update the table only if the OID changed.
+            int currentVersion = Security.getVersion();
+            if (!fixed && version != currentVersion) {
+                add(Security.getProviders());
+                version = currentVersion;
+            }
+        }
+
+        private void add(Provider[] provs) {
             for (int i=0; i<provs.length; i++) {
                 for (Enumeration<Object> enum_ = provs[i].keys();
                      enum_.hasMoreElements(); ) {
@@ -603,11 +657,11 @@ public class AlgorithmId implements Serializable, DerEncoder {
                                 }
 
                                 if (oid != null) {
-                                    if (!oidTable.containsKey(stdAlgName)) {
-                                        oidTable.put(stdAlgName, oid);
+                                    if (!oids.containsKey(stdAlgName)) {
+                                        oids.put(stdAlgName, oid);
                                     }
-                                    if (!nameTable.containsKey(oid)) {
-                                        nameTable.put(oid, stdAlgName);
+                                    if (!names.containsKey(oid)) {
+                                        names.put(oid, stdAlgName);
                                     }
                                 }
                             }
@@ -628,11 +682,11 @@ public class AlgorithmId implements Serializable, DerEncoder {
                                 String stdAlgName = provs[i].getProperty(alias);
                                 if (stdAlgName != null) {
                                     stdAlgName = stdAlgName.toUpperCase(Locale.ENGLISH);
-                                    if (!oidTable.containsKey(stdAlgName)) {
-                                        oidTable.put(stdAlgName, oid);
+                                    if (!oids.containsKey(stdAlgName)) {
+                                        oids.put(stdAlgName, oid);
                                     }
-                                    if (!nameTable.containsKey(oid)) {
-                                        nameTable.put(oid, stdAlgName);
+                                    if (!names.containsKey(oid)) {
+                                        names.put(oid, stdAlgName);
                                     }
                                 }
                             }
@@ -640,22 +694,8 @@ public class AlgorithmId implements Serializable, DerEncoder {
                     }
                 }
             }
-
-            initOidTableVersion = currentVersion;
         }
-    // END Android-changed: Update algorithm mapping tables for names when OID is used
     }
-
-    private static ObjectIdentifier oid(int ... values) {
-        return ObjectIdentifier.newInternal(values);
-    }
-
-    // BEGIN Android-changed: Parsing mapping as OID even if "OID." prefix isn't specified
-    private static int initOidTableVersion = -1;
-    private static final Map<String,ObjectIdentifier> oidTable =
-        new HashMap<String,ObjectIdentifier>(1);
-    private static final Map<ObjectIdentifier,String> nameTable =
-        new HashMap<ObjectIdentifier,String>();
     // END Android-changed: Parsing mapping as OID even if "OID." prefix isn't specified
 
     /*****************************************************************/
@@ -792,9 +832,9 @@ public class AlgorithmId implements Serializable, DerEncoder {
         ObjectIdentifier.newInternal(new int[] {1, 2, 840, 113549, 1, 5, 10});
     public static final ObjectIdentifier pbeWithSHA1AndRC2_oid =
         ObjectIdentifier.newInternal(new int[] {1, 2, 840, 113549, 1, 5, 11});
-    public static ObjectIdentifier pbeWithSHA1AndDESede_oid =
+    public static final ObjectIdentifier pbeWithSHA1AndDESede_oid =
         ObjectIdentifier.newInternal(new int[] {1, 2, 840, 113549, 1, 12, 1, 3});
-    public static ObjectIdentifier pbeWithSHA1AndRC2_40_oid =
+    public static final ObjectIdentifier pbeWithSHA1AndRC2_40_oid =
         ObjectIdentifier.newInternal(new int[] {1, 2, 840, 113549, 1, 12, 1, 6});
 
     static {

@@ -28,6 +28,7 @@ package sun.security.util;
 import java.security.CryptoPrimitive;
 import java.security.AlgorithmParameters;
 import java.security.Key;
+import java.security.Security;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertPathValidatorException.BasicReason;
 import java.security.cert.X509Certificate;
@@ -83,9 +84,20 @@ public class DisabledAlgorithmConstraints extends AbstractAlgorithmConstraints {
      */
     public DisabledAlgorithmConstraints(String propertyName,
             AlgorithmDecomposer decomposer) {
+        this(getAlgorithms(propertyName), decomposer);
+    }
+
+    private DisabledAlgorithmConstraints(String[] algorithms, AlgorithmDecomposer decomposer) {
         super(decomposer);
-        disabledAlgorithms = getAlgorithms(propertyName);
+        disabledAlgorithms = algorithms;
         algorithmConstraints = new Constraints(disabledAlgorithms);
+    }
+
+    // The constraints that the platform defines, whatever Security.setProperty was called with.
+    static DisabledAlgorithmConstraints ofPlatform(String propertyName) {
+        return new DisabledAlgorithmConstraints(
+                parseAlgorithms(Security.getPlatformProperty(propertyName)),
+                new AlgorithmDecomposer());
     }
 
     /*

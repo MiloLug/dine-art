@@ -1,0 +1,139 @@
+the VM has [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+a run starts with the same: true
+and keeps its objects: true
+addProvider:
+  at first a [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  a's own  a [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider, last], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  the VM's a [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider, last], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider, the VM's], a new run [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+insertProviderAt:
+  at first a [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  a's own  a [first, AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  the VM's a [first, AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], a new run [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+removeProvider:
+  at first a [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  a's own  a [AndroidOpenSSL, HarmonyJSSE, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+  the VM's a [AndroidOpenSSL, HarmonyJSSE, CertPathProvider], b [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider], VM [AndroidOpenSSL, HarmonyJSSE, CertPathProvider], a new run [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+the VM again [AndroidOpenSSL, HarmonyJSSE, BC, CertPathProvider]
+remove:
+  at first a 64, b 64, VM 64
+  a's own  a none, b 64, VM 64
+  the VM's a none, b 64, VM 64, a new run 64
+clear:
+  at first a 64, b 64, VM 64
+  a's own  a none, b 64, VM 64
+  the VM's a none, b 64, VM 64, a new run 64
+put:
+  at first a 64, b 64, VM 64
+  a's own  a 32, b 64, VM 64
+  the VM's a 32, b 64, VM 64, a new run 64
+replaceAll:
+  at first a 64, b 64, VM 64
+  a's own  a none, b 64, VM 64
+  the VM's a none, b 64, VM 64, a new run 64
+the BouncyCastle private one:
+  at first a true, b true, VM true
+  a's own  a false, b true, VM true
+  the VM's a false, b true, VM true, a new run true
+copies: over 500 names found true, wrong []
+an app gets the object that it added: true
+clone() is still the public one, with the same services: true
+setProperty:
+  at first a BKS 0, b BKS 0, VM BKS 4
+  a's own  a of a 1, b BKS 0, VM BKS 4
+  the VM's a of a 1, b BKS 0, VM of the VM 5, a new run BKS 0
+the platform's BKS
+identity scopes: a its own, b null, VM null
+randoms: a's random of a, random of a, random of a, the same object true; b's random of b, random of b, random of b, the same object true; the VM's AndroidOpenSSL
+seeds: a's own true, the VM's true
+workaround: a 1, b's the VM's true
+DSA keys: a's parameters are reused in a true, in b false; each generator asks its own random numbers true; b asks a's false
+DH keys: a's parameters are reused in a true, in b false; each generator asks its own random numbers true; b asks a's false
+engines: parameters of [ConscryptInternal], as many in b and the VM true, none is another's true
+ one emptied and held by a: b AES, VM AES
+algorithm names:
+  at first a 1.2.3.4, b 1.2.3.4, VM 1.2.3.4
+  a's own  a NAME OF A, b 1.2.3.4, VM 1.2.3.4
+  the VM's a NAME OF A, b 1.2.3.4, VM NAME OF THE VM, a new run 1.2.3.4
+a class name of two apps: a an engine, b none
+names of extensions:
+  at first a null, b null, VM null
+  a's own  a class Main$Digest, b null, VM null
+  the VM's a class Main$Digest, b null, VM class Main$Random, a new run null
+a certificate path with SHA-256: a false, b true, VM true; the property had a value true
+certificate pairs: a's is kept true, b gets it too false
+certificate stores: a's is kept true, b gets it too false
+the class of old certificates: a of a, b the platform's, VM the platform's
+BC's random numbers:
+  at first a none set, b none set, VM none set
+  a's own  a a's, b none set, VM none set
+  the VM's a a's, b none set, VM the VM's, a new run none set
+BC's constraints:
+  at first a as at first, b as at first, VM as at first
+  a's own  a a's, b as at first, VM as at first
+  the VM's a a's, b as at first, VM the VM's, a new run as at first
+BC's default parameters:
+  at first a true, b true, VM true
+  a's own  a false, b true, VM true
+  the VM's a false, b true, VM true, a new run true
+BC's default parameters, written into:
+  at first a true, b true, VM true
+  a's own  a false, b true, VM true
+  the VM's a false, b true, VM true, a new run true
+BC's default parameters, written into:
+  at first a true, b true, VM true
+  a's own  a false, b true, VM true
+  the VM's a false, b true, VM true, a new run true
+BC's parameters:
+  at first a null [] {} false, b null [] {} false, VM null [] {} false
+  a's own  a the test's [1.2.3.4.7] {1.2.3.4.7=the test's} true, b null [] {} false, VM null [] {} false
+  the VM's a the test's [1.2.3.4.7] {1.2.3.4.7=the test's} true, b null [] {} false, VM null [] {} false, a new run null [] {} false
+BC's converters:
+  at first a null true, b null true, VM null true
+  a's own  a a's true, b null true, VM null true
+  the VM's a a's true, b null true, VM the VM's true, a new run null true
+BC's own provider: a's is kept true, b has it too false
+an unfit RSA modulus:
+  at first a refused, b refused, VM refused
+  a's own  a taken, b refused, VM refused
+  the VM's a taken, b refused, VM refused, a new run refused
+an unfit field of a curve:
+  at first a refused, b refused, VM refused
+  a's own  a taken, b refused, VM refused
+  the VM's a taken, b refused, VM refused, a new run refused
+a base point's table, prime192v1:
+  at first a as it should be, b as it should be, VM as it should be
+  a's own  a another's, b as it should be, VM as it should be
+  the VM's a another's, b as it should be, VM another's, a new run as it should be
+a base point's table, secp256r1:
+  at first a as it should be, b as it should be, VM as it should be
+  a's own  a another's, b as it should be, VM as it should be
+  the VM's a another's, b as it should be, VM another's, a new run as it should be
+BC's faster curves: a's is kept true, b gets it too false
+BC's style of names:
+  at first a as at first, b as at first, VM as at first
+  a's own  a a's, b as at first, VM as at first
+  the VM's a a's, b as at first, VM the VM's, a new run as at first
+identifiers: a pools an object of its own class, b gets ASN1ObjectIdentifier, a got back Id
+over 3000 classes true, public static fields that aren't final: [com.android.org.bouncycastle.asn1.x509.X509Name.DefaultReverse]
+jar verification: [AndroidOpenSSL, BC, HarmonyJSSE], an engine of the app's false, 1.2.3.4 is 1.2.3.4, 1.2.840.113549.3.7 is DESEDE, SHA-512 by AndroidOpenSSL
+ the same for an app with providers of its own: true
+ and outside: NONE
+ while an app holds what it got there and has tried to change it: true
+ an app names the VM's list as the one that new apps start with: refused
+ with objects of its own: true
+ SHA-1 and SHA-256 permitted: a, which refuses one, false true, b true true, VM true true
+ what the platform refuses stays refused: true
+a signature: the forged one fits its digest true; jar verification takes the real one: a true, VM true, the forged one: a false, VM false
+ the forged one after an app has stopped a verification that nobody started: a false, VM false
+ a signer on prime192v1: (algorithm 1.2.840.10045.2.1, curve 1.2.840.10045.3.1.1)
+ a signer on secp224r1: true
+ a signer on secp256r1: true
+ a signer on secp384r1: true
+ a signer on secp521r1: true
+ by BC [AlgorithmParameters.DSA, KeyFactory.DSA, Signature.SHA1withDSA, Signature.SHA224WITHDSA, Signature.SHA256WITHDSA]
+ an app's constraints, called inside: signers of a block with a forged second one 1, did [stop its own]
+ an app's extension, called inside: certificates by AndroidOpenSSL, did [stop its own]
+beside an app that holds its providers: b 32SHA256withDSA, VM 32SHA256withDSA, a new run 32SHA256withDSA
+an ended run is let go: all
+uncaught: 0
+monitors that nobody will release: 0

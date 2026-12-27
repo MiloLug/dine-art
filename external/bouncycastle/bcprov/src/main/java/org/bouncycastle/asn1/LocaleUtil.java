@@ -17,7 +17,7 @@ public class LocaleUtil
 {
     private static final Map localeCache = new HashMap();
 
-    public static Locale EN_Locale = forEN();
+    public static final Locale EN_Locale = forEN();
 
     private static Locale forEN()
     {

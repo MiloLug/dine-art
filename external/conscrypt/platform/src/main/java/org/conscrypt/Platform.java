@@ -80,19 +80,12 @@ import javax.net.ssl.X509TrustManager;
 
 @Internal
 final public class Platform {
-    private static boolean DEPRECATED_TLS_V1 = true;
-    private static boolean ENABLED_TLS_V1 = false;
-    private static boolean FILTERED_TLS_V1 = true;
     private static final boolean DARWIN = "Darwin".equals(Os.uname().sysname);
 
-    /**
-     * Runs all the setup for the platform that only needs to run once.
-     */
-    public static synchronized void setup(boolean deprecatedTlsV1, boolean enabledTlsV1) {
-        DEPRECATED_TLS_V1 = deprecatedTlsV1;
-        ENABLED_TLS_V1 = enabledTlsV1;
-        FILTERED_TLS_V1 = !enabledTlsV1;
-        NativeCrypto.setTlsV1DeprecationStatus(DEPRECATED_TLS_V1, ENABLED_TLS_V1);
+    public static void setup(boolean deprecatedTlsV1, boolean enabledTlsV1) {
+        if (!deprecatedTlsV1 || enabledTlsV1) {
+            throw new UnsupportedOperationException("TLS 1.0 and 1.1 are off for all apps");
+        }
     }
 
     private Platform() {}
@@ -611,16 +604,16 @@ final public class Platform {
         return true;
     }
 
-    public static synchronized boolean isTlsV1Deprecated() {
-        return DEPRECATED_TLS_V1;
+    public static boolean isTlsV1Deprecated() {
+        return true;
     }
 
-    public static synchronized boolean isTlsV1Filtered() {
-        return FILTERED_TLS_V1;
+    public static boolean isTlsV1Filtered() {
+        return true;
     }
 
-    public static synchronized boolean isTlsV1Supported() {
-        return ENABLED_TLS_V1;
+    public static boolean isTlsV1Supported() {
+        return false;
     }
 
     public static String getTlsV1DeprecationNote() {

@@ -36,6 +36,8 @@ import org.apache.http.conn.scheme.LayeredSocketFactory;
 import org.apache.http.params.HttpConnectionParams;
 import org.apache.http.params.HttpParams;
 
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
@@ -159,7 +161,12 @@ public class SSLSocketFactory implements LayeredSocketFactory {
         /**
          * The factory using the default JVM settings for secure connections.
          */
-        private static final SSLSocketFactory DEFAULT_FACTORY = new SSLSocketFactory();
+        private static final PerApp<SSLSocketFactory> DEFAULT_FACTORY = new PerApp<SSLSocketFactory>() {
+            @Override protected SSLSocketFactory make() {
+                return new SSLSocketFactory();
+            }
+            @Override protected void close(SSLSocketFactory factory) {}
+        };
     }
 
     /**
@@ -167,7 +174,8 @@ public class SSLSocketFactory implements LayeredSocketFactory {
      * @return a SSLProtocolSocketFactory
      */
     public static SSLSocketFactory getSocketFactory() {
-        return NoPreloadHolder.DEFAULT_FACTORY;
+        // Its verifier can be set: a thread of no app may be the native one of any app, and gets a new one.
+        return CleanupDomain.usesPlatformTrust() ? new SSLSocketFactory() : NoPreloadHolder.DEFAULT_FACTORY.get();
     }
 
     private final SSLContext sslcontext;

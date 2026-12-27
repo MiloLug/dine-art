@@ -112,7 +112,7 @@ public final class MockResponse implements Cloneable {
    * does not validate the name and value.
    */
   public MockResponse addHeaderLenient(String name, Object value) {
-    Internal.instance.addLenient(headers, name, String.valueOf(value));
+    Internal.instance().addLenient(headers, name, String.valueOf(value));
     return this;
   }
 

@@ -27,6 +27,7 @@
 package java.security;
 
 import java.io.Serializable;
+import java.lang.ref.AppStatic;
 import java.util.Enumeration;
 import java.util.Properties;
 
@@ -69,7 +70,7 @@ class IdentityScope extends Identity {
     private static final long serialVersionUID = -2337346281189773310L;
 
     /* The system's scope */
-    private static IdentityScope scope;
+    @AppStatic private static IdentityScope scope;
 
     // initialize the system scope
     private static void initializeSystemScope() {

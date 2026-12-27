@@ -39,7 +39,7 @@ __RPATH_LIB := '$$ORIGIN'
 boot_jars := apache-xml apachehttp bouncycastle conscrypt core-libart core-oj okhttp
 test_boot_jars := core-junit hamcrest junit-runner
 # dine-atl and tests compile against their undexed classes.
-classes_jars := conscrypt core-all core-junit junit-runner okhttp
+classes_jars := apachehttp bouncycastle conscrypt core-all core-junit junit-runner okhttp
 
 jni_libs := libjavacore libjavacrypto libnativehelper libopenjdk libopenjdkjvm
 runtime_libs := libandroidfw libart libartbase libartpalette libbacktrace libbase libcutils \

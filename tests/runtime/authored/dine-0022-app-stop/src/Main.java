@@ -158,8 +158,10 @@ public class Main extends Embedder {
         }
 
         a = run("DeadlockInApp");
-        a.start().ready(1).start().ready(2);
-        Thread.sleep(50);
+        Thread first = a.start().ready(1).last, second = a.start().ready(2).last;
+        // The stop marks a thread that still runs later than one that waits, and until then it may take the lock.
+        if (!await(30, () -> first.getState() == Thread.State.BLOCKED && second.getState() == Thread.State.BLOCKED))
+            System.out.println("DeadlockInApp: NO DEADLOCK");
         a.stop().report(false);
 
         stays("WaitReacquire", (app, holding) -> {

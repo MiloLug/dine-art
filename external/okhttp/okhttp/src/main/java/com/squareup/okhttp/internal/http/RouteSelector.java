@@ -65,8 +65,8 @@ public final class RouteSelector {
     this.address = address;
     this.url = url;
     this.client = client;
-    this.routeDatabase = Internal.instance.routeDatabase(client);
-    this.network = Internal.instance.network(client);
+    this.routeDatabase = Internal.instance().routeDatabase(client);
+    this.network = Internal.instance().network(client);
 
     resetNextProxy(url, address.getProxy());
   }

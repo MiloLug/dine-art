@@ -1,0 +1,2 @@
+Each run of an app has the TLS defaults and what is kept from them for itself with -Xone-process: no trust manager,
+verifier, key, session or connection of one app counts for another or for a thread of no app. All servers are here.

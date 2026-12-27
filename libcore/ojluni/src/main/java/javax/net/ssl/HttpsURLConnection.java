@@ -26,6 +26,7 @@
 
 package javax.net.ssl;
 
+import java.lang.ref.AppStatic;
 import java.lang.ref.CleanupDomain;
 import java.net.URL;
 import java.net.HttpURLConnection;
@@ -189,8 +190,7 @@ class HttpsURLConnection extends HttpURLConnection
      */
     private static class NoPreloadHolder {
         static final HostnameVerifier STRICT;
-        // Used only in a VM without apps: an app's own is in its CleanupDomain.
-        static volatile HostnameVerifier defaultHostnameVerifier;
+        @AppStatic static volatile HostnameVerifier defaultHostnameVerifier; // null: STRICT
         static {
             try {
                 /**
@@ -240,12 +240,7 @@ class HttpsURLConnection extends HttpURLConnection
         if (sm != null) {
             sm.checkPermission(new SSLPermission("setHostnameVerifier"));
         }
-        CleanupDomain app = Thread.currentCleanupDomain();
-        if (app != null) {
-            app.defaultHostnameVerifier = v;
-        } else {
-            NoPreloadHolder.defaultHostnameVerifier = v;
-        }
+        NoPreloadHolder.defaultHostnameVerifier = v;
     }
 
     /**
@@ -256,13 +251,7 @@ class HttpsURLConnection extends HttpURLConnection
      * @see #setDefaultHostnameVerifier(HostnameVerifier)
      */
     public static HostnameVerifier getDefaultHostnameVerifier() {
-        CleanupDomain app = Thread.currentCleanupDomain();
-        HostnameVerifier v = null;
-        if (app != null) {
-            v = app.defaultHostnameVerifier;
-        } else if (!CleanupDomain.any()) {
-            v = NoPreloadHolder.defaultHostnameVerifier;
-        }
+        HostnameVerifier v = CleanupDomain.usesPlatformTrust() ? null : NoPreloadHolder.defaultHostnameVerifier;
         return v != null ? v : NoPreloadHolder.STRICT;
     }
 
@@ -304,7 +293,7 @@ class HttpsURLConnection extends HttpURLConnection
         return hostnameVerifier;
     }
 
-    private static SSLSocketFactory defaultSSLSocketFactory = null;
+    @AppStatic private static SSLSocketFactory defaultSSLSocketFactory = null;
 
     /**
      * The <code>SSLSocketFactory</code> inherited when an instance
@@ -351,6 +340,9 @@ class HttpsURLConnection extends HttpURLConnection
      * @see #setDefaultSSLSocketFactory(SSLSocketFactory)
      */
     public static SSLSocketFactory getDefaultSSLSocketFactory() {
+        if (CleanupDomain.usesPlatformTrust()) {
+            return (SSLSocketFactory)SSLSocketFactory.getDefault();
+        }
         if (defaultSSLSocketFactory == null) {
             defaultSSLSocketFactory =
                 (SSLSocketFactory)SSLSocketFactory.getDefault();

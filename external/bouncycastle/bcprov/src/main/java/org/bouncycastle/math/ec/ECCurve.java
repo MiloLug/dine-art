@@ -1,5 +1,6 @@
 package org.bouncycastle.math.ec;
 
+import java.lang.ref.PerApp;
 import java.math.BigInteger;
 import java.security.SecureRandom;
 import java.util.Collections;
@@ -674,8 +675,24 @@ public abstract class ECCurve
     public static class Fp extends AbstractFp
     {
         private static final int FP_DEFAULT_COORDS = ECCurve.COORD_JACOBIAN_MODIFIED;
-        private static final Set<BigInteger> knownQs = Collections.synchronizedSet(new HashSet<BigInteger>());
-        private static final BigIntegers.Cache validatedQs = new BigIntegers.Cache();
+        // Numbers that need no primality test.
+        private static final class CheckedQs
+        {
+            final Set<BigInteger> known = Collections.synchronizedSet(new HashSet<BigInteger>());
+            final BigIntegers.Cache validated = new BigIntegers.Cache();
+        }
+
+        private static final PerApp<CheckedQs> CHECKED_QS = new PerApp<CheckedQs>()
+        {
+            protected CheckedQs make()
+            {
+                return new CheckedQs();
+            }
+
+            protected void close(CheckedQs qs)
+            {
+            }
+        };
 
         BigInteger q, r;
         ECPoint.Fp infinity;
@@ -700,9 +717,9 @@ public abstract class ECCurve
             if (isInternal)
             {
                 this.q = q;
-                knownQs.add(q);
+                CHECKED_QS.get().known.add(q);
             }
-            else if (knownQs.contains(q) || validatedQs.contains(q))
+            else if (CHECKED_QS.get().known.contains(q) || CHECKED_QS.get().validated.contains(q))
             {
                 this.q = q;
             }
@@ -723,7 +740,7 @@ public abstract class ECCurve
                     throw new IllegalArgumentException("Fp q value not prime");
                 }
 
-                validatedQs.add(q);
+                CHECKED_QS.get().validated.add(q);
 
                 this.q = q;
             }

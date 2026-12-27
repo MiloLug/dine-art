@@ -1,5 +1,6 @@
 package org.bouncycastle.jcajce.provider.asymmetric;
 
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.jcajce.provider.asymmetric.dsa.DSAUtil;
 import org.bouncycastle.jcajce.provider.asymmetric.dsa.KeyFactorySpi;
@@ -88,14 +89,15 @@ public class DSA
 
             AsymmetricKeyInfoConverter keyFact = new KeyFactorySpi();
 
-            for (int i = 0; i != DSAUtil.dsaOids.length; i++)
+            ASN1ObjectIdentifier[] dsaOids = DSAUtil.getDsaOids();
+            for (int i = 0; i != dsaOids.length; i++)
             {
                 // BEGIN Android-changed: Change primary ID from DSA to SHA1withDSA
-                provider.addAlgorithm("Alg.Alias.Signature." + DSAUtil.dsaOids[i], "SHA1withDSA");
+                provider.addAlgorithm("Alg.Alias.Signature." + dsaOids[i], "SHA1withDSA");
                 // END Android-changed: Change primary ID from DSA to SHA1withDSA
 
-                registerOid(provider, DSAUtil.dsaOids[i], "DSA", keyFact);
-                registerOidAlgorithmParameterGenerator(provider, DSAUtil.dsaOids[i], "DSA");
+                registerOid(provider, dsaOids[i], "DSA", keyFact);
+                registerOidAlgorithmParameterGenerator(provider, dsaOids[i], "DSA");
             }
         }
     }

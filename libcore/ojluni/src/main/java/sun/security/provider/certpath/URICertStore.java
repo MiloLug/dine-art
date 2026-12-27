@@ -27,6 +27,7 @@ package sun.security.provider.certpath;
 
 import java.io.InputStream;
 import java.io.IOException;
+import java.lang.ref.PerApp;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLConnection;
@@ -68,7 +69,7 @@ import sun.security.util.Debug;
  * a collection of Certificates encoded as a PKCS#7 "certs-only" CMS message.
  * <p>
  * This <code>CertStore</code> also implements Certificate/CRL caching.
- * Currently, the cache is shared between all applications in the VM and uses a
+ * Each run of an app has a cache of its own, which uses a
  * hardcoded policy. The cache has a maximum size of 185 entries, which are held
  * by SoftReferences. A request will be satisfied from the cache if we last
  * checked for an update within CHECK_INTERVAL (last 30 seconds). Otherwise,
@@ -127,25 +128,15 @@ class URICertStore extends CertStoreSpi {
     private static final int DEFAULT_CRL_CONNECT_TIMEOUT = 15000;
 
     /**
-     * Integer value indicating the connect timeout, in seconds, to be
-     * used for the CRL download. A timeout of zero is interpreted as
-     * an infinite timeout.
+     * The connect timeout for a CRL download in milliseconds, zero for none. The system property,
+     * in seconds, is read each time: each run of an app has its own.
      */
-    private static final int CRL_CONNECT_TIMEOUT = initializeTimeout();
-
-    /**
-     * Initialize the timeout length by getting the CRL timeout
-     * system property. If the property has not been set, or if its
-     * value is negative, set the timeout length to the default.
-     */
-    private static int initializeTimeout() {
+    private static int connectTimeout() {
         Integer tmp = java.security.AccessController.doPrivileged(
                 new GetIntegerAction("com.sun.security.crl.timeout"));
         if (tmp == null || tmp < 0) {
             return DEFAULT_CRL_CONNECT_TIMEOUT;
         }
-        // Convert to milliseconds, as the system property will be
-        // specified in seconds
         return tmp * 1000;
     }
 
@@ -180,27 +171,36 @@ class URICertStore extends CertStoreSpi {
         }
     }
 
+    private static final PerApp<Cache<URICertStoreParameters, CertStore>> CERT_STORES =
+            new PerApp<Cache<URICertStoreParameters, CertStore>>() {
+        @Override protected Cache<URICertStoreParameters, CertStore> make() {
+            return Cache.newSoftMemoryCache(CACHE_SIZE);
+        }
+        @Override protected void close(Cache<URICertStoreParameters, CertStore> cache) {}
+    };
+
     /**
      * Returns a URI CertStore. This method consults a cache of
-     * CertStores (shared per JVM) using the URI as a key.
+     * CertStores (one per run of an app) using the URI as a key.
      */
-    private static final Cache<URICertStoreParameters, CertStore>
-        certStoreCache = Cache.newSoftMemoryCache(CACHE_SIZE);
-    static synchronized CertStore getInstance(URICertStoreParameters params)
+    static CertStore getInstance(URICertStoreParameters params)
         throws NoSuchAlgorithmException, InvalidAlgorithmParameterException {
         if (debug != null) {
             debug.println("CertStore URI:" + params.uri);
         }
-        CertStore ucs = certStoreCache.get(params);
-        if (ucs == null) {
-            ucs = new UCS(new URICertStore(params), null, "URI", params);
-            certStoreCache.put(params, ucs);
-        } else {
-            if (debug != null) {
-                debug.println("URICertStore.getInstance: cache hit");
+        Cache<URICertStoreParameters, CertStore> cache = CERT_STORES.get();
+        synchronized (cache) {
+            CertStore ucs = cache.get(params);
+            if (ucs == null) {
+                ucs = new UCS(new URICertStore(params), null, "URI", params);
+                cache.put(params, ucs);
+            } else {
+                if (debug != null) {
+                    debug.println("URICertStore.getInstance: cache hit");
+                }
             }
+            return ucs;
         }
-        return ucs;
     }
 
     /**
@@ -392,7 +392,7 @@ class URICertStore extends CertStoreSpi {
                 connection.setIfModifiedSince(lastModified);
             }
             long oldLastModified = lastModified;
-            connection.setConnectTimeout(CRL_CONNECT_TIMEOUT);
+            connection.setConnectTimeout(connectTimeout());
             try (InputStream in = connection.getInputStream()) {
                 lastModified = connection.getLastModified();
                 if (oldLastModified != 0) {

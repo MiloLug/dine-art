@@ -7,7 +7,7 @@ import org.bouncycastle.asn1.ASN1Primitive;
 public class SymmAlgorithm
     extends ASN1Object
 {
-    public static SymmAlgorithm aes128Ccm = new SymmAlgorithm(new ASN1Enumerated(0));
+    public static final SymmAlgorithm aes128Ccm = new SymmAlgorithm(new ASN1Enumerated(0));
     private ASN1Enumerated symmAlgorithm;
 
     private SymmAlgorithm(ASN1Enumerated symmAlgorithm)

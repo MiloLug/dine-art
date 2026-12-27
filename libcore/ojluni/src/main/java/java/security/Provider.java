@@ -656,6 +656,8 @@ public abstract class Provider extends Properties {
         return super.getProperty(key);
     }
 
+    private boolean fixed; // by copyOf
+
     private void checkInitialized() {
         if (!initialized) {
             throw new IllegalStateException();
@@ -664,6 +666,9 @@ public abstract class Provider extends Properties {
 
     private void check(String directive) {
         checkInitialized();
+        if (fixed) {
+            throw new UnsupportedOperationException("this copy of " + name + " can't be changed");
+        }
         SecurityManager security = System.getSecurityManager();
         if (security != null) {
             security.checkSecurityAccess(directive);
@@ -1460,6 +1465,19 @@ public abstract class Provider extends Properties {
             attributes = Collections.<UString,String>emptyMap();
         }
 
+        // For copyOf. Nothing changes a service's aliases and attributes once it is in a map.
+        private Service(Provider provider, Service original) {
+            if (original.getClass() != Service.class)
+                throw new IllegalStateException("can't copy " + original.getClass().getName());
+            this.provider = provider;
+            type = original.type;
+            algorithm = original.algorithm;
+            className = original.className;
+            aliases = original.aliases;
+            attributes = original.attributes;
+            classRef = original.classRef;
+        }
+
         private boolean isValid() {
             return (type != null) && (algorithm != null) && (className != null);
         }
@@ -1880,6 +1898,60 @@ public abstract class Provider extends Properties {
                 + " -> " + className + aString + attrs + "\r\n";
         }
 
+    }
+
+    /** A provider with an object of its own to copy when {@link Provider#copyOf} copies it. @hide */
+    public interface Copied {
+        /** Called on the copy, whose fields still have the original's values. fixed: nobody may change it. */
+        void onCopied(boolean fixed);
+    }
+
+    /**
+     * A provider of the same class with the same services, for another run of an app: what one does to
+     * its provider doesn't reach the other. {@link #clone} shares the services.
+     *
+     * @hide
+     */
+    public static Provider copyOf(Provider original) {
+        return copyOf(original, false);
+    }
+
+    /** The same; nobody can change the copy if fixed is set. @hide */
+    public static Provider copyOf(Provider original, boolean fixed) {
+        Provider copy;
+        synchronized (original) {
+            original.checkInitialized();
+            copy = (Provider) original.clone();
+            copy.entrySet = null;
+            copy.entrySetCallCount = 0;
+            copy.serviceSet = null;
+            copy.registered = false;
+            copy.fixed = fixed;
+            if (original.legacyStrings != null)
+                copy.legacyStrings = new LinkedHashMap<>(original.legacyStrings);
+            copy.serviceMap = copy.copyServices(original.serviceMap);
+            copy.legacyMap = copy.copyServices(original.legacyMap);
+        }
+        if (copy instanceof Copied)
+            ((Copied) copy).onCopied(fixed);
+        return copy;
+    }
+
+    private Map<ServiceKey,Service> copyServices(Map<ServiceKey,Service> originals) {
+        if (originals == null)
+            return null;
+        Map<Service,Service> copies = new IdentityHashMap<>(originals.size());
+        Map<ServiceKey,Service> result = new LinkedHashMap<>(originals.size() * 4 / 3 + 1);
+        for (Map.Entry<ServiceKey,Service> entry : originals.entrySet()) {
+            Service original = entry.getValue();
+            Service copy = copies.get(original); // a service stands under its aliases too
+            if (copy == null) {
+                copy = new Service(this, original);
+                copies.put(original, copy);
+            }
+            result.put(entry.getKey(), copy);
+        }
+        return result;
     }
 
     // BEGIN Android-added: Provider registration

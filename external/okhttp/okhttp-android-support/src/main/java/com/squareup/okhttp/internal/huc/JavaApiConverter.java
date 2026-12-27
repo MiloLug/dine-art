@@ -145,7 +145,7 @@ public final class JavaApiConverter {
       String name = header.getKey().trim();
       for (String value : header.getValue()) {
         String trimmedValue = value.trim();
-        Internal.instance.addLenient(builder, name, trimmedValue);
+        Internal.instance().addLenient(builder, name, trimmedValue);
       }
     }
     return builder.build();
@@ -185,7 +185,7 @@ public final class JavaApiConverter {
         }
       } else {
         for (String fieldValue : fieldValues) {
-          Internal.instance.addLenient(result, fieldName, fieldValue);
+          Internal.instance().addLenient(result, fieldName, fieldValue);
         }
       }
     }
@@ -427,7 +427,7 @@ public final class JavaApiConverter {
         continue;
       }
       for (String value : javaHeader.getValue()) {
-        Internal.instance.addLenient(okHeadersBuilder, name, value);
+        Internal.instance().addLenient(okHeadersBuilder, name, value);
       }
     }
     return okHeadersBuilder.build();

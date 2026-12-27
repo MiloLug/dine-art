@@ -179,6 +179,9 @@ java.util.logging.SimpleFormatter
 java.util.stream.Collectors
 java.util.stream.StreamOpFlag
 javax.net.ssl.HttpsURLConnection$NoPreloadHolder
+javax.net.ssl.SSLContext$OfPlatform
+javax.net.ssl.SSLServerSocketFactory$OfPlatform
+javax.net.ssl.SSLSocketFactory$OfPlatform
 javax.security.cert.X509Certificate
 javax.xml.datatype.FactoryFinder$CacheHolder
 javax.xml.validation.SchemaFactoryFinder$CacheHolder
@@ -214,11 +217,13 @@ sun.nio.fs.LinuxFileSystem$SupportedFileFileAttributeViewsHolder
 sun.nio.fs.UnixFileAttributeViews$Posix
 sun.nio.fs.UnixFileAttributeViews$Unix
 sun.nio.fs.Util
+sun.security.jca.JCAUtil
 sun.security.jca.ProviderList
 sun.security.pkcs.PKCS9Attribute
 sun.security.pkcs.SignerInfo
 sun.security.provider.certpath.AlgorithmChecker
 sun.security.provider.certpath.CertStoreHelper
+sun.security.util.JarConstraints
 sun.security.util.ManifestEntryVerifier$SunProviderHolder
 sun.security.util.SignatureFileVerifier
 sun.security.x509.AVAKeyword

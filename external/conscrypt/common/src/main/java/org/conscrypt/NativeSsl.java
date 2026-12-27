@@ -31,6 +31,7 @@ import org.conscrypt.SSLParametersImpl.PSKCallbacks;
 import org.conscrypt.metrics.TlsEncryptedClientHelloHandshake;
 
 import java.io.IOException;
+import java.lang.ref.PerApp;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
@@ -1101,40 +1102,47 @@ final class NativeSsl {
      *
      * <p>Is null if the property is not set or empty.
      */
-    static synchronized int[] getParsedTlsNamedGroupsPropertyOrNull() {
-        try {
-            parseTlsNamedGroupsProperty();
-        } catch (IllegalArgumentException e) {
-            // This may happen if the user set the property to an invalid value.
-            // Since the last time the property was parsed successfully. We ignore it
-            // and return the previously parsed value.
+    static int[] getParsedTlsNamedGroupsPropertyOrNull() {
+        TlsNamedGroups groups = TLS_NAMED_GROUPS.get();
+        synchronized (groups) {
+            try {
+                groups.parseProperty();
+            } catch (IllegalArgumentException e) {
+                // This may happen if the user set the property to an invalid value.
+                // Since the last time the property was parsed successfully. We ignore it
+                // and return the previously parsed value.
+            }
+            return groups.parsed;
         }
-        return parsedTlsNamedGroupsProperty;
     }
 
-    private static int[] parsedTlsNamedGroupsProperty = null;
-    private static String unparsedTlsNamedGroupsProperty = "";
+    private static final PerApp<TlsNamedGroups> TLS_NAMED_GROUPS = new PerApp<TlsNamedGroups>() {
+        @Override
+        protected TlsNamedGroups make() {
+            return new TlsNamedGroups();
+        }
+        @Override
+        protected void close(TlsNamedGroups groups) {}
+    };
 
-    /**
-     * Parses the "jdk.tls.namedGroups" property and stores the result in {@code
-     * parsedTlsNamedGroupsProperty}.
-     *
-     * <p>May throw an {@link IllegalArgumentException} if the property contains invalid values.
-     */
-    static synchronized void parseTlsNamedGroupsProperty() {
-        String property = System.getProperty("jdk.tls.namedGroups");
-        if (property == null || property.isEmpty()) {
-            parsedTlsNamedGroupsProperty = null;
-            unparsedTlsNamedGroupsProperty = "";
-        } else {
-            if (!property.equals(unparsedTlsNamedGroupsProperty)) {
-                parsedTlsNamedGroupsProperty = parseNamedGroupsProperty(property);
-                unparsedTlsNamedGroupsProperty = property;
+    private static final class TlsNamedGroups {
+        int[] parsed;
+        private String unparsed = "";
+
+        /**
+         * Parses the "jdk.tls.namedGroups" property and stores the result in {@code parsed}.
+         *
+         * <p>May throw an {@link IllegalArgumentException} if the property contains invalid values.
+         */
+        void parseProperty() {
+            String property = System.getProperty("jdk.tls.namedGroups");
+            if (property == null || property.isEmpty()) {
+                parsed = null;
+                unparsed = "";
+            } else if (!property.equals(unparsed)) {
+                parsed = parseNamedGroupsProperty(property);
+                unparsed = property;
             }
         }
-    }
-
-    static {
-        getParsedTlsNamedGroupsPropertyOrNull();
     }
 }

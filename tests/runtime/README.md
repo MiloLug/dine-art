@@ -41,7 +41,10 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     `build-inputs`.
   - What each run of an app has for itself: `dine-0041-app-statics` (values and system properties; `dine-0042-app-statics-one-app`
     is the same program without `-Xone-process`), `dine-0043-app-services` (JDBC, preferences), `dine-0044-app-info`
-    (`art_set_app_info`), `dine-0046-app-logging`.
+    (`art_set_app_info`), `dine-0046-app-logging`, `dine-0050-tls-per-app` (default contexts, factories, verifiers,
+    sessions and pooled connections, against TLS servers on localhost; `dine-0052-tls-one-app` is its counterpart without
+    `-Xone-process`), `dine-0051-providers-per-app` (providers, security properties, certificate caches, signed jars),
+    `dine-0053-charsets-per-app` (an app's `CharsetProvider`; `dine-0054-charsets-one-app` without `-Xone-process`).
   - What a failure hook (`art_set_failure_hook`) gets: `Failures` and `failures.{h,cc}` in
     `dine-0026-reference-limit`, taken by `dine-0027-jni-errors` and `dine-0028-no-one-process` too.
   - `dine-0033-app-exit`, `dine-0034-app-exit-one-app`, `dine-0035-app-cleanup`: `art_set_app_hooks`
@@ -63,7 +66,7 @@ Current result (2026-12-27, 890 tests): **624 pass**, 20 expected failures, 246 
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`, with its `-ex.jar` if it has one)
 and what `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011,
-0013 to 0015, 0017 to 0019, 0022, 0023, 0029 to 0032, 0036, 0037, 0040, 0041 and 0043 to 0046 (0003 and 0017 only with `--network`).
+0013 to 0015, 0017 to 0019, 0022, 0023, 0029 to 0032, 0036, 0037, 0040, 0041, 0043 to 0046, 0050, 0051 and 0053 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
@@ -80,7 +83,8 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   (that of `dine-0002-jni-args`, `dine-0018-default-verifier`, `dine-0022-app-stop`,
   `dine-0023-same-code`, `dine-0029-stays-runnable`, `dine-0032-own-kill`,
   `dine-0036-app-stop-juc`, `dine-0037-app-pools`, `dine-0041-app-statics`, `dine-0043-app-services`,
-  `dine-0044-app-info` and `dine-0046-app-logging` is).
+  `dine-0044-app-info`, `dine-0046-app-logging`, `dine-0050-tls-per-app`,
+  `dine-0051-providers-per-app` and `dine-0053-charsets-per-app` is).
   `dine-0005-embedder-tag`, `dine-0007-native-libs` and `dine-0021-app-runs` have JNI code of their
   own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
   :=general-todo::TOOL-14=:).
@@ -89,8 +93,8 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
 - `dine-0024-shared-initializers` scans the boot jars with `dexdump` and `dine-0025-no-shared-initializers`
   needs a VM without `-Xone-process`: Linux-only.
 - `dine-0038-app-channels` uses a watch service and asynchronous channels, whose natives Darwin builds
-  leave out (the superproject's :=bug-tracker::ART-11=:), and `dine-0039-pools-one-app` and
-  `dine-0042-app-statics-one-app` need a VM without `-Xone-process`: Linux-only.
+  leave out (the superproject's :=bug-tracker::ART-11=:), and `dine-0039-pools-one-app`,
+  `dine-0042-app-statics-one-app`, `dine-0052-tls-one-app` and `dine-0054-charsets-one-app` need a VM without `-Xone-process`: Linux-only.
 - `dine-0033-app-exit`, `dine-0034-app-exit-one-app`, `dine-0035-app-cleanup` and `dine-0047-daemons-at-exit` start more
   `dalvikvm`s: Linux-only.
 - `dine-0048-app-library` and `dine-0049-library-one-app` load a library that their `build` makes: Linux-only.

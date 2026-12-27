@@ -18,7 +18,8 @@ import org.bouncycastle.util.Fingerprint;
  */
 public class RSAUtil
 {
-    public static final ASN1ObjectIdentifier[] rsaOids =
+    // ATL-changed: private, an app could write into it
+    private static final ASN1ObjectIdentifier[] rsaOids =
     {
         PKCSObjectIdentifiers.rsaEncryption,
         X509ObjectIdentifiers.id_ea_rsa,

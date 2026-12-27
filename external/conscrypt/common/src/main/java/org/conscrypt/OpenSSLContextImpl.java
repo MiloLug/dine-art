@@ -38,13 +38,6 @@ import javax.net.ssl.TrustManager;
  */
 @Internal
 public abstract class OpenSSLContextImpl extends SSLContextSpi {
-    /**
-     * The default SSLContextImpl for use with
-     * SSLContext.getInstance("Default"). Protected by the
-     * DefaultSSLContextImpl.class monitor.
-     */
-    private static DefaultSSLContextImpl defaultSslContextImpl;
-
     /** TLS protocols to enable by default. */
     private final String[] protocols;
 
@@ -74,27 +67,24 @@ public abstract class OpenSSLContextImpl extends SSLContextSpi {
     @SuppressWarnings("StaticAssignmentInConstructor")
     OpenSSLContextImpl(String[] protocols, boolean unused)
             throws GeneralSecurityException, IOException {
-        // TODO(prb): It looks like nowadays we can push the synchronisation into
-        // DefaultSSLContextImpl itself, but put it in its own CL for safety.
-        synchronized (DefaultSSLContextImpl.class) {
+        DefaultSSLContextImpl.Shared shared = DefaultSSLContextImpl.SHARED.get();
+        synchronized (shared) {
             this.protocols = null;
-            // This is the only place defaultSslContextImpl is read or written so all
-            // access is actually synchronized.
-            if (defaultSslContextImpl == null) {
+            if (shared.first == null) {
                 clientSessionContext = new ClientSessionContext();
                 serverSessionContext = new ServerSessionContext();
-                defaultSslContextImpl = (DefaultSSLContextImpl) this;
+                shared.first = (DefaultSSLContextImpl) this;
             } else {
                 clientSessionContext =
                         (ClientSessionContext)
-                                defaultSslContextImpl.engineGetClientSessionContext();
+                                shared.first.engineGetClientSessionContext();
                 serverSessionContext =
                         (ServerSessionContext)
-                                defaultSslContextImpl.engineGetServerSessionContext();
+                                shared.first.engineGetServerSessionContext();
             }
             sslParameters =
-                    new SSLParametersImpl(defaultSslContextImpl.getKeyManagers(),
-                                          defaultSslContextImpl.getTrustManagers(), null,
+                    new SSLParametersImpl(DefaultSSLContextImpl.getKeyManagers(shared),
+                                          DefaultSSLContextImpl.getTrustManagers(shared), null,
                                           clientSessionContext, serverSessionContext, protocols);
         }
     }

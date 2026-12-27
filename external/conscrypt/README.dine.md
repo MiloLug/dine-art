@@ -13,7 +13,8 @@ and native sources of `common`, `platform`, `constants` and `publicapi`, without
   else fails the handshake.
 - For several apps in one VM: a session resumes only for the trust manager that accepted it, so there is no persistent
   client cache; `TrustManagerImpl` parses foreign certificate objects anew, uses fixed providers and lets nobody set a
-  hostname verifier. Setters for what we refuse throw `UnsupportedOperationException`.
+  hostname verifier. Setters for what we refuse throw `UnsupportedOperationException`. The default context with its
+  sessions, `SSLParametersImpl`'s defaults, the buffer allocator, the named groups and `InternalProvider` are each run's own.
 - After a handshake that didn't finish, a socket is closed (also after an `Error`) and an engine shows no session.
 - The post-quantum key share and signatures are off by default (`Platform.isPqcDefault*`).
 - Differs from upstream: `git diff --no-index <a checkout of the commit above> external/conscrypt`.

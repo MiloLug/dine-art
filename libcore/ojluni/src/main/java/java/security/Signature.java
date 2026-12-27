@@ -26,6 +26,7 @@
 
 package java.security;
 
+import java.lang.ref.PerApp;
 import java.security.spec.AlgorithmParameterSpec;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -398,10 +399,14 @@ public abstract class Signature extends SignatureSpi {
         return sig;
     }
 
-    private final static Map<String,Boolean> signatureInfo;
+    // By class name, so each run of an app has its own: two apps can have classes of one name.
+    private static final PerApp<Map<String,Boolean>> SIGNATURE_INFO = new PerApp<Map<String,Boolean>>() {
+        @Override protected Map<String,Boolean> make() { return newSignatureInfo(); }
+        @Override protected void close(Map<String,Boolean> signatureInfo) {}
+    };
 
-    static {
-        signatureInfo = new ConcurrentHashMap<String,Boolean>();
+    private static Map<String,Boolean> newSignatureInfo() {
+        Map<String,Boolean> signatureInfo = new ConcurrentHashMap<String,Boolean>();
         Boolean TRUE = Boolean.TRUE;
         // pre-initialize with values for our SignatureSpi implementations
         signatureInfo.put("sun.security.provider.DSA$RawDSA", TRUE);
@@ -414,6 +419,7 @@ public abstract class Signature extends SignatureSpi {
         signatureInfo.put("sun.security.rsa.RSASignature$SHA512withRSA", TRUE);
         signatureInfo.put("com.sun.net.ssl.internal.ssl.RSASignature", TRUE);
         signatureInfo.put("sun.security.pkcs11.P11Signature", TRUE);
+        return signatureInfo;
     }
 
     private static boolean isSpi(Service s) {
@@ -422,6 +428,7 @@ public abstract class Signature extends SignatureSpi {
             return true;
         }
         String className = s.getClassName();
+        Map<String,Boolean> signatureInfo = SIGNATURE_INFO.get();
         Boolean result = signatureInfo.get(className);
         if (result == null) {
             try {

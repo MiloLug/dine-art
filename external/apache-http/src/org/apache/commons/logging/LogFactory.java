@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.lang.ref.PerApp;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -277,27 +278,23 @@ public abstract class LogFactory {
     // ------------------------------------------------------- Static Variables
 
 
-    /**
-     * The previously constructed <code>LogFactory</code> instances, keyed by
-     * the <code>ClassLoader</code> with which it was created.
-     */
-    protected static Hashtable factories = null;
-    
-    /**
-     * Prevously constructed <code>LogFactory</code> instance as in the
-     * <code>factories</code> map, but for the case where
-     * <code>getClassLoader</code> returns <code>null</code>.
-     * This can happen when:
-     * <ul>
-     * <li>using JDK1.1 and the calling code is loaded via the system
-     *  classloader (very common)</li>
-     * <li>using JDK1.2+ and the calling code is loaded via the boot
-     *  classloader (only likely for embedded systems work).</li>
-     * </ul>
-     * Note that <code>factories</code> is a <i>Hashtable</i> (not a HashMap),
-     * and hashtables don't allow null as a key.
-     */
-    protected static LogFactory nullClassLoaderFactory = null;
+    private static final class Factories {
+        /**
+         * The previously constructed <code>LogFactory</code> instances, keyed by
+         * the <code>ClassLoader</code> with which it was created. Also the lock.
+         */
+        final Hashtable byLoader = createFactoryStore();
+
+        /** The one for no class loader: a Hashtable doesn't allow null as a key. */
+        LogFactory ofNullLoader;
+    }
+
+    private static final PerApp<Factories> FACTORIES = new PerApp<Factories>() {
+        @Override protected Factories make() {
+            return new Factories();
+        }
+        @Override protected void close(Factories factories) {}
+    };
 
     /**
      * Create the hashtable which will be used to store a map of
@@ -689,17 +686,18 @@ public abstract class LogFactory {
         if (isDiagnosticsEnabled()) {
             logDiagnostic("Releasing factory for classloader " + objectId(classLoader));
         }
-        synchronized (factories) {
+        Factories factories = FACTORIES.get();
+        synchronized (factories.byLoader) {
             if (classLoader == null) {
-                if (nullClassLoaderFactory != null) {
-                    nullClassLoaderFactory.release();
-                    nullClassLoaderFactory = null;
+                if (factories.ofNullLoader != null) {
+                    factories.ofNullLoader.release();
+                    factories.ofNullLoader = null;
                 }
             } else {
-                LogFactory factory = (LogFactory) factories.get(classLoader);
+                LogFactory factory = (LogFactory) factories.byLoader.get(classLoader);
                 if (factory != null) {
                     factory.release();
-                    factories.remove(classLoader);
+                    factories.byLoader.remove(classLoader);
                 }
             }
         }
@@ -720,17 +718,18 @@ public abstract class LogFactory {
         if (isDiagnosticsEnabled()) {
             logDiagnostic("Releasing factory for all classloaders.");
         }
-        synchronized (factories) {
-            Enumeration elements = factories.elements();
+        Factories factories = FACTORIES.get();
+        synchronized (factories.byLoader) {
+            Enumeration elements = factories.byLoader.elements();
             while (elements.hasMoreElements()) {
                 LogFactory element = (LogFactory) elements.nextElement();
                 element.release();
             }
-            factories.clear();
+            factories.byLoader.clear();
 
-            if (nullClassLoaderFactory != null) {
-                nullClassLoaderFactory.release();
-                nullClassLoaderFactory = null;
+            if (factories.ofNullLoader != null) {
+                factories.ofNullLoader.release();
+                factories.ofNullLoader = null;
             }
         }
 
@@ -912,10 +911,10 @@ public abstract class LogFactory {
             // We have to handle this specially, as factories is a Hashtable
             // and those don't accept null as a key value.
             //
-            // nb: nullClassLoaderFactory might be null. That's ok.
-            factory = nullClassLoaderFactory;
+            // nb: ofNullLoader might be null. That's ok.
+            factory = FACTORIES.get().ofNullLoader;
         } else {
-            factory = (LogFactory) factories.get(contextClassLoader);
+            factory = (LogFactory) FACTORIES.get().byLoader.get(contextClassLoader);
         }
 
         return factory;
@@ -938,9 +937,9 @@ public abstract class LogFactory {
 
         if (factory != null) {
             if (classLoader == null) {
-                nullClassLoaderFactory = factory;
+                FACTORIES.get().ofNullLoader = factory;
             } else {
-                factories.put(classLoader, factory);
+                FACTORIES.get().byLoader.put(classLoader, factory);
             }
         }
     }
@@ -1732,7 +1731,6 @@ public abstract class LogFactory {
         thisClassLoader = getClassLoader(LogFactory.class);
         initDiagnostics();
         logClassLoaderEnvironment(LogFactory.class);
-        factories = createFactoryStore();
         if (isDiagnosticsEnabled()) {
             logDiagnostic("BOOTSTRAP COMPLETED");
         }

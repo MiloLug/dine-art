@@ -110,7 +110,7 @@ public final class HttpConnection {
     // If we're already idle, go to the pool immediately.
     if (state == STATE_IDLE) {
       onIdle = ON_IDLE_HOLD; // Set the on idle policy back to the default.
-      Internal.instance.recycle(pool, connection);
+      Internal.instance().recycle(pool, connection);
     }
   }
 
@@ -134,7 +134,7 @@ public final class HttpConnection {
   }
 
   public void closeIfOwnedBy(Object owner) throws IOException {
-    Internal.instance.closeIfOwnedBy(connection, owner);
+    Internal.instance().closeIfOwnedBy(connection, owner);
   }
 
   public void flush() throws IOException {
@@ -208,7 +208,7 @@ public final class HttpConnection {
     } catch (EOFException e) {
       // Provide more context if the server ends the stream before sending a response.
       IOException exception = new IOException("unexpected end of stream on " + connection
-          + " (recycle count=" + Internal.instance.recycleCount(connection) + ")");
+          + " (recycle count=" + Internal.instance().recycleCount(connection) + ")");
       exception.initCause(e);
       throw exception;
     }
@@ -218,7 +218,7 @@ public final class HttpConnection {
   public void readHeaders(Headers.Builder builder) throws IOException {
     // parse the result headers until the first blank line
     for (String line; (line = source.readUtf8LineStrict()).length() != 0; ) {
-      Internal.instance.addLenient(builder, line);
+      Internal.instance().addLenient(builder, line);
     }
   }
 
@@ -374,7 +374,7 @@ public final class HttpConnection {
       state = STATE_IDLE;
       if (recyclable && onIdle == ON_IDLE_POOL) {
         onIdle = ON_IDLE_HOLD; // Set the on idle policy back to the default.
-        Internal.instance.recycle(pool, connection);
+        Internal.instance().recycle(pool, connection);
       } else if (onIdle == ON_IDLE_CLOSE) {
         state = STATE_CLOSED;
         connection.getSocket().close();

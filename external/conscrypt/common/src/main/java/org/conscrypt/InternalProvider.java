@@ -16,6 +16,7 @@
 
 package org.conscrypt;
 
+import java.lang.ref.PerApp;
 import java.security.AlgorithmParameters;
 import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
@@ -28,7 +29,15 @@ import javax.crypto.spec.IvParameterSpec;
  * implementations without relying on globally registered security providers.
  */
 final class InternalProvider extends Provider {
-    private static final Provider INSTANCE = new InternalProvider();
+    // AlgorithmParameters.getProvider() hands it out.
+    private static final PerApp<Provider> INSTANCE = new PerApp<Provider>() {
+        @Override
+        protected Provider make() {
+            return new InternalProvider();
+        }
+        @Override
+        protected void close(Provider provider) {}
+    };
 
     // Provider(String, String, String) is not available on Android.
     @SuppressWarnings("deprecation")
@@ -48,7 +57,7 @@ final class InternalProvider extends Provider {
             return null;
         }
         try {
-            AlgorithmParameters params = AlgorithmParameters.getInstance(algorithm, INSTANCE);
+            AlgorithmParameters params = AlgorithmParameters.getInstance(algorithm, INSTANCE.get());
             params.init(new IvParameterSpec(iv));
             return params;
         } catch (NoSuchAlgorithmException | InvalidParameterSpecException e) {
@@ -58,7 +67,7 @@ final class InternalProvider extends Provider {
 
     static AlgorithmParameters getGcmParametersInstance() {
         try {
-            return AlgorithmParameters.getInstance("GCM", INSTANCE);
+            return AlgorithmParameters.getInstance("GCM", INSTANCE.get());
         } catch (NoSuchAlgorithmException e) {
             // We should not get here.
             throw new IllegalStateException("GCM not supported", e);
@@ -67,7 +76,7 @@ final class InternalProvider extends Provider {
 
     static AlgorithmParameters getOaepParametersInstance() {
         try {
-            return AlgorithmParameters.getInstance("OAEP", INSTANCE);
+            return AlgorithmParameters.getInstance("OAEP", INSTANCE.get());
         } catch (NoSuchAlgorithmException e) {
             // We should not get here.
             throw new IllegalStateException("OAEP not supported", e);
@@ -76,7 +85,7 @@ final class InternalProvider extends Provider {
 
     static AlgorithmParameters getPssParametersInstance() {
         try {
-            return AlgorithmParameters.getInstance("PSS", INSTANCE);
+            return AlgorithmParameters.getInstance("PSS", INSTANCE.get());
         } catch (NoSuchAlgorithmException e) {
             // We should not get here.
             throw new IllegalStateException("PSS not supported", e);

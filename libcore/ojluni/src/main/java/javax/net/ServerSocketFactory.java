@@ -50,11 +50,7 @@ import java.net.SocketException;
  */
 public abstract class ServerSocketFactory
 {
-    //
-    // NOTE:  JDK 1.1 bug in class GC, this can get collected
-    // even though it's always accessible via getDefault().
-    //
-    private static ServerSocketFactory          theFactory;
+    private static final ServerSocketFactory theFactory = new DefaultServerSocketFactory();
 
 
     /**
@@ -69,18 +65,6 @@ public abstract class ServerSocketFactory
      */
     public static ServerSocketFactory getDefault()
     {
-        synchronized (ServerSocketFactory.class) {
-            if (theFactory == null) {
-                //
-                // Different implementations of this method could
-                // work rather differently.  For example, driving
-                // this from a system property, or using a different
-                // implementation than JavaSoft's.
-                //
-                theFactory = new DefaultServerSocketFactory();
-            }
-        }
-
         return theFactory;
     }
 

@@ -26,6 +26,7 @@
 
 package java.security;
 
+import java.lang.ref.PerApp;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,17 +49,35 @@ import sun.security.jca.Providers;
 
 public final class Security {
 
-    // Android-added: Track the version to allow callers know when something has changed.
-    private static final AtomicInteger version = new AtomicInteger();
+    // The java.security properties and what goes with them: a run's, or the VM's.
+    private static final class State {
+        final Properties props;
+        // Android-added: Track the version to allow callers know when something has changed.
+        final AtomicInteger version = new AtomicInteger();
+
+        State(Properties props) {
+            this.props = props;
+        }
+    }
+
+    private static final PerApp<State> STATE = new PerApp<State>() {
+        @Override protected State make() {
+            // new: for the VM, whose properties the initializer loads
+            return new State(forApps != null ? (Properties) forApps.clone() : new Properties());
+        }
+        @Override protected void close(State state) {}
+    };
+
+    // Set before the first run starts, then copied by each.
+    private static volatile Properties forApps;
+
+    // As loaded, whatever was set since.
+    private static final Properties PLATFORM;
 
     // Android-removed: Debug is stubbed and disabled on Android.
     // /* Are we debugging? -- for developers */
     // private static final Debug sdebug =
     //                     Debug.getInstance("properties");
-
-    /* The java.security properties */
-    // Android-changed: Added final.
-    private static final Properties props;
 
     // An element in the cache
     private static class ProviderProperty {
@@ -85,7 +104,7 @@ public final class Security {
     private static void initialize() {
         */
 // END Android-changed: doPrivileged is stubbed on Android.
-        props = new Properties();
+        Properties props = STATE.getForVm().props;
         boolean loadedProps = false;
         // BEGIN Android-changed: Use a resource file, Android logging, and only one file.
         InputStream is = null;
@@ -113,15 +132,16 @@ public final class Security {
         // END Android-changed: Use a resource file, Android logging, and only one file.
 
         if (!loadedProps) {
-            initializeStatic();
+            initializeStatic(props);
         }
+        PLATFORM = (Properties) props.clone();
     }
 
     /*
      * Initialize to default values, if <java.home>/lib/java.security
      * is not found.
      */
-    private static void initializeStatic() {
+    private static void initializeStatic(Properties props) {
         // Android-changed: Use Conscrypt and BC, not the sun.security providers.
         /*
         props.put("security.provider.1", "sun.security.provider.Sun");
@@ -280,20 +300,22 @@ public final class Security {
      * @see #removeProvider
      * @see java.security.SecurityPermission
      */
-    public static synchronized int insertProviderAt(Provider provider,
+    public static int insertProviderAt(Provider provider,
             int position) {
         String providerName = provider.getName();
-        // Android-removed: Checks using SecurityManager, which is not functional in Android.
-        // checkInsertProvider(providerName);
-        ProviderList list = Providers.getFullProviderList();
-        ProviderList newList = ProviderList.insertAt(list, provider, position - 1);
-        if (list == newList) {
-            return -1;
+        synchronized (STATE.get()) {
+            // Android-removed: Checks using SecurityManager, which is not functional in Android.
+            // checkInsertProvider(providerName);
+            ProviderList list = Providers.getFullProviderList();
+            ProviderList newList = ProviderList.insertAt(list, provider, position - 1);
+            if (list == newList) {
+                return -1;
+            }
+            // Android-added: Version tracking call.
+            increaseVersion();
+            Providers.setProviderList(newList);
+            return newList.getIndex(providerName) + 1;
         }
-        // Android-added: Version tracking call.
-        increaseVersion();
-        Providers.setProviderList(newList);
-        return newList.getIndex(providerName) + 1;
     }
 
     /**
@@ -365,14 +387,16 @@ public final class Security {
      * @see #getProvider
      * @see #addProvider
      */
-    public static synchronized void removeProvider(String name) {
-        // Android-removed: Checks using SecurityManager, which is not functional in Android.
-        // check("removeProvider." + name);
-        ProviderList list = Providers.getFullProviderList();
-        ProviderList newList = ProviderList.remove(list, name);
-        Providers.setProviderList(newList);
-        // Android-added: Version tracking call.
-        increaseVersion();
+    public static void removeProvider(String name) {
+        synchronized (STATE.get()) {
+            // Android-removed: Checks using SecurityManager, which is not functional in Android.
+            // check("removeProvider." + name);
+            ProviderList list = Providers.getFullProviderList();
+            ProviderList newList = ProviderList.remove(list, name);
+            Providers.setProviderList(newList);
+            // Android-added: Version tracking call.
+            increaseVersion();
+        }
     }
 
     /**
@@ -693,7 +717,7 @@ public final class Security {
             sm.checkPermission(new SecurityPermission("getProperty."+
                                                       key));
         }
-        String name = props.getProperty(key);
+        String name = STATE.get().props.getProperty(key);
         if (name != null)
             name = name.trim(); // could be a class name with trailing ws
         return name;
@@ -724,7 +748,7 @@ public final class Security {
     public static void setProperty(String key, String datum) {
         // Android-removed: Checks using SecurityManager, which is not functional in Android.
         // check("setProperty."+key);
-        props.put(key, datum);
+        STATE.get().props.put(key, datum);
         // Android-added: Version tracking call.
         increaseVersion();
         invalidateSMCache(key);  /* See below. */
@@ -1064,18 +1088,39 @@ public final class Security {
         return Collections.unmodifiableSet(result);
     }
 
+    /**
+     * Keeps the VM's properties and providers as they are now for the runs of apps: each starts with
+     * copies of them. CleanupDomain calls it before the first run starts, with -Xone-process.
+     *
+     * @hide
+     */
+    public static void keepForApps() {
+        Providers.keepForApps(); // first: it refuses the call once an app has started
+        forApps = (Properties) STATE.getForVm().props.clone();
+    }
+
+    /**
+     * The property as the platform defines it, whatever setProperty was called with.
+     *
+     * @hide
+     */
+    public static String getPlatformProperty(String key) {
+        String value = PLATFORM.getProperty(key);
+        return value != null ? value.trim() : null;
+    }
+
     // BEGIN Android-added: Methods for version handling.
     /**
      * @hide
      */
     public static void increaseVersion() {
-        version.incrementAndGet();
+        STATE.get().version.incrementAndGet();
     }
     /**
      * @hide
      */
     public static int getVersion() {
-        return version.get();
+        return STATE.get().version.get();
     }
     // END Android-added: Methods for version handling.
 }

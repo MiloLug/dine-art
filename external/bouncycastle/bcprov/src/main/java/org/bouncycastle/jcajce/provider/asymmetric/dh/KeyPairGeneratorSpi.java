@@ -1,5 +1,6 @@
 package org.bouncycastle.jcajce.provider.asymmetric.dh;
 
+import java.lang.ref.PerApp;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyPair;
 import java.security.SecureRandom;
@@ -24,8 +25,13 @@ import org.bouncycastle.util.Integers;
 public class KeyPairGeneratorSpi
     extends java.security.KeyPairGenerator
 {
-    private static Hashtable params = new Hashtable();
-    private static Object    lock = new Object();
+    // The parameters alone, by strength: each generator makes its keys from its own random.
+    private static final PerApp<Hashtable> PARAMS = new PerApp<Hashtable>() {
+        @Override protected Hashtable make() {
+            return new Hashtable();
+        }
+        @Override protected void close(Hashtable params) {}
+    };
 
     DHKeyGenerationParameters param;
     DHBasicKeyPairGenerator engine = new DHBasicKeyPairGenerator();
@@ -96,43 +102,32 @@ public class KeyPairGeneratorSpi
     {
         if (!initialised)
         {
-            Integer paramStrength = Integers.valueOf(strength);
+            DHParameterSpec dhParams = BouncyCastleProvider.CONFIGURATION.getDHDefaultParameters(strength);
 
-            if (params.containsKey(paramStrength))
+            if (dhParams != null)
             {
-                param = (DHKeyGenerationParameters)params.get(paramStrength);
+                param = convertParams(random, dhParams);
             }
             else
             {
-                DHParameterSpec dhParams = BouncyCastleProvider.CONFIGURATION.getDHDefaultParameters(strength);
+                Integer paramStrength = Integers.valueOf(strength);
+                Hashtable params = PARAMS.get();
+                DHParameters parameters;
 
-                if (dhParams != null)
-                {   
-                    param = convertParams(random, dhParams);
-                }
-                else
+                synchronized (params)
                 {
-                    synchronized (lock)
+                    parameters = (DHParameters)params.get(paramStrength);
+                    if (parameters == null)
                     {
-                        // we do the check again in case we were blocked by a generator for
-                        // our key size.
-                        if (params.containsKey(paramStrength))
-                        {
-                            param = (DHKeyGenerationParameters)params.get(paramStrength);
-                        }
-                        else
-                        {
+                        DHParametersGenerator pGen = new DHParametersGenerator();
 
-                            DHParametersGenerator pGen = new DHParametersGenerator();
+                        pGen.init(strength, PrimeCertaintyCalculator.getDefaultCertainty(strength), random);
 
-                            pGen.init(strength, PrimeCertaintyCalculator.getDefaultCertainty(strength), random);
-
-                            param = new DHKeyGenerationParameters(random, pGen.generateParameters());
-
-                            params.put(paramStrength, param);
-                        }
+                        parameters = pGen.generateParameters();
+                        params.put(paramStrength, parameters);
                     }
                 }
+                param = new DHKeyGenerationParameters(random, parameters);
             }
 
             engine.init(param);

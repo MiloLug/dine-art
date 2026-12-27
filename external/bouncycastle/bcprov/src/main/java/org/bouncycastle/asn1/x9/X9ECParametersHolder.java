@@ -1,5 +1,9 @@
 package org.bouncycastle.asn1.x9;
 
+import java.lang.ref.PerApp;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.bouncycastle.math.ec.ECCurve;
 
 /**
@@ -7,28 +11,57 @@ import org.bouncycastle.math.ec.ECCurve;
  */
 public abstract class X9ECParametersHolder
 {
-    private ECCurve curve;
-    private X9ECParameters params;
-
-    public synchronized ECCurve getCurve()
+    // BEGIN ATL-changed: each run of an app has its own: anybody can store a table of multiples on a
+    // base point, and signatures are checked with it.
+    private static final PerApp<Map<X9ECParametersHolder, Made>> MADE = new PerApp<Map<X9ECParametersHolder, Made>>()
     {
-        if (curve == null)
+        @Override protected Map<X9ECParametersHolder, Made> make()
         {
-            curve = createCurve();
+            return new ConcurrentHashMap<X9ECParametersHolder, Made>();
         }
 
-        return curve;
-    }
+        @Override protected void close(Map<X9ECParametersHolder, Made> made) {}
+    };
 
-    public synchronized X9ECParameters getParameters()
+    private static class Made
     {
-        if (params == null)
-        {
-            params = createParameters();
-        }
-
-        return params;
+        ECCurve curve;
+        X9ECParameters params;
     }
+
+    private Made made()
+    {
+        return MADE.get().computeIfAbsent(this, holder -> new Made());
+    }
+
+    public ECCurve getCurve()
+    {
+        Made made = made();
+        synchronized (made)
+        {
+            if (made.curve == null)
+            {
+                made.curve = createCurve();
+            }
+
+            return made.curve;
+        }
+    }
+
+    public X9ECParameters getParameters()
+    {
+        Made made = made();
+        synchronized (made)
+        {
+            if (made.params == null)
+            {
+                made.params = createParameters();
+            }
+
+            return made.params;
+        }
+    }
+    // END ATL-changed
 
     protected ECCurve createCurve()
     {

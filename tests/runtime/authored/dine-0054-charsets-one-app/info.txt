@@ -1,0 +1,2 @@
+dine-0053-charsets-per-app without -Xone-process: a provider's charset is found by the whole VM under the
+name it was asked for, and no name of the platform's gives it either.

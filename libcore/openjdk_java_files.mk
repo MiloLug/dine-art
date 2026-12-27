@@ -1654,6 +1654,7 @@ openjdk_java_files := \
     ojluni/src/main/java/sun/security/util/DerOutputStream.java \
     ojluni/src/main/java/sun/security/util/DerValue.java \
     ojluni/src/main/java/sun/security/util/DisabledAlgorithmConstraints.java \
+    ojluni/src/main/java/sun/security/util/JarConstraints.java \
     ojluni/src/main/java/sun/security/util/KeyUtil.java \
     ojluni/src/main/java/sun/security/util/Length.java \
     ojluni/src/main/java/sun/security/util/ManifestDigester.java \

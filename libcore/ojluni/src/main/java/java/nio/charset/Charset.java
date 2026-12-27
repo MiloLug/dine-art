@@ -28,6 +28,8 @@ package java.nio.charset;
 
 import java.io.UnsupportedEncodingException;
 import libcore.icu.NativeConverter;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.spi.CharsetProvider;
@@ -47,6 +49,8 @@ import java.util.ServiceLoader;
 import java.util.ServiceConfigurationError;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import sun.misc.ASCIICaseInsensitiveComparator;
 import sun.nio.cs.ThreadLocalCoders;
 import sun.security.action.GetPropertyAction;
@@ -327,6 +331,9 @@ public abstract class Charset
     //
     // cache1/2 usage is explained in the lookup method
     //
+    // Both are the whole VM's, so they take only what NativeConverter returned: a provider's charset may
+    // have any name and aliases, UTF-8 too.
+    //
     private static volatile Map.Entry<String, Charset> cache1 = null; // "Level 1" cache
     private static final HashMap<String, Charset> cache2 = new HashMap<>(); // "Level 2" cache
 
@@ -349,6 +356,36 @@ public abstract class Charset
         }
 
         cache1 = new AbstractMap.SimpleImmutableEntry<>(charsetName, cs);
+    }
+
+    /**
+     * What the providers returned, by the name they were asked for: one that the platform doesn't know.
+     * In a class of its own because PerApp can't be initialized as early as Charset. No lookup of a
+     * platform's name uses it: an app can break its initializer for all by a stack overflow.
+     */
+    private static class OfProviders {
+        static final PerApp<ConcurrentMap<String, Charset>> CACHE =
+                new PerApp<ConcurrentMap<String, Charset>>() {
+            @Override protected ConcurrentMap<String, Charset> make() {
+                return new ConcurrentHashMap<>();
+            }
+            @Override protected void close(ConcurrentMap<String, Charset> charsets) {}
+        };
+
+        static Charset get(String charsetName) {
+            return keeps() ? CACHE.get().get(charsetName) : null;
+        }
+
+        /** The one kept under the name, or cs, which then is. */
+        static Charset keep(String charsetName, Charset cs) {
+            Charset kept = keeps() ? CACHE.get().putIfAbsent(charsetName, cs) : null;
+            return kept != null ? kept : cs;
+        }
+
+        // a thread of no app can be any app's native one
+        private static boolean keeps() {
+            return !CleanupDomain.usesPlatformTrust();
+        }
     }
 
     // Creates an iterator that walks over the available providers, ignoring
@@ -417,13 +454,17 @@ public abstract class Charset
         if (!sun.misc.VM.isBooted())
             return null;
 
+        Charset kept = OfProviders.get(charsetName);
+        if (kept != null)
+            return kept;
+
         if (gate.get() != null)
             // Avoid recursive provider lookups
             return null;
         try {
             gate.set(gate);
 
-            return AccessController.doPrivileged(
+            Charset found = AccessController.doPrivileged(
                 new PrivilegedAction<Charset>() {
                     public Charset run() {
                         for (Iterator<CharsetProvider> i = providers();
@@ -436,6 +477,7 @@ public abstract class Charset
                         return null;
                     }
                 });
+            return found != null ? OfProviders.keep(charsetName, found) : null;
 
         } finally {
             gate.set(null);
@@ -508,12 +550,12 @@ public abstract class Charset
 
         // Android-changed: Drop support for "standard" and "extended"
         // providers.
-        if ((cs = NativeConverter.charsetForName(charsetName))  != null ||
-            (cs = lookupViaProviders(charsetName))              != null)
-        {
+        if ((cs = NativeConverter.charsetForName(charsetName)) != null) {
             cache(charsetName, cs);
             return cs;
         }
+        if ((cs = lookupViaProviders(charsetName)) != null)
+            return cs;
 
         /* Only need to check the name if we didn't find a charset for it */
         checkName(charsetName);
@@ -585,12 +627,13 @@ public abstract class Charset
 
 
     // Fold charsets from the given iterator into the given map, ignoring
-    // charsets whose names already have entries in the map.
+    // charsets whose names already have entries in the map or are the platform's
+    // aliases, for which forName doesn't return them.
     //
     private static void put(Iterator<Charset> i, Map<String,Charset> m) {
         while (i.hasNext()) {
             Charset cs = i.next();
-            if (!m.containsKey(cs.name()))
+            if (!m.containsKey(cs.name()) && NativeConverter.charsetForName(cs.name()) == null)
                 m.put(cs.name(), cs);
         }
     }
@@ -643,8 +686,6 @@ public abstract class Charset
             });
     }
 
-    private static Charset defaultCharset;
-
     /**
      * Returns the default charset of this Java virtual machine.
      *
@@ -656,13 +697,7 @@ public abstract class Charset
      */
     public static Charset defaultCharset() {
         // Android-changed: Use UTF_8 unconditionally.
-        synchronized (Charset.class) {
-            if (defaultCharset == null) {
-                defaultCharset = java.nio.charset.StandardCharsets.UTF_8;
-            }
-
-            return defaultCharset;
-        }
+        return java.nio.charset.StandardCharsets.UTF_8;
     }
 
 

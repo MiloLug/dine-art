@@ -2,11 +2,11 @@
 package java.lang.ref;
 
 import dalvik.system.VMRuntime;
+import java.security.Security;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.net.ssl.HostnameVerifier;
 
 /**
  * libcore's one object per run of an app: whose objects are whose, so that a run's own thread cleans
@@ -32,6 +32,7 @@ public final class CleanupDomain {
     /** Whether the VM option -Xone-process is set: the embedder runs several apps in this VM. */
     public static final boolean ONE_PROCESS = VMRuntime.isOneProcess();
 
+    private static final Object anyLock = new Object();
     private static volatile boolean any;
 
     @AppStatic static CleanupDomain current; // of the VM: null for good
@@ -48,9 +49,6 @@ public final class CleanupDomain {
     public volatile int targetSdkVersion;
     private volatile String packageName;
     private volatile String dataDirectory;
-
-    /** The app's HttpsURLConnection.setDefaultHostnameVerifier; null while it set none. */
-    public volatile HostnameVerifier defaultHostnameVerifier;
 
     /** With -Xone-process the run's Thread.setDefaultUncaughtExceptionHandler; null when it set that. */
     public volatile Thread.UncaughtExceptionHandler defaultUncaughtExceptionHandler = AppEnd.LAST_HANDLER;
@@ -74,7 +72,11 @@ public final class CleanupDomain {
     public CleanupDomain(ThreadGroup group) {
         this.group = group;
         worker = new CleanupWorker(this);
-        any = true;
+        synchronized (anyLock) {
+            if (ONE_PROCESS && !any)
+                Security.keepForApps();
+            any = true;
+        }
         if (ONE_PROCESS)
             setStatics();
         group.setCleanupDomain(this);
@@ -96,6 +98,26 @@ public final class CleanupDomain {
         return loader != null ? loader : other;
     }
 
+    /**
+     * Whether the calling thread gets the platform's own trust defaults, whatever was set: a thread of no
+     * app beside apps can be the native one of any of them, so what it sets must not count for others.
+     */
+    public static boolean usesPlatformTrust() {
+        return ONE_PROCESS && any && current == null;
+    }
+
+    // A run has none of these at first, whatever the VM's is, and makes or sets its own.
+    private static final String[][] TRUST_DEFAULTS = {
+        {"javax.net.SocketFactory", "theFactory"},
+        {"javax.net.ssl.SSLContext", "defaultContext"},
+        {"javax.net.ssl.SSLSocketFactory", "defaultSocketFactory"},
+        {"javax.net.ssl.SSLServerSocketFactory", "defaultServerSocketFactory"},
+        {"javax.net.ssl.HttpsURLConnection", "defaultSSLSocketFactory"},
+        {"javax.net.ssl.HttpsURLConnection$NoPreloadHolder", "defaultHostnameVerifier"},
+        {"libcore.net.NetworkSecurityPolicy", "instance"},
+        {"com.android.org.conscrypt.ConscryptEngine", "defaultBufferAllocator"},
+    };
+
     // Values that a run doesn't share with the VM from the start.
     private void setStatics() {
         setStatic(CleanupDomain.class, "current", this);
@@ -104,6 +126,12 @@ public final class CleanupDomain {
         setStatic(System.class, "in", System.newStandardIn());
         setStatic(System.class, "out", System.newStandardOut(ofVm));
         setStatic(System.class, "err", System.newStandardErr(ofVm));
+        try {
+            for (String[] field : TRUST_DEFAULTS)
+                setStatic(Class.forName(field[0], true, null), field[1], null);
+        } catch (ClassNotFoundException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** Sets this run's value of the field of holder, an initialized class, which AppStatic marks. */

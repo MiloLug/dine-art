@@ -25,6 +25,8 @@
 
 package java.security;
 
+import java.lang.ref.AppStatic;
+import java.lang.ref.PerApp;
 import java.util.*;
 import java.util.regex.*;
 
@@ -133,7 +135,10 @@ public class SecureRandom extends java.util.Random {
     private String algorithm;
 
     // Seed Generator
-    private static volatile SecureRandom seedGenerator = null;
+    private static final PerApp<SecureRandom> SEED_GENERATOR = new PerApp<SecureRandom>() {
+        @Override protected SecureRandom make() { return new SecureRandom(); }
+        @Override protected void close(SecureRandom random) {}
+    };
 
     /**
      * Constructs a secure random number generator (RNG) implementing the
@@ -313,6 +318,7 @@ public class SecureRandom extends java.util.Random {
      */
     public static final int DEFAULT_SDK_TARGET_FOR_CRYPTO_PROVIDER_WORKAROUND = 23;
 
+    @AppStatic
     private static int sdkTargetForCryptoProviderWorkaround =
             DEFAULT_SDK_TARGET_FOR_CRYPTO_PROVIDER_WORKAROUND;
 
@@ -604,10 +610,7 @@ public class SecureRandom extends java.util.Random {
      * @see #setSeed
      */
     public static byte[] getSeed(int numBytes) {
-        if (seedGenerator == null) {
-            seedGenerator = new SecureRandom();
-        }
-        return seedGenerator.generateSeed(numBytes);
+        return SEED_GENERATOR.get().generateSeed(numBytes);
     }
 
     /**

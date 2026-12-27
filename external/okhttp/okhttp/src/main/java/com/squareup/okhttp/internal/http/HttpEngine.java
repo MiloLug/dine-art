@@ -197,7 +197,7 @@ public final class HttpEngine {
     this.priorResponse = priorResponse;
 
     if (connection != null) {
-      Internal.instance.setOwner(connection, this);
+      Internal.instance().setOwner(connection, this);
       this.route = connection.getRoute();
     } else {
       this.route = null;
@@ -222,7 +222,7 @@ public final class HttpEngine {
 
     Request request = networkRequest(userRequest);
 
-    InternalCache responseCache = Internal.instance.internalCache(client);
+    InternalCache responseCache = Internal.instance().internalCache(client);
     Response cacheCandidate = responseCache != null
         ? responseCache.get(request)
         : null;
@@ -246,7 +246,7 @@ public final class HttpEngine {
         connect();
       }
 
-      transport = Internal.instance.newTransport(connection, this);
+      transport = Internal.instance().newTransport(connection, this);
 
       // If the caller's control flow writes the request body, we need to create that stream
       // immediately. And that means we need to immediately write the request headers, so we can
@@ -279,7 +279,7 @@ public final class HttpEngine {
     } else {
       // We aren't using the network. Recycle a connection we may have inherited from a redirect.
       if (connection != null) {
-        Internal.instance.recycle(client.getConnectionPool(), connection);
+        Internal.instance().recycle(client.getConnectionPool(), connection);
         connection = null;
       }
 
@@ -326,7 +326,7 @@ public final class HttpEngine {
     }
 
     connection = createNextConnection();
-    Internal.instance.connectAndSetOwner(client, connection, this, networkRequest);
+    Internal.instance().connectAndSetOwner(client, connection, this, networkRequest);
     route = connection.getRoute();
   }
 
@@ -335,7 +335,7 @@ public final class HttpEngine {
 
     // Always prefer pooled connections over new connections.
     for (Connection pooled; (pooled = pool.get(address)) != null; ) {
-      if (networkRequest.method().equals("GET") || Internal.instance.isReadable(pooled)) {
+      if (networkRequest.method().equals("GET") || Internal.instance().isReadable(pooled)) {
         return pooled;
       }
       closeQuietly(pooled.getSocket());
@@ -490,7 +490,7 @@ public final class HttpEngine {
 
   private void connectFailed(RouteSelector routeSelector, IOException e) {
     // If this is a recycled connection, don't count its failure against the route.
-    if (Internal.instance.recycleCount(connection) > 0) return;
+    if (Internal.instance().recycleCount(connection) > 0) return;
     Route failedRoute = connection.getRoute();
     routeSelector.connectFailed(failedRoute, e);
   }
@@ -527,7 +527,7 @@ public final class HttpEngine {
   }
 
   private void maybeCache() throws IOException {
-    InternalCache responseCache = Internal.instance.internalCache(client);
+    InternalCache responseCache = Internal.instance().internalCache(client);
     if (responseCache == null) return;
 
     // Should we cache this response for this request?
@@ -574,7 +574,7 @@ public final class HttpEngine {
       } else {
         Connection connection = this.connection;
         if (connection != null) {
-          Internal.instance.closeIfOwnedBy(connection, this);
+          Internal.instance().closeIfOwnedBy(connection, this);
         }
       }
     } catch (IOException ignored) {
@@ -611,7 +611,7 @@ public final class HttpEngine {
     }
 
     // Prevent this engine from disconnecting a connection it no longer owns.
-    if (connection != null && !Internal.instance.clearOwner(connection)) {
+    if (connection != null && !Internal.instance().clearOwner(connection)) {
       connection = null;
     }
 
@@ -799,7 +799,7 @@ public final class HttpEngine {
 
         // Update the cache after combining headers but before stripping the
         // Content-Encoding header (as performed by initContentStream()).
-        InternalCache responseCache = Internal.instance.internalCache(client);
+        InternalCache responseCache = Internal.instance().internalCache(client);
         responseCache.trackConditionalCacheHit();
         responseCache.update(cacheResponse, stripBody(userResponse));
         userResponse = unzip(userResponse);
@@ -916,7 +916,7 @@ public final class HttpEngine {
           .build();
     }
 
-    Internal.instance.setProtocol(connection, networkResponse.protocol());
+    Internal.instance().setProtocol(connection, networkResponse.protocol());
     return networkResponse;
   }
 

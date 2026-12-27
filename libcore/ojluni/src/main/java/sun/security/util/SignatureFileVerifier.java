@@ -64,9 +64,7 @@ public class SignatureFileVerifier {
     private static final Set<CryptoPrimitive> DIGEST_PRIMITIVE_SET =
             Collections.unmodifiableSet(EnumSet.of(CryptoPrimitive.MESSAGE_DIGEST));
 
-    private static final DisabledAlgorithmConstraints JAR_DISABLED_CHECK =
-            new DisabledAlgorithmConstraints(
-                    DisabledAlgorithmConstraints.PROPERTY_JAR_DISABLED_ALGS);
+    private static final JarConstraints JAR_DISABLED_CHECK = JarConstraints.INSTANCE;
 
     private ArrayList<CodeSigner[]> signerCache;
 
@@ -112,9 +110,8 @@ public class SignatureFileVerifier {
     {
         // new PKCS7() calls CertificateFactory.getInstance()
         // need to use local providers here, see Providers class
-        Object obj = null;
+        Object obj = Providers.startJarVerification();
         try {
-            obj = Providers.startJarVerification();
             block = new PKCS7(rawBytes);
             sfBytes = block.getContentInfo().getData();
             certificateFactory = CertificateFactory.getInstance("X509");
@@ -262,9 +259,8 @@ public class SignatureFileVerifier {
     {
         // calls Signature.getInstance() and MessageDigest.getInstance()
         // need to use local providers here, see Providers class
-        Object obj = null;
+        Object obj = Providers.startJarVerification();
         try {
-            obj = Providers.startJarVerification();
             processImpl(signers, manifestDigests);
         } finally {
             Providers.stopJarVerification(obj);

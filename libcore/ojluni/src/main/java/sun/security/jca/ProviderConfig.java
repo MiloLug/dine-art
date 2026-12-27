@@ -73,6 +73,10 @@ final class ProviderConfig {
     // Provider object, if loaded
     private volatile Provider provider;
 
+    // the Provider object is a copy of this one, if set
+    private Provider original;
+    private boolean fixed; // the copy
+
     // flag indicating if we are currently trying to load the provider
     // used to detect recursion
     private boolean isLoading;
@@ -93,6 +97,14 @@ final class ProviderConfig {
         this.className = provider.getClass().getName();
         this.argument = "";
         this.provider = provider;
+    }
+
+    static ProviderConfig copyOf(Provider original, boolean fixed) {
+        ProviderConfig config = new ProviderConfig(original);
+        config.original = original;
+        config.fixed = fixed;
+        config.provider = null;
+        return config;
     }
 
     // check if we should try to load the SunPKCS11-Solaris provider
@@ -167,6 +179,12 @@ final class ProviderConfig {
         // volatile variable load
         Provider p = provider;
         if (p != null) {
+            return p;
+        }
+        if (original != null) {
+            original.getServices(); // has it parse its strings, once for all copies
+            provider = p = Provider.copyOf(original, fixed);
+            original = null;
             return p;
         }
         if (shouldLoad() == false) {

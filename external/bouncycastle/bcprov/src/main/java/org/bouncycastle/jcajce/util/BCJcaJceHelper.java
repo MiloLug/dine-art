@@ -1,5 +1,6 @@
 package org.bouncycastle.jcajce.util;
 
+import java.lang.ref.PerApp;
 import java.security.NoSuchAlgorithmException;
 import java.security.Provider;
 import java.security.Security;
@@ -16,9 +17,24 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 public class BCJcaJceHelper
     extends ProviderJcaJceHelper
 {
-    private static volatile Provider bcProvider;
+    private static final class OwnProvider
+    {
+        Provider provider;
+    }
 
-    private static synchronized Provider getBouncyCastleProvider()
+    private static final PerApp<OwnProvider> OWN_PROVIDER = new PerApp<OwnProvider>()
+    {
+        protected OwnProvider make()
+        {
+            return new OwnProvider();
+        }
+
+        protected void close(OwnProvider own)
+        {
+        }
+    };
+
+    private static Provider getBouncyCastleProvider()
     {
         final Provider system = Security.getProvider("BC");
         // Avoid using the old, deprecated system BC provider on Android.
@@ -27,15 +43,14 @@ public class BCJcaJceHelper
         {
             return system;
         }
-        else if (bcProvider != null)
+        OwnProvider own = OWN_PROVIDER.get();
+        synchronized (own)
         {
-            return bcProvider;
-        }
-        else
-        {
-            bcProvider = new BouncyCastleProvider();
-
-            return bcProvider;
+            if (own.provider == null)
+            {
+                own.provider = new BouncyCastleProvider();
+            }
+            return own.provider;
         }
     }
 

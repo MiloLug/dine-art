@@ -26,6 +26,8 @@ import com.squareup.okhttp.internal.http.RouteException;
 import com.squareup.okhttp.internal.http.Transport;
 import com.squareup.okhttp.internal.tls.OkHostnameVerifier;
 import java.io.IOException;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.net.CookieHandler;
 import java.net.MalformedURLException;
 import java.net.Proxy;
@@ -63,7 +65,7 @@ public class OkHttpClient implements Cloneable {
       ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS, ConnectionSpec.CLEARTEXT);
 
   static {
-    Internal.instance = new Internal() {
+    Internal.setInstance(new Internal() {
       @Override public Transport newTransport(
           Connection connection, HttpEngine httpEngine) throws IOException {
         return connection.newTransport(httpEngine);
@@ -164,11 +166,22 @@ public class OkHttpClient implements Cloneable {
           throws MalformedURLException, UnknownHostException {
         return HttpUrl.getChecked(url);
       }
-    };
+    });
   }
 
-  /** Lazily-initialized. */
-  private static SSLSocketFactory defaultSslSocketFactory;
+  private static final PerApp<SSLSocketFactory> DEFAULT_SSL_SOCKET_FACTORY = new PerApp<SSLSocketFactory>() {
+    @Override protected SSLSocketFactory make() {
+      try {
+        SSLContext sslContext = SSLContext.getInstance("TLS");
+        sslContext.init(null, null, null);
+        return sslContext.getSocketFactory();
+      } catch (GeneralSecurityException e) {
+        throw new AssertionError(); // The system has no TLS. Just give up.
+      }
+    }
+
+    @Override protected void close(SSLSocketFactory factory) {}
+  };
 
   private final RouteDatabase routeDatabase;
   private Dispatcher dispatcher;
@@ -664,17 +677,10 @@ public class OkHttpClient implements Cloneable {
    * The drawback of this approach is that apps that customize the global SSL
    * context will lose these customizations.
    */
-  private synchronized SSLSocketFactory getDefaultSSLSocketFactory() {
-    if (defaultSslSocketFactory == null) {
-      try {
-        SSLContext sslContext = SSLContext.getInstance("TLS");
-        sslContext.init(null, null, null);
-        defaultSslSocketFactory = sslContext.getSocketFactory();
-      } catch (GeneralSecurityException e) {
-        throw new AssertionError(); // The system has no TLS. Just give up.
-      }
-    }
-    return defaultSslSocketFactory;
+  private static SSLSocketFactory getDefaultSSLSocketFactory() {
+    return CleanupDomain.usesPlatformTrust()
+        ? (SSLSocketFactory) SSLSocketFactory.getDefault()
+        : DEFAULT_SSL_SOCKET_FACTORY.get();
   }
 
   /** Returns a shallow copy of this OkHttpClient. */

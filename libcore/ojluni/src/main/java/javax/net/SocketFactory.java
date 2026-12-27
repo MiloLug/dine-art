@@ -27,6 +27,9 @@
 package javax.net;
 
 import java.io.IOException;
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketException;
@@ -74,7 +77,17 @@ public abstract class SocketFactory
     // NOTE:  JDK 1.1 bug in class GC, this can get collected
     // even though it's always accessible via getDefault().
     //
-    private static SocketFactory                theFactory;
+    @AppStatic private static SocketFactory     theFactory;
+
+    // The default where CleanupDomain.usesPlatformTrust().
+    private static final SocketFactory OF_PLATFORM = new DefaultSocketFactory();
+
+    private static final PerApp<Object> LOCK = new PerApp<Object>() {
+        @Override protected Object make() {
+            return new Object();
+        }
+        @Override protected void close(Object lock) {}
+    };
 
     /**
      * Creates a <code>SocketFactory</code>.
@@ -89,7 +102,10 @@ public abstract class SocketFactory
      */
     public static SocketFactory getDefault()
     {
-        synchronized (SocketFactory.class) {
+        if (CleanupDomain.usesPlatformTrust()) {
+            return OF_PLATFORM;
+        }
+        synchronized (LOCK.get()) {
             if (theFactory == null) {
                 //
                 // Different implementations of this method SHOULD
@@ -107,7 +123,7 @@ public abstract class SocketFactory
     // Android-added: Added method for testing default socket factory.
     /** @hide Visible for testing only */
     public static void setDefault(SocketFactory factory) {
-        synchronized (SocketFactory.class) {
+        synchronized (LOCK.get()) {
             theFactory = factory;
         }
     }

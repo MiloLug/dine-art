@@ -25,6 +25,7 @@
 
 package sun.security.provider;
 
+import java.lang.ref.PerApp;
 import java.security.cert.*;
 import sun.security.x509.X509CertImpl;
 import sun.security.x509.X509CRLImpl;
@@ -60,10 +61,16 @@ public class X509Factory {
 
     private static final int ENC_MAX_LENGTH = 4096 * 1024; // 4 MB MAX
 
-    private static final Cache<Object, X509CertImpl> certCache
-        = Cache.newSoftMemoryCache(750);
-    private static final Cache<Object, X509CRLImpl> crlCache
-        = Cache.newSoftMemoryCache(750);
+    // Also the lock: getEncoded() of an app's certificate runs under it.
+    private static final class Caches {
+        final Cache<Object, X509CertImpl> certs = Cache.newSoftMemoryCache(750);
+        final Cache<Object, X509CRLImpl> crls = Cache.newSoftMemoryCache(750);
+    }
+
+    private static final PerApp<Caches> CACHES = new PerApp<Caches>() {
+        @Override protected Caches make() { return new Caches(); }
+        @Override protected void close(Caches caches) {}
+    };
 
     // BEGIN Android-removed
     /*
@@ -148,30 +155,33 @@ public class X509Factory {
      * @throws CertificateException if failures occur while obtaining the DER
      *      encoding for certificate data.
      */
-    public static synchronized X509CertImpl intern(X509Certificate c)
+    public static X509CertImpl intern(X509Certificate c)
             throws CertificateException {
         if (c == null) {
             return null;
         }
-        boolean isImpl = c instanceof X509CertImpl;
-        byte[] encoding;
-        if (isImpl) {
-            encoding = ((X509CertImpl)c).getEncodedInternal();
-        } else {
-            encoding = c.getEncoded();
-        }
-        X509CertImpl newC = getFromCache(certCache, encoding);
-        if (newC != null) {
+        Caches caches = CACHES.get();
+        synchronized (caches) {
+            boolean isImpl = c instanceof X509CertImpl;
+            byte[] encoding;
+            if (isImpl) {
+                encoding = ((X509CertImpl)c).getEncodedInternal();
+            } else {
+                encoding = c.getEncoded();
+            }
+            X509CertImpl newC = getFromCache(caches.certs, encoding);
+            if (newC != null) {
+                return newC;
+            }
+            if (isImpl) {
+                newC = (X509CertImpl)c;
+            } else {
+                newC = new X509CertImpl(encoding);
+                encoding = newC.getEncodedInternal();
+            }
+            addToCache(caches.certs, encoding, newC);
             return newC;
         }
-        if (isImpl) {
-            newC = (X509CertImpl)c;
-        } else {
-            newC = new X509CertImpl(encoding);
-            encoding = newC.getEncodedInternal();
-        }
-        addToCache(certCache, encoding, newC);
-        return newC;
     }
 
     /**
@@ -184,36 +194,39 @@ public class X509Factory {
      * @throws CRLException if failures occur while obtaining the DER
      *      encoding for CRL data.
      */
-    public static synchronized X509CRLImpl intern(X509CRL c)
+    public static X509CRLImpl intern(X509CRL c)
             throws CRLException {
         if (c == null) {
             return null;
         }
-        boolean isImpl = c instanceof X509CRLImpl;
-        byte[] encoding;
-        if (isImpl) {
-            encoding = ((X509CRLImpl)c).getEncodedInternal();
-        } else {
-            encoding = c.getEncoded();
-        }
-        X509CRLImpl newC = getFromCache(crlCache, encoding);
-        if (newC != null) {
+        Caches caches = CACHES.get();
+        synchronized (caches) {
+            boolean isImpl = c instanceof X509CRLImpl;
+            byte[] encoding;
+            if (isImpl) {
+                encoding = ((X509CRLImpl)c).getEncodedInternal();
+            } else {
+                encoding = c.getEncoded();
+            }
+            X509CRLImpl newC = getFromCache(caches.crls, encoding);
+            if (newC != null) {
+                return newC;
+            }
+            if (isImpl) {
+                newC = (X509CRLImpl)c;
+            } else {
+                newC = new X509CRLImpl(encoding);
+                encoding = newC.getEncodedInternal();
+            }
+            addToCache(caches.crls, encoding, newC);
             return newC;
         }
-        if (isImpl) {
-            newC = (X509CRLImpl)c;
-        } else {
-            newC = new X509CRLImpl(encoding);
-            encoding = newC.getEncodedInternal();
-        }
-        addToCache(crlCache, encoding, newC);
-        return newC;
     }
 
     /**
      * Get the X509CertImpl or X509CRLImpl from the cache.
      */
-    private static synchronized <K,V> V getFromCache(Cache<K,V> cache,
+    private static <K,V> V getFromCache(Cache<K,V> cache,
             byte[] encoding) {
         Object key = new Cache.EqualByteArray(encoding);
         return cache.get(key);
@@ -222,7 +235,7 @@ public class X509Factory {
     /**
      * Add the X509CertImpl or X509CRLImpl to the cache.
      */
-    private static synchronized <V> void addToCache(Cache<Object, V> cache,
+    private static <V> void addToCache(Cache<Object, V> cache,
             byte[] encoding, V value) {
         if (encoding.length > ENC_MAX_LENGTH) {
             return;

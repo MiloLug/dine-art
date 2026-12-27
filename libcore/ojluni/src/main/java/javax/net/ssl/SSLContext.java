@@ -25,10 +25,14 @@
 
 package javax.net.ssl;
 
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.security.*;
 import java.util.*;
 
 import sun.security.jca.GetInstance;
+import sun.security.jca.Providers;
 
 /**
  * Instances of this class represent a secure socket protocol
@@ -105,7 +109,31 @@ public class SSLContext {
         this.protocol = protocol;
     }
 
-    private static SSLContext defaultContext;
+    @AppStatic private static SSLContext defaultContext;
+
+    // An app's provider and trust manager run under it.
+    private static final PerApp<Object> DEFAULT_LOCK = new PerApp<Object>() {
+        @Override protected Object make() {
+            return new Object();
+        }
+        @Override protected void close(Object lock) {}
+    };
+
+    private boolean isOfPlatform; // all threads of no app have it: nobody may init() it again
+
+    /** The default where CleanupDomain.usesPlatformTrust(): made from nothing that anybody can set. */
+    private static final class OfPlatform {
+        static final SSLContext CONTEXT;
+        static {
+            try {
+                CONTEXT = getInstance("TLS", Providers.getSunProvider());
+                CONTEXT.init(new KeyManager[0], null, null);
+                CONTEXT.isOfPlatform = true;
+            } catch (GeneralSecurityException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
 
     /**
      * Returns the default SSL context.
@@ -124,12 +152,17 @@ public class SSLContext {
      *   {@link SSLContext#getInstance SSLContext.getInstance()} call fails
      * @since 1.6
      */
-    public static synchronized SSLContext getDefault()
+    public static SSLContext getDefault()
             throws NoSuchAlgorithmException {
-        if (defaultContext == null) {
-            defaultContext = SSLContext.getInstance("Default");
+        if (CleanupDomain.usesPlatformTrust()) {
+            return OfPlatform.CONTEXT;
         }
-        return defaultContext;
+        synchronized (DEFAULT_LOCK.get()) {
+            if (defaultContext == null) {
+                defaultContext = SSLContext.getInstance("Default");
+            }
+            return defaultContext;
+        }
     }
 
     /**
@@ -144,7 +177,7 @@ public class SSLContext {
      *          <code>SSLPermission("setDefaultSSLContext")</code>
      * @since 1.6
      */
-    public static synchronized void setDefault(SSLContext context) {
+    public static void setDefault(SSLContext context) {
         if (context == null) {
             throw new NullPointerException();
         }
@@ -152,7 +185,9 @@ public class SSLContext {
         if (sm != null) {
             sm.checkPermission(new SSLPermission("setDefaultSSLContext"));
         }
-        defaultContext = context;
+        synchronized (DEFAULT_LOCK.get()) {
+            defaultContext = context;
+        }
     }
 
     /**
@@ -313,6 +348,9 @@ public class SSLContext {
     public final void init(KeyManager[] km, TrustManager[] tm,
                                 SecureRandom random)
         throws KeyManagementException {
+        if (isOfPlatform) {
+            throw new KeyManagementException("Do not init() the default SSLContext");
+        }
         contextSpi.engineInit(km, tm, random);
     }
 

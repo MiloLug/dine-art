@@ -54,10 +54,11 @@ public final class JCAUtil {
         return Math.min(ARRAY_SIZE, totalSize);
     }
 
-    // cached SecureRandom instance
-    private static class CachedSecureRandomHolder {
-        public static SecureRandom instance = new SecureRandom();
-    }
+    // cached SecureRandom instance; of the run's own provider, which an engine can ask it for
+    private static final PerApp<SecureRandom> RANDOM = new PerApp<SecureRandom>() {
+        @Override protected SecureRandom make() { return new SecureRandom(); }
+        @Override protected void close(SecureRandom random) {}
+    };
 
     /**
      * Get a SecureRandom instance. This method should be used by JDK
@@ -66,7 +67,7 @@ public final class JCAUtil {
      * implementation, which is fairly inefficient.
      */
     public static SecureRandom getSecureRandom() {
-        return CachedSecureRandomHolder.instance;
+        return RANDOM.get();
     }
 
 }

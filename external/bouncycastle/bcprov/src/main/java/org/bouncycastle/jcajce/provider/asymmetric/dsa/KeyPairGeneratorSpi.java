@@ -1,5 +1,6 @@
 package org.bouncycastle.jcajce.provider.asymmetric.dsa;
 
+import java.lang.ref.PerApp;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidParameterException;
 import java.security.KeyPair;
@@ -26,8 +27,13 @@ import org.bouncycastle.util.Properties;
 public class KeyPairGeneratorSpi
     extends java.security.KeyPairGenerator
 {
-    private static Hashtable params = new Hashtable();
-    private static Object    lock = new Object();
+    // The parameters alone, by strength: each generator makes its keys from its own random.
+    private static final PerApp<Hashtable> PARAMS = new PerApp<Hashtable>() {
+        @Override protected Hashtable make() {
+            return new Hashtable();
+        }
+        @Override protected void close(Hashtable params) {}
+    };
 
     DSAKeyGenerationParameters param;
     DSAKeyPairGenerator engine = new DSAKeyPairGenerator();
@@ -103,65 +109,55 @@ public class KeyPairGeneratorSpi
         if (!initialised)
         {
             Integer paramStrength = Integers.valueOf(strength);
+            Hashtable params = PARAMS.get();
+            DSAParameters parameters;
 
-            if (params.containsKey(paramStrength))
+            synchronized (params)
             {
-                param = (DSAKeyGenerationParameters)params.get(paramStrength);
-            }
-            else
-            {
-                synchronized (lock)
+                parameters = (DSAParameters)params.get(paramStrength);
+                if (parameters == null)
                 {
-                    // we do the check again in case we were blocked by a generator for
-                    // our key size.
-                    if (params.containsKey(paramStrength))
-                    {
-                        param = (DSAKeyGenerationParameters)params.get(paramStrength);
-                    }
-                    else
-                    {
-                        DSAParametersGenerator pGen;
-                        DSAParameterGenerationParameters dsaParams;
+                    DSAParametersGenerator pGen;
+                    DSAParameterGenerationParameters dsaParams;
 
-                        int certainty = PrimeCertaintyCalculator.getDefaultCertainty(strength);
+                    int certainty = PrimeCertaintyCalculator.getDefaultCertainty(strength);
 
-                        // Typical combination of keysize and size of q.
-                        //     keysize = 1024, q's size = 160
-                        //     keysize = 2048, q's size = 224
-                        //     keysize = 2048, q's size = 256
-                        //     keysize = 3072, q's size = 256
-                        // For simplicity if keysize is greater than 1024 then we choose q's size to be 256.
-                        // For legacy keysize that is less than 1024-bit, we just use the 186-2 style parameters
-                        if (strength == 1024)
+                    // Typical combination of keysize and size of q.
+                    //     keysize = 1024, q's size = 160
+                    //     keysize = 2048, q's size = 224
+                    //     keysize = 2048, q's size = 256
+                    //     keysize = 3072, q's size = 256
+                    // For simplicity if keysize is greater than 1024 then we choose q's size to be 256.
+                    // For legacy keysize that is less than 1024-bit, we just use the 186-2 style parameters
+                    if (strength == 1024)
+                    {
+                        pGen = new DSAParametersGenerator();
+                        if (Properties.isOverrideSet("org.bouncycastle.dsa.FIPS186-2for1024bits"))
                         {
-                            pGen = new DSAParametersGenerator();
-                            if (Properties.isOverrideSet("org.bouncycastle.dsa.FIPS186-2for1024bits"))
-                            {
-                                pGen.init(strength, certainty, random);
-                            }
-                            else
-                            {
-                                dsaParams = new DSAParameterGenerationParameters(1024, 160, certainty, random);
-                                pGen.init(dsaParams);
-                            }
-                        }
-                        else if (strength > 1024)
-                        {
-                            dsaParams = new DSAParameterGenerationParameters(strength, 256, certainty, random);
-                            pGen = new DSAParametersGenerator(SHA256Digest.newInstance());
-                            pGen.init(dsaParams);
+                            pGen.init(strength, certainty, random);
                         }
                         else
                         {
-                            pGen = new DSAParametersGenerator();
-                            pGen.init(strength, certainty, random);
+                            dsaParams = new DSAParameterGenerationParameters(1024, 160, certainty, random);
+                            pGen.init(dsaParams);
                         }
-                        param = new DSAKeyGenerationParameters(random, pGen.generateParameters());
-
-                        params.put(paramStrength, param);
                     }
+                    else if (strength > 1024)
+                    {
+                        dsaParams = new DSAParameterGenerationParameters(strength, 256, certainty, random);
+                        pGen = new DSAParametersGenerator(SHA256Digest.newInstance());
+                        pGen.init(dsaParams);
+                    }
+                    else
+                    {
+                        pGen = new DSAParametersGenerator();
+                        pGen.init(strength, certainty, random);
+                    }
+                    parameters = pGen.generateParameters();
+                    params.put(paramStrength, parameters);
                 }
             }
+            param = new DSAKeyGenerationParameters(random, parameters);
 
             engine.init(param);
             initialised = true;

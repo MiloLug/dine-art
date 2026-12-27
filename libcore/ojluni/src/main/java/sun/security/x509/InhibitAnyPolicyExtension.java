@@ -75,14 +75,8 @@ implements CertAttrSet<String> {
     /**
      * Object identifier for "any-policy"
      */
-    public static ObjectIdentifier AnyPolicy_Id;
-    static {
-        try {
-            AnyPolicy_Id = new ObjectIdentifier("2.5.29.32.0");
-        } catch (IOException ioe) {
-            // Should not happen
-        }
-    }
+    public static final ObjectIdentifier AnyPolicy_Id =
+            ObjectIdentifier.newInternal(new int[] {2, 5, 29, 32, 0});
 
     /**
      * Attribute names.

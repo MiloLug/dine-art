@@ -369,6 +369,11 @@ public class ASN1ObjectIdentifier
         ASN1ObjectIdentifier oid = pool.get(hdl);
         if (oid == null)
         {
+            // A subclass may be an app's, and the pool is everybody's.
+            if (getClass() != ASN1ObjectIdentifier.class)
+            {
+                return this;
+            }
             synchronized (pool)
             {
                 if (!pool.containsKey(hdl))

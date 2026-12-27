@@ -17,6 +17,7 @@
 
 package org.conscrypt;
 
+import java.lang.ref.PerApp;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.AlgorithmConstraints;
@@ -54,12 +55,24 @@ import javax.security.auth.x500.X500Principal;
 final class SSLParametersImpl implements Cloneable {
     private static final Logger logger = Logger.getLogger(SSLParametersImpl.class.getName());
 
-    // default source of X.509 certificate based authentication keys
-    private static volatile X509KeyManager defaultX509KeyManager;
-    // default source of X.509 certificate based authentication trust decisions
-    private static volatile X509TrustManager defaultX509TrustManager;
-    // default SSL parameters
-    private static volatile SSLParametersImpl defaultParameters;
+    // Made from the first caller's settings, and with the sessions of all callers.
+    private static final class Defaults {
+        // default source of X.509 certificate based authentication keys
+        volatile X509KeyManager x509KeyManager;
+        // default source of X.509 certificate based authentication trust decisions
+        volatile X509TrustManager x509TrustManager;
+        // default SSL parameters
+        volatile SSLParametersImpl parameters;
+    }
+
+    private static final PerApp<Defaults> DEFAULTS = new PerApp<Defaults>() {
+        @Override
+        protected Defaults make() {
+            return new Defaults();
+        }
+        @Override
+        protected void close(Defaults defaults) {}
+    };
 
     // client session context contains the set of reusable
     // client-side SSL sessions
@@ -280,10 +293,11 @@ final class SSLParametersImpl implements Cloneable {
     }
 
     static SSLParametersImpl getDefault() throws KeyManagementException {
-        SSLParametersImpl result = defaultParameters;
+        Defaults defaults = DEFAULTS.get();
+        SSLParametersImpl result = defaults.parameters;
         if (result == null) {
             // single-check idiom
-            defaultParameters = result = new SSLParametersImpl(
+            defaults.parameters = result = new SSLParametersImpl(
                     null, null, null, new ClientSessionContext(), new ServerSessionContext(), null);
         }
         return (SSLParametersImpl) result.clone();
@@ -654,10 +668,11 @@ final class SSLParametersImpl implements Cloneable {
     }
 
     private static X509KeyManager getDefaultX509KeyManager() throws KeyManagementException {
-        X509KeyManager result = defaultX509KeyManager;
+        Defaults defaults = DEFAULTS.get();
+        X509KeyManager result = defaults.x509KeyManager;
         if (result == null) {
             // single-check idiom
-            defaultX509KeyManager = result = createDefaultX509KeyManager();
+            defaults.x509KeyManager = result = createDefaultX509KeyManager();
         }
         return result;
     }
@@ -729,17 +744,18 @@ final class SSLParametersImpl implements Cloneable {
      * Returns the default X.509 trust manager.
      */
     static X509TrustManager getDefaultX509TrustManager() throws KeyManagementException {
-        X509TrustManager result = defaultX509TrustManager;
+        Defaults defaults = DEFAULTS.get();
+        X509TrustManager result = defaults.x509TrustManager;
         if (result == null) {
             // single-check idiom
-            defaultX509TrustManager = result = createDefaultX509TrustManager();
+            defaults.x509TrustManager = result = createDefaultX509TrustManager();
         }
         return result;
     }
 
     private static X509TrustManager createDefaultX509TrustManager() throws KeyManagementException {
         try {
-            // Not from the provider list: the result is kept for all apps of the process, and one can change the list.
+            // Not from the provider list, which a thread of no app may have changed for the others.
             TrustManagerFactoryImpl factory = new TrustManagerFactoryImpl();
             factory.engineInit((KeyStore) null);
             TrustManager[] tms = factory.engineGetTrustManagers();

@@ -322,10 +322,12 @@ class JarVerifier {
                 // ignore and treat as unsigned
             } catch (SignatureException se) {
                 if (debug != null) debug.println("processEntry caught: "+se);
-                // ignore and treat as unsigned
+                // treat as unsigned
+                System.logW("No signature by " + mev.getEntry().getName() + ": " + se.getMessage());
             } catch (NoSuchAlgorithmException nsae) {
                 if (debug != null) debug.println("processEntry caught: "+nsae);
-                // ignore and treat as unsigned
+                // treat as unsigned
+                System.logW("No signature by " + mev.getEntry().getName() + ": " + nsae.getMessage());
             } catch (CertificateException ce) {
                 if (debug != null) debug.println("processEntry caught: "+ce);
                 // ignore and treat as unsigned

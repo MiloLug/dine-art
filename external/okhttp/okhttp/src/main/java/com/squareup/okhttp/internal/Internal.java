@@ -49,7 +49,16 @@ public abstract class Internal {
     new OkHttpClient();
   }
 
-  public static Internal instance;
+  private static Internal instance;
+
+  public static Internal instance() {
+    return instance;
+  }
+
+  /** Only the first call counts, that of OkHttpClient's initializer. */
+  public static synchronized void setInstance(Internal internal) {
+    if (instance == null) instance = internal;
+  }
 
   public abstract Transport newTransport(Connection connection, HttpEngine httpEngine)
       throws IOException;

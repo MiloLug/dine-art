@@ -28,6 +28,7 @@ import java.io.RandomAccessFile;
 import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.Provider;
 import java.security.PublicKey;
 import java.util.Collections;
 import java.util.HashMap;
@@ -40,6 +41,9 @@ import java.util.logging.Logger;
 
 @Internal
 public final class CertBlocklistImpl implements CertBlocklist {
+    // Not by the provider list: an app can put a digest of its own there.
+    private static final Provider DIGESTS = new OpenSSLProvider();
+
     private static final Logger logger = Logger.getLogger(CertBlocklistImpl.class.getName());
     private static final String DIGEST_SHA1 = "SHA-1";
     private static final String DIGEST_SHA256 = "SHA-256";
@@ -308,7 +312,7 @@ public final class CertBlocklistImpl implements CertBlocklist {
 
         MessageDigest md;
         try {
-            md = MessageDigest.getInstance(hashType);
+            md = MessageDigest.getInstance(hashType, DIGESTS);
         } catch (NoSuchAlgorithmException e) {
             logger.log(Level.SEVERE, "Unable to get " + hashType + " MessageDigest", e);
             return bl;
@@ -344,7 +348,7 @@ public final class CertBlocklistImpl implements CertBlocklist {
                                                 Map<ByteArray, Entry> blocklist, String hashType) {
         MessageDigest md;
         try {
-            md = MessageDigest.getInstance(hashType);
+            md = MessageDigest.getInstance(hashType, DIGESTS);
         } catch (NoSuchAlgorithmException e) {
             logger.log(Level.SEVERE, "Unable to get " + hashType + " MessageDigest", e);
             return null;

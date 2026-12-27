@@ -20,6 +20,7 @@ import com.squareup.okhttp.internal.NamedRunnable;
 import com.squareup.okhttp.internal.Util;
 import java.io.Closeable;
 import java.io.IOException;
+import java.lang.ref.PerApp;
 import java.io.InterruptedIOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -65,9 +66,19 @@ public final class FramedConnection implements Closeable {
   // operations must synchronize on 'this' last. This ensures that we never
   // wait for a blocking operation while holding 'this'.
 
-  private static final ExecutorService executor = new ThreadPoolExecutor(0,
-      Integer.MAX_VALUE, 60, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(),
-      Util.threadFactory("OkHttp FramedConnection", true));
+  private static final PerApp<ThreadPoolExecutor> EXECUTOR = new PerApp<ThreadPoolExecutor>() {
+    @Override protected ThreadPoolExecutor make() {
+      return new ThreadPoolExecutor(0,
+          Integer.MAX_VALUE, 60, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(),
+          Util.threadFactory("OkHttp FramedConnection", true));
+    }
+
+    @Override protected void close(ThreadPoolExecutor executor) {
+      executor.runEnded();
+    }
+  };
+
+  private final ExecutorService executor = EXECUTOR.get();
 
   /** The protocol variant, like {@link com.squareup.okhttp.internal.framed.Spdy3}. */
   final Protocol protocol;

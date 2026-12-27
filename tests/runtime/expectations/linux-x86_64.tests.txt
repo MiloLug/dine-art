@@ -644,3 +644,8 @@ dine-0046-app-logging
 dine-0047-daemons-at-exit
 dine-0048-app-library
 dine-0049-library-one-app
+dine-0050-tls-per-app
+dine-0051-providers-per-app
+dine-0052-tls-one-app
+dine-0053-charsets-per-app
+dine-0054-charsets-one-app

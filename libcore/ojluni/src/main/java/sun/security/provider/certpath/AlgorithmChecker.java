@@ -25,6 +25,7 @@
 
 package sun.security.provider.certpath;
 
+import java.lang.ref.PerApp;
 import java.security.AlgorithmConstraints;
 import java.security.CryptoPrimitive;
 import java.util.Collection;
@@ -86,13 +87,18 @@ final public class AlgorithmChecker extends PKIXCertPathChecker {
             CryptoPrimitive.PUBLIC_KEY_ENCRYPTION,
             CryptoPrimitive.KEY_AGREEMENT));
 
-    private final static DisabledAlgorithmConstraints
-        certPathDefaultConstraints = new DisabledAlgorithmConstraints(
-            DisabledAlgorithmConstraints.PROPERTY_CERTPATH_DISABLED_ALGS);
+    // As the security property stood at the run's first use.
+    private static final class Defaults {
+        final DisabledAlgorithmConstraints constraints = new DisabledAlgorithmConstraints(
+                DisabledAlgorithmConstraints.PROPERTY_CERTPATH_DISABLED_ALGS);
+        // If there is no "cacerts" keyword, then disable anchor checking
+        final boolean publicCALimits = constraints.checkProperty("jdkCA");
+    }
 
-    // If there is no "cacerts" keyword, then disable anchor checking
-    private static final boolean publicCALimits =
-            certPathDefaultConstraints.checkProperty("jdkCA");
+    private static final PerApp<Defaults> DEFAULTS = new PerApp<Defaults>() {
+        @Override protected Defaults make() { return new Defaults(); }
+        @Override protected void close(Defaults defaults) {}
+    };
 
     // If anchor checking enabled, this will be true if the trust anchor
     // has a match in the cacerts file
@@ -107,7 +113,7 @@ final public class AlgorithmChecker extends PKIXCertPathChecker {
      *     certificate
      */
     public AlgorithmChecker(TrustAnchor anchor) {
-        this(anchor, certPathDefaultConstraints);
+        this(anchor, DEFAULTS.get().constraints);
     }
 
     /**
@@ -162,7 +168,7 @@ final public class AlgorithmChecker extends PKIXCertPathChecker {
     // Check this 'cert' for restrictions in the AnchorCertificates
     // trusted certificates list
     private static boolean checkFingerprint(X509Certificate cert) {
-        if (!publicCALimits) {
+        if (!DEFAULTS.get().publicCALimits) {
             return false;
         }
 
@@ -413,7 +419,7 @@ final public class AlgorithmChecker extends PKIXCertPathChecker {
         String sigAlgName = algorithmId.getName();
         AlgorithmParameters sigAlgParams = algorithmId.getParameters();
 
-        if (!certPathDefaultConstraints.permits(
+        if (!DEFAULTS.get().constraints.permits(
                 SIGNATURE_PRIMITIVE_SET, sigAlgName, key, sigAlgParams)) {
             throw new CertPathValidatorException(
                 "Algorithm constraints check failed on signature algorithm: " +
