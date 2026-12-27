@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+other="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored/dine-0048-app-library"
+mkdir -p src
+cp "$other"/src/{Main,Guest}.java src/
+./default-build "$@"
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC -pthread \
+  -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -o libapplibrary.so "$other/app_library.cc"

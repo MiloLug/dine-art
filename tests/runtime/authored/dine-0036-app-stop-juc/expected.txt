@@ -7,6 +7,9 @@ Owner: ended before the deadline
 Owner: ended before the deadline
 Owner: ended before the deadline
 IdleExecutor: ended before the deadline
+IdleTimers: ended before the deadline
+IdleHttpManager: ended before the deadline
+IdleScheduled: ended before the deadline
 IdlePool: ended before the deadline
 BusyPool: ended before the deadline
 noSpareWorker: java.lang.IllegalStateException: no spare

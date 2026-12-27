@@ -1,0 +1,2 @@
+A class loader with a native library becomes garbage, as an ended run's does. With -Xone-process ART doesn't call the
+library's JNI_OnUnload, and a thread that the library started runs on in its code.

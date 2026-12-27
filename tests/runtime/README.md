@@ -48,13 +48,15 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     through `Hooks.java` and `hooks.{h,cc}` of 0033, as in 0032, 0043 and 0046. What ends a process
     runs in a VM of its own (`Hooks.Child`), and so does each group of 0035: `-Donly=<name>` runs one.
   - `dine-0047-daemons-at-exit` keeps each of its VMs' processes for two seconds after `DestroyJavaVM`, so that daemon threads wake.
+  - `dine-0048-app-library`: the native library of a loader that is garbage, with `-Xone-process`;
+    `dine-0049-library-one-app` is the same program without it.
   - `dine-0024-shared-initializers` says NEW for a boot class whose initializer may call an app:
     its `info.txt` says what to do with one.
   - A test may carry `expected-<platform>.txt` beside `expected.txt` (`linux-x86_64`, `ios-arm64`),
     which that platform grades against instead: a platform library's own messages are expected
     output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-27, 888 tests): **622 pass**, 20 expected failures, 246 skipped
+Current result (2026-12-27, 890 tests): **624 pass**, 20 expected failures, 246 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts, 2 need network).
 
 ## On the phone
@@ -91,6 +93,7 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   `dine-0042-app-statics-one-app` need a VM without `-Xone-process`: Linux-only.
 - `dine-0033-app-exit`, `dine-0034-app-exit-one-app`, `dine-0035-app-cleanup` and `dine-0047-daemons-at-exit` start more
   `dalvikvm`s: Linux-only.
+- `dine-0048-app-library` and `dine-0049-library-one-app` load a library that their `build` makes: Linux-only.
 - `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0020-host-zone` starts more `dalvikvm`s, each with a `TZ` of its own: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.

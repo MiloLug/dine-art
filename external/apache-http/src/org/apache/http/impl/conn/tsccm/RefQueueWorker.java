@@ -30,6 +30,9 @@
 
 package org.apache.http.impl.conn.tsccm;
 
+import dalvik.system.VMRuntime;
+
+import java.lang.ref.CleanupDomain;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 
@@ -102,6 +105,9 @@ public class RefQueueWorker implements Runnable {
                 Reference<?> ref = refQueue.remove();
                 refHandler.handleReference(ref);
             } catch (InterruptedException e) {
+                if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(true)) {
+                    break; // its app has ended
+                }
                 //@@@ is logging really necessary? this here is the
                 //@@@ only reason for having a log in this class
                 if (log.isDebugEnabled()) {

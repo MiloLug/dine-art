@@ -34,6 +34,15 @@ public class Main extends Embedder {
         end();
     }
 
+    /** Reports a stopped run whose idle threads needed longer than the first kicks. */
+    static void soon(Run a) throws InterruptedException {
+        await(10, () -> a.threads() == 0);
+        long ms = (System.nanoTime() - a.stoppedAt) / 1_000_000;
+        if (ms >= 900) // what swallows interrupts gets a ThreadDeath after a second
+            System.out.println(a.name + ": its threads left after " + ms + " ms");
+        a.report(false);
+    }
+
     /** Until n threads of the run are parked at blocker. */
     static void parked(Run a, Object blocker, int n) throws InterruptedException {
         boolean are = await(30, () -> {
@@ -117,7 +126,7 @@ public class Main extends Embedder {
         await(10, () -> threadCount("IdleExecutor") == 8);
         ThreadPoolExecutor twos = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, queue, body -> new Thread(two.group, body));
         twos.prestartAllCoreThreads();
-        a.stop().report(false);
+        soon(a.stop());
         AtomicInteger ran = new AtomicInteger();
         for (int n = 0; n < 1000; n++)
             twos.execute(ran::incrementAndGet);
@@ -125,9 +134,25 @@ public class Main extends Embedder {
             System.out.println("IdleExecutor: " + ran + " of app two's tasks RAN");
         twos.shutdown();
 
+        a = run("IdleTimers").start().ready(1);
+        await(10, () -> threadCount("IdleTimers") == 2);
+        soon(a.stop());
+
+        a = run("IdleHttpManager").start().ready(1);
+        await(10, () -> threadCount("IdleHttpManager") == 1);
+        soon(a.stop());
+
+        a = run("IdleScheduled").start().ready(1);
+        await(10, () -> threadCount("IdleScheduled") == 4);
+        soon(a.stop());
+        ThreadPoolExecutor scheduled = (ThreadPoolExecutor) a.probe.thing;
+        Object made = field(scheduled.getThreadFactory(), "threadNumber");
+        if (scheduled.getPoolSize() != 0 || ((AtomicInteger) made).get() != 5)
+            System.out.println("IdleScheduled: " + scheduled.getPoolSize() + " workers, the next is number " + made);
+
         a = run("IdlePool").start().ready(1);
         Thread.sleep(100);
-        a.stop().report(false);
+        soon(a.stop());
         counts("IdlePool", a.probe.thing, true);
 
         a = run("BusyPool").start().ready(8);

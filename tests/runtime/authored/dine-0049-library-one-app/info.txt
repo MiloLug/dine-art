@@ -1,0 +1,1 @@
+dine-0048-app-library without -Xone-process: ART calls JNI_OnUnload once, as Android does.

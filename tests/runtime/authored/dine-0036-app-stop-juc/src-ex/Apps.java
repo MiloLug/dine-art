@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -9,6 +11,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.LinkedTransferQueue;
 import java.util.concurrent.Phaser;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -193,6 +196,37 @@ public class Apps {
         @Override public void run(Probe probe) {
             @SuppressWarnings("unchecked") BlockingQueue<Runnable> queue = (BlockingQueue<Runnable>) probe.thing;
             new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS, queue).prestartAllCoreThreads();
+            ready(probe);
+        }
+    }
+
+    static class IdleTimers implements Probe.App {
+        @Override public void run(Probe probe) {
+            new Timer();
+            new Timer().schedule(new TimerTask() {
+                @Override public void run() {}
+            }, 3_600_000);
+            ready(probe);
+        }
+    }
+
+    /** The thread that collects lost connections. */
+    static class IdleHttpManager implements Probe.App {
+        @Override public void run(Probe probe) throws Exception {
+            Class<?> params = Class.forName("org.apache.http.params.HttpParams");
+            Class<?> schemes = Class.forName("org.apache.http.conn.scheme.SchemeRegistry");
+            probe.thing = Class.forName("org.apache.http.impl.conn.tsccm.ThreadSafeClientConnManager").getConstructor(params, schemes)
+                    .newInstance(Class.forName("org.apache.http.params.BasicHttpParams").newInstance(), schemes.newInstance());
+            ready(probe);
+        }
+    }
+
+    static class IdleScheduled implements Probe.App {
+        @Override public void run(Probe probe) {
+            ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(4);
+            probe.thing = pool;
+            pool.prestartAllCoreThreads();
+            pool.schedule(() -> {}, 1, TimeUnit.HOURS);
             ready(probe);
         }
     }

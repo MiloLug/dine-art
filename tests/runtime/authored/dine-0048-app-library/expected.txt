@@ -1,0 +1,3 @@
+loader is garbage: true
+JNI_OnUnload calls: 0
+its thread runs: true

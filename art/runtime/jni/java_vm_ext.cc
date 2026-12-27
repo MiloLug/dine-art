@@ -408,8 +408,12 @@ class Libraries {
       }
     }
     ScopedThreadSuspension sts(self, kNative);
-    // Do this without holding the jni libraries lock to prevent possible deadlocks.
-    UnloadLibraries(self->GetJniEnv()->GetVm(), unload_libraries);
+    // One process, several apps: this thread isn't the library's app's, which may have ended, so its
+    // JNI_OnUnload isn't called. Present limit (MA4): also for a loader that a running app dropped.
+    if (!Runtime::Current()->IsOneProcess()) {
+      // Do this without holding the jni libraries lock to prevent possible deadlocks.
+      UnloadLibraries(self->GetJniEnv()->GetVm(), unload_libraries);
+    }
     for (auto library : unload_libraries) {
       delete library;
     }

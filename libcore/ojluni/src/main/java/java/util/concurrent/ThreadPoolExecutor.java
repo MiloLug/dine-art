@@ -35,6 +35,8 @@
 
 package java.util.concurrent;
 
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
 import java.util.HashSet;
@@ -1026,6 +1028,8 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
 
         tryTerminate();
 
+        if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(true))
+            return; // no replacement: an ended app starts no thread
         int c = ctl.get();
         if (runStateLessThan(c, STOP)) {
             if (!completedAbruptly) {
@@ -1089,6 +1093,10 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
                     return r;
                 timedOut = true;
             } catch (InterruptedException retry) {
+                if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(true)) { // its app has ended
+                    decrementWorkerCount();
+                    return null;
+                }
                 timedOut = false;
             }
         }

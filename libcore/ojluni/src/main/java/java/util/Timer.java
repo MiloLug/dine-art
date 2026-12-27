@@ -24,6 +24,8 @@
  */
 
 package java.util;
+import dalvik.system.VMRuntime;
+import java.lang.ref.CleanupDomain;
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -554,6 +556,8 @@ class TimerThread extends Thread {
                 if (taskFired)  // Task fired; run it, holding no locks
                     task.run();
             } catch(InterruptedException e) {
+                if (CleanupDomain.ONE_PROCESS && VMRuntime.leavesWait(true))
+                    break; // its app has ended
             }
         }
     }

@@ -642,3 +642,5 @@ dine-0044-app-info
 dine-0045-serial-waiter
 dine-0046-app-logging
 dine-0047-daemons-at-exit
+dine-0048-app-library
+dine-0049-library-one-app
