@@ -1,2 +1,3 @@
 A thread that reaches no suspend point for longer than the limit: a stack trace of it is empty, a pause waits for it without
-using the CPU, and the VM lives.
+using the CPU, and the VM lives. art_wait_for_gc waits for the collection that such a thread holds up, and with one
+collection after another for the first only.

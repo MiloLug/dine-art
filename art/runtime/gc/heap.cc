@@ -2760,6 +2760,7 @@ void Heap::LogGC(GcCause gc_cause, collector::GarbageCollector* collector) {
 void Heap::FinishGC(Thread* self, collector::GcType gc_type) {
   MutexLock mu(self, *gc_complete_lock_);
   collector_type_running_ = kCollectorTypeNone;
+  ++gcs_finished_;
   if (gc_type != collector::kGcTypeNone) {
     last_gc_type_ = gc_type;
 
@@ -3446,6 +3447,15 @@ collector::GcType Heap::WaitForGcToComplete(GcCause cause, Thread* self) {
   ScopedThreadStateChange tsc(self, kWaitingForGcToComplete);
   MutexLock mu(self, *gc_complete_lock_);
   return WaitForGcToCompleteLocked(cause, self);
+}
+
+void Heap::WaitForRunningGc(Thread* self) {
+  ScopedThreadStateChange tsc(self, kWaitingForGcToComplete);
+  MutexLock mu(self, *gc_complete_lock_);
+  const uint64_t finished = gcs_finished_;
+  while (collector_type_running_ != kCollectorTypeNone && gcs_finished_ == finished) {
+    gc_complete_cond_->Wait(self);
+  }
 }
 
 collector::GcType Heap::WaitForGcToCompleteLocked(GcCause cause, Thread* self) {

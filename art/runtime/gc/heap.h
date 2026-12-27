@@ -452,6 +452,9 @@ class Heap {
   // waited for.
   collector::GcType WaitForGcToComplete(GcCause cause, Thread* self) REQUIRES(!*gc_complete_lock_);
 
+  // Blocks the caller until the collection that runs now is over, whatever runs after it.
+  void WaitForRunningGc(Thread* self) REQUIRES(!*gc_complete_lock_);
+
   // Update the heap's process state to a new value, may cause compaction to occur.
   void UpdateProcessState(ProcessState old_process_state, ProcessState new_process_state)
       REQUIRES(!*pending_task_lock_, !*gc_complete_lock_);
@@ -1298,6 +1301,10 @@ class Heap {
 
   // Last Gc type we ran. Used by WaitForConcurrentGc to know which Gc was waited on.
   volatile collector::GcType last_gc_type_ GUARDED_BY(gc_complete_lock_);
+
+  // How many times FinishGC ran.
+  uint64_t gcs_finished_ GUARDED_BY(gc_complete_lock_) = 0;
+
   collector::GcType next_gc_type_;
 
   // Maximum size that the heap can reach.

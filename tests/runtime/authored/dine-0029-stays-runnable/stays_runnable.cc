@@ -8,6 +8,7 @@
 
 #include "android-base/logging.h"
 #include "app_stop_check.h"
+#include "art_embedder.h"
 
 #define NATIVE(name, signature, function) \
   {const_cast<char *>(name), const_cast<char *>(signature), reinterpret_cast<void *>(function)}
@@ -33,6 +34,7 @@ void StayRunnable(JNIEnv *, jclass) {
 jint Begun(JNIEnv *, jclass) { return gBegun; }
 jboolean Stays(JNIEnv *, jclass) { return gStays; }
 void Pause(JNIEnv *env, jclass) { art_count_ownerless_monitors(env); }
+void WaitForGc(JNIEnv *env, jclass) { art_wait_for_gc(env); }
 jint StackTimeouts(JNIEnv *, jclass) { return gStackTimeouts; }
 jint PauseTimeouts(JNIEnv *, jclass) { return gPauseTimeouts; }
 
@@ -48,6 +50,7 @@ const JNINativeMethod kMethods[] = {
     NATIVE("begun", "()I", Begun),
     NATIVE("stays", "()Z", Stays),
     NATIVE("pause", "()V", Pause),
+    NATIVE("waitForGc", "()V", WaitForGc),
     NATIVE("stackTimeouts", "()I", StackTimeouts),
     NATIVE("pauseTimeouts", "()I", PauseTimeouts),
     NATIVE("cpuMillis", "()J", CpuMillis),

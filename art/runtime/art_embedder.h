@@ -59,6 +59,12 @@ bool art_set_app_info(JNIEnv *env, jobject group, int target_sdk, const char *pa
  * without a tag or a CleanupDomain. */
 bool art_stop_app(JNIEnv *env, jobject group);
 
+/* Returns once ART lets the calling attached thread run Java code and the collection of garbage that
+ * runs then, if one does, is over; later ones don't count. A thread that can't be paused, as in a
+ * @FastNative method that doesn't return, holds up both. Allocates nothing and starts no
+ * collection. */
+void art_wait_for_gc(JNIEnv *env);
+
 /* Ends the calling thread as art_stop_app ends the threads of a run, but doesn't let locked objects
  * hold it back. It unwinds once the caller has returned to Java. Does not return when the
  * initializer of a shared class is on its stack: record the run's end before the call and hold no

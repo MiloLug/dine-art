@@ -4549,6 +4549,11 @@ extern "C" bool art_stop_app(JNIEnv* env, jobject group) {
   return true;
 }
 
+extern "C" void art_wait_for_gc(JNIEnv* env) {
+  art::ScopedObjectAccess soa(env);
+  art::Runtime::Current()->GetHeap()->WaitForRunningGc(soa.Self());
+}
+
 extern "C" bool art_stop_current_thread() {
   art::Thread* self = art::Thread::Current();
   if (self == nullptr || !art::Runtime::Current()->IsOneProcess() ||

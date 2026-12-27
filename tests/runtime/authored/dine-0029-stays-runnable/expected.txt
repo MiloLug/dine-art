@@ -1,4 +1,6 @@
 stack trace: 0 frames, it still runs: true, logged: true
 pause: it still runs: false, logged: true, waited: true, idle
+collection held up: it still runs: false
+collections without a gap: waits for one
 another thread runs
 done
