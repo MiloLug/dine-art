@@ -196,10 +196,13 @@ class PlainDatagramSocketImpl extends AbstractPlainDatagramSocketImpl
         fd = IoBridge.socket(AF_INET6, SOCK_DGRAM, 0);
         IoBridge.setSocketOption(fd, SO_BROADCAST, true);
 
-        try {
-            Libcore.os.setsockoptInt(fd, IPPROTO_IP, IP_MULTICAST_ALL, 0);
-        } catch (ErrnoException errnoException) {
-            throw errnoException.rethrowAsSocketException();
+        // Android-changed: Linux's own option; its constant is 0 where the system has none.
+        if (IP_MULTICAST_ALL != 0) {
+            try {
+                Libcore.os.setsockoptInt(fd, IPPROTO_IP, IP_MULTICAST_ALL, 0);
+            } catch (ErrnoException errnoException) {
+                throw errnoException.rethrowAsSocketException();
+            }
         }
     }
 
