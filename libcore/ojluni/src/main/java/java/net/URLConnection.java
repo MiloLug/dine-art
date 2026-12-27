@@ -29,6 +29,8 @@ package java.net;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.AppStatic;
+import java.lang.ref.PerApp;
 import java.util.Hashtable;
 import java.util.Date;
 import java.util.StringTokenizer;
@@ -205,7 +207,7 @@ public abstract class URLConnection {
      */
     protected boolean doOutput = false;
 
-    private static boolean defaultAllowUserInteraction = false;
+    @AppStatic private static boolean defaultAllowUserInteraction = false;
 
    /**
      * If {@code true}, this {@code URL} is being examined in
@@ -226,7 +228,7 @@ public abstract class URLConnection {
      */
     protected boolean allowUserInteraction = defaultAllowUserInteraction;
 
-    private static boolean defaultUseCaches = true;
+    @AppStatic private static boolean defaultUseCaches = true;
 
    /**
      * If {@code true}, the protocol is allowed to use caching
@@ -286,7 +288,11 @@ public abstract class URLConnection {
    /**
     * @since   JDK1.1
     */
-    private static FileNameMap fileNameMap;
+    @AppStatic private static FileNameMap fileNameMap; // null: the default one
+
+    private static class DefaultFileNameMapHolder {
+        static final FileNameMap MAP = new DefaultFileNameMap();
+    }
 
     /**
      * Loads filename map (a mimetable) from a data file. It will
@@ -299,10 +305,8 @@ public abstract class URLConnection {
      * @see #setFileNameMap(java.net.FileNameMap)
      */
     public static synchronized FileNameMap getFileNameMap() {
-        if (fileNameMap == null) {
-            fileNameMap = new DefaultFileNameMap();
-        }
-        return fileNameMap;
+        FileNameMap map = fileNameMap;
+        return map != null ? map : DefaultFileNameMapHolder.MAP;
     }
 
     /**
@@ -1191,7 +1195,7 @@ public abstract class URLConnection {
     /**
      * The ContentHandler factory.
      */
-    static ContentHandlerFactory factory;
+    @AppStatic static ContentHandlerFactory factory;
 
     /**
      * Sets the {@code ContentHandlerFactory} of an
@@ -1224,7 +1228,13 @@ public abstract class URLConnection {
         factory = fac;
     }
 
-    private static Hashtable<String, ContentHandler> handlers = new Hashtable<>();
+    private static final PerApp<Hashtable<String, ContentHandler>> HANDLERS = new PerApp<Hashtable<String, ContentHandler>>() {
+        @Override protected Hashtable<String, ContentHandler> make() {
+            return new Hashtable<>();
+        }
+
+        @Override protected void close(Hashtable<String, ContentHandler> handlers) {}
+    };
 
     /**
      * Gets the Content Handler appropriate for this connection.
@@ -1243,6 +1253,7 @@ public abstract class URLConnection {
         if (contentType == null) {
             return UnknownContentHandler.INSTANCE;
         }
+        Hashtable<String, ContentHandler> handlers = HANDLERS.get();
         try {
             handler = handlers.get(contentType);
             if (handler != null)

@@ -31,10 +31,13 @@ public abstract class PerApp<T> {
      */
     protected abstract void close(T value);
 
-    /** The value of the calling thread's run; a closed one once CleanupDomain.closeServices() was called. */
+    /**
+     * The value of the calling thread's run, a closed one once CleanupDomain.closeServices() was called;
+     * the VM's in the initializer of a shared class, as for {@link AppStatic}.
+     */
     public final T get() {
         if (CleanupDomain.ONE_PROCESS) {
-            CleanupDomain domain = Thread.currentCleanupDomain();
+            CleanupDomain domain = CleanupDomain.current;
             if (domain != null)
                 return domain.valueOf(this);
         }

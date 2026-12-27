@@ -1,0 +1,2 @@
+A static field with java.lang.ref.AppStatic has a value per run of an app with -Xone-process and the VM's until the run
+sets its own: Java's defaults (locale, zone, properties) and fields of the test's own, however they are read and written.

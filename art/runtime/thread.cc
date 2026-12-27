@@ -4492,10 +4492,18 @@ std::string Thread::GetNameOfPeer() const {
   return name == nullptr ? "(starting or ending)" : name->AsString()->ToModifiedUtf8();
 }
 
-bool Thread::HasRunEnded() {
+ObjPtr<mirror::Object> Thread::GetRunDomain() {
+  DCHECK(!kUseReadBarrier); // else another thread's peer has to be marked (GetPeerFromOtherThread)
+  if (tlsPtr_.opeer == nullptr) {
+    return nullptr;
+  }
   ObjPtr<mirror::Object> group =
       jni::DecodeArtField(WellKnownClasses::java_lang_Thread_runGroup)->GetObject(tlsPtr_.opeer);
-  return HasEnded(CleanupDomainOf(group));
+  return group == nullptr ? nullptr : CleanupDomainOf(group);
+}
+
+bool Thread::HasRunEnded() {
+  return HasEnded(GetRunDomain());
 }
 
 }  // namespace art

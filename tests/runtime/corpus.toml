@@ -28,7 +28,9 @@ tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-
          "dine-0017-https-names", "dine-0018-default-verifier",
          "dine-0019-timezone", "dine-0022-app-stop", "dine-0023-same-code",
          "dine-0029-stays-runnable", "dine-0030-broken-dex", "dine-0031-stack-size",
-         "dine-0032-own-kill", "dine-0036-app-stop-juc", "dine-0040-cached-overflow"]
+         "dine-0032-own-kill", "dine-0036-app-stop-juc", "dine-0037-app-pools", "dine-0040-cached-overflow",
+         "dine-0041-app-statics", "dine-0043-app-services", "dine-0044-app-info", "dine-0045-serial-waiter",
+         "dine-0046-app-logging"]
 
 [timeouts]
 # Per-test overrides, seconds.

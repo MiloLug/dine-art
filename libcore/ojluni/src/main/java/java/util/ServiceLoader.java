@@ -30,6 +30,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.CleanupDomain;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -600,7 +601,8 @@ public final class ServiceLoader<S>
         try {
             final String className = System.getProperty(service.getName());
             if (className != null) {
-                Class<?> c = ClassLoader.getSystemClassLoader().loadClass(className);
+                Class<?> c = CleanupDomain.classLoaderOr(ClassLoader.getSystemClassLoader())
+                        .loadClass(className);
                 return (S) c.newInstance();
             }
             return null;

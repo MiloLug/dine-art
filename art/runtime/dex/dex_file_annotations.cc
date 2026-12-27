@@ -20,6 +20,7 @@
 
 #include "android-base/stringprintf.h"
 
+#include "app_info.h"
 #include "art_field-inl.h"
 #include "art_method-inl.h"
 #include "base/sdk_version.h"
@@ -139,9 +140,10 @@ ObjPtr<mirror::Object> CreateAnnotationMember(const ClassData& klass,
                                               const uint8_t** annotation)
     REQUIRES_SHARED(Locks::mutator_lock_);
 
-bool IsVisibilityCompatible(uint32_t actual, uint32_t expected) {
+bool IsVisibilityCompatible(uint32_t actual, uint32_t expected)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
   if (expected == DexFile::kDexVisibilityRuntime) {
-    if (IsSdkVersionSetAndAtMost(Runtime::Current()->GetTargetSdkVersion(), SdkVersion::kM)) {
+    if (IsSdkVersionSetAndAtMost(app_info::TargetSdkVersion(), SdkVersion::kM)) {
       return actual == DexFile::kDexVisibilityRuntime || actual == DexFile::kDexVisibilityBuild;
     }
   }
@@ -1314,6 +1316,30 @@ uint32_t GetNativeMethodAnnotationAccessFlags(const DexFile& dex_file,
   }
   CHECK_NE(access_flags, kAccFastNative | kAccCriticalNative);
   return access_flags;
+}
+
+void VisitFieldsWithAnnotation(const DexFile& dex_file,
+                               const dex::ClassDef& class_def,
+                               const char* descriptor,
+                               const std::function<void(uint32_t)>& visitor) {
+  const AnnotationsDirectoryItem* directory = dex_file.GetAnnotationsDirectory(class_def);
+  const FieldAnnotationsItem* fields =
+      directory == nullptr ? nullptr : dex_file.GetFieldAnnotations(directory);
+  const dex::TypeId* type = fields == nullptr ? nullptr : dex_file.FindTypeId(descriptor);
+  if (type == nullptr) {
+    return;
+  }
+  const uint32_t wanted = dex_file.GetIndexForTypeId(*type).index_;
+  for (uint32_t i = 0; i < directory->fields_size_; ++i) {
+    const AnnotationSetItem* set = dex_file.GetFieldAnnotationSetItem(fields[i]);
+    for (uint32_t j = 0; set != nullptr && j < set->size_; ++j) {
+      const AnnotationItem* item = dex_file.GetAnnotationItem(set, j);
+      const uint8_t* annotation = item->annotation_;
+      if (DecodeUnsignedLeb128(&annotation) == wanted) {
+        visitor(fields[i].field_idx_);
+      }
+    }
+  }
 }
 
 bool FieldIsReachabilitySensitive(const DexFile& dex_file,

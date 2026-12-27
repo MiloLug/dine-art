@@ -28,6 +28,7 @@ package java.util.prefs;
 
 import java.util.*;
 import java.io.*;
+import java.lang.ref.PerApp;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 // These imports needed only as a workaround for a JavaDoc bug
@@ -202,6 +203,7 @@ public abstract class AbstractPreferences extends Preferences {
                                                    "' must be \"\"");
             this.absolutePath = "/";
             root = this;
+            eventQueue = Events.OF_APP.get();
         } else {
             if (name.indexOf('/') != -1)
                 throw new IllegalArgumentException("Name '" + name +
@@ -210,6 +212,7 @@ public abstract class AbstractPreferences extends Preferences {
               throw new IllegalArgumentException("Illegal name: empty string");
 
             root = parent.root;
+            eventQueue = parent.eventQueue;
             absolutePath = (parent==root ? "/" + name
                                          : parent.absolutePath() + "/" + name);
         }
@@ -1414,7 +1417,19 @@ public abstract class AbstractPreferences extends Preferences {
      * event delivery from preference activity, greatly simplifying
      * locking and reducing opportunity for deadlock.
      */
-    private static final List<EventObject> eventQueue = new LinkedList<>();
+    private static final class Events extends LinkedList<EventObject> {
+        static final PerApp<Events> OF_APP = new PerApp<Events>() {
+            @Override protected Events make() {
+                return new Events();
+            }
+
+            @Override protected void close(Events events) {}
+        };
+
+        private Thread dispatcher; // ends with the app
+    }
+
+    private final Events eventQueue; // the tree's
 
     /**
      * These two classes are used to distinguish NodeChangeEvents on
@@ -1439,6 +1454,12 @@ public abstract class AbstractPreferences extends Preferences {
      * the event queue and delivers events that are placed on the queue.
      */
     private static class EventDispatchThread extends Thread {
+        private final Events eventQueue;
+
+        EventDispatchThread(Events eventQueue) {
+            this.eventQueue = eventQueue;
+        }
+
         public void run() {
             while(true) {
                 // Wait on eventQueue till an event is present
@@ -1477,19 +1498,19 @@ public abstract class AbstractPreferences extends Preferences {
         }
     }
 
-    private static Thread eventDispatchThread = null;
-
     /**
      * This method starts the event dispatch thread the first time it
      * is called.  The event dispatch thread will be started only
      * if someone registers a listener.
      */
-    private static synchronized void startEventDispatchThreadIfNecessary() {
-        if (eventDispatchThread == null) {
-            // XXX Log "Starting event dispatch thread"
-            eventDispatchThread = new EventDispatchThread();
-            eventDispatchThread.setDaemon(true);
-            eventDispatchThread.start();
+    private void startEventDispatchThreadIfNecessary() {
+        synchronized (eventQueue) {
+            if (eventQueue.dispatcher == null) {
+                // XXX Log "Starting event dispatch thread"
+                eventQueue.dispatcher = new EventDispatchThread(eventQueue);
+                eventQueue.dispatcher.setDaemon(true);
+                eventQueue.dispatcher.start();
+            }
         }
     }
 

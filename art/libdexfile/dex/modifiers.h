@@ -104,6 +104,17 @@ static constexpr uint32_t kAccClassIsFinalizable        = 0x80000000;
 
 static constexpr uint32_t kAccHiddenapiBits = kAccPublicApi | kAccCorePlatformApi;
 
+// A static field with a value per run of an app (runtime/app_static.h). Such a field also has
+// kAccVolatile, so that the accessors test the bit only for volatile fields.
+static constexpr uint32_t kAccAppStatic =             0x00010000;  // field (runtime)
+static constexpr uint32_t kAccAppStaticWasVolatile =  0x00020000;  // field (runtime)
+static constexpr uint32_t kAccAppStaticIndexShift = 18;
+static constexpr uint32_t kAccAppStaticIndexBits = 7;
+static constexpr uint32_t kAccAppStaticBits = kAccAppStatic | kAccAppStaticWasVolatile |
+    (((1u << kAccAppStaticIndexBits) - 1) << kAccAppStaticIndexShift);
+static_assert((kAccAppStaticBits & (kAccJavaFlagsMask | kAccHiddenapiBits)) == 0,
+              "AppStatic's bits must not overlap a field's other flags.");
+
 // Continuous sequence of bits used to hold the ordinal of an intrinsic method. Flags
 // which overlap are not valid when kAccIntrinsic is set.
 static constexpr uint32_t kAccIntrinsicBits = kAccHiddenapiBits |

@@ -25,6 +25,7 @@
  */
 
 package java.util.prefs;
+import java.lang.ref.PerApp;
 import java.util.*;
 import java.io.*;
 import java.security.AccessController;
@@ -60,153 +61,272 @@ public class FileSystemPreferences extends AbstractPreferences {
         return PlatformLogger.getLogger("java.util.prefs");
     }
 
-    /**
-     * Directory for system preferences.
-     */
-    private static File systemRootDir;
-
-    /*
-     * Flag, indicating whether systemRoot  directory is writable
-     */
-    private static boolean isSystemRootWritable;
-
-    /**
-     * Directory for user preferences.
-     */
-    private static File userRootDir;
-
-    /*
-     * Flag, indicating whether userRoot  directory is writable
-     */
-    private static boolean isUserRootWritable;
-
-   /**
-     * The user root.
-     */
-    static Preferences userRoot = null;
-
-    static synchronized Preferences getUserRoot() {
-        if (userRoot == null) {
-            setupUserRoot();
-            userRoot = new FileSystemPreferences(true);
-        }
-        return userRoot;
+    static Preferences getUserRoot() {
+        return Trees.OF_APP.get().getUserRoot();
     }
 
-    private static void setupUserRoot() {
-        AccessController.doPrivileged(new PrivilegedAction<Void>() {
-            public Void run() {
-                userRootDir =
-                      new File(System.getProperty("java.util.prefs.userRoot",
-                      System.getProperty("user.home")), ".java/.userPrefs");
-                // Attempt to create root dir if it does not yet exist.
-                if (!userRootDir.exists()) {
-                    if (userRootDir.mkdirs()) {
-                        try {
-                            chmod(userRootDir.getCanonicalPath(), USER_RWX);
-                        } catch (IOException e) {
-                            getLogger().warning("Could not change permissions" +
-                                " on userRoot directory. ");
-                        }
-                        getLogger().info("Created user preferences directory.");
-                    }
-                    else
-                        getLogger().warning("Couldn't create user preferences" +
-                        " directory. User preferences are unusable.");
-                }
-                isUserRootWritable = userRootDir.canWrite();
-                String USER_NAME = System.getProperty("user.name");
-                userLockFile = new File (userRootDir,".user.lock." + USER_NAME);
-                userRootModFile = new File (userRootDir,
-                                               ".userRootModFile." + USER_NAME);
-                if (!userRootModFile.exists())
-                try {
-                    // create if does not exist.
-                    userRootModFile.createNewFile();
-                    // Only user can read/write userRootModFile.
-                    int result = chmod(userRootModFile.getCanonicalPath(),
-                                                               USER_READ_WRITE);
-                    if (result !=0)
-                        getLogger().warning("Problem creating userRoot " +
-                            "mod file. Chmod failed on " +
-                             userRootModFile.getCanonicalPath() +
-                             " Unix error code " + result);
-                } catch (IOException e) {
-                    getLogger().warning(e.toString());
-                }
-                userRootModTime = userRootModFile.lastModified();
-                return null;
+    static Preferences getSystemRoot() {
+        return Trees.OF_APP.get().getSystemRoot();
+    }
+
+    /** An app's two trees: their roots, files and locks. */
+    private static final class Trees {
+        static final PerApp<Trees> OF_APP = new PerApp<Trees>() {
+            @Override protected Trees make() {
+                return new Trees();
             }
-        });
-    }
 
+            @Override protected void close(Trees trees) {}
+        };
 
-    /**
-     * The system root.
-     */
-    static Preferences systemRoot;
+        private boolean hasExitHook;
 
-    static synchronized Preferences getSystemRoot() {
-        if (systemRoot == null) {
-            setupSystemRoot();
-            systemRoot = new FileSystemPreferences(false);
+        /**
+         * Directory for system preferences.
+         */
+        File systemRootDir;
+
+        /*
+         * Flag, indicating whether systemRoot  directory is writable
+         */
+        boolean isSystemRootWritable;
+
+        /**
+         * Directory for user preferences.
+         */
+        File userRootDir;
+
+        /*
+         * Flag, indicating whether userRoot  directory is writable
+         */
+        boolean isUserRootWritable;
+
+       /**
+         * The user root.
+         */
+        Preferences userRoot;
+
+        synchronized Preferences getUserRoot() {
+            if (userRoot == null) {
+                addExitHook();
+                setupUserRoot();
+                userRoot = new FileSystemPreferences(this, true);
+            }
+            return userRoot;
         }
-        return systemRoot;
-    }
 
-    private static void setupSystemRoot() {
-        AccessController.doPrivileged(new PrivilegedAction<Void>() {
-            public Void run() {
-                String systemPrefsDirName =
-                  System.getProperty("java.util.prefs.systemRoot","/etc/.java");
-                systemRootDir =
-                     new File(systemPrefsDirName, ".systemPrefs");
-                // Attempt to create root dir if it does not yet exist.
-                if (!systemRootDir.exists()) {
-                    // system root does not exist in /etc/.java
-                    // Switching  to java.home
-                    systemRootDir =
-                                  new File(System.getProperty("java.home"),
-                                                            ".systemPrefs");
-                    if (!systemRootDir.exists()) {
-                        if (systemRootDir.mkdirs()) {
-                            getLogger().info(
-                                "Created system preferences directory "
-                                + "in java.home.");
+        void setupUserRoot() {
+            AccessController.doPrivileged(new PrivilegedAction<Void>() {
+                public Void run() {
+                    userRootDir =
+                          new File(System.getProperty("java.util.prefs.userRoot",
+                          System.getProperty("user.home")), ".java/.userPrefs");
+                    // Attempt to create root dir if it does not yet exist.
+                    if (!userRootDir.exists()) {
+                        if (userRootDir.mkdirs()) {
                             try {
-                                chmod(systemRootDir.getCanonicalPath(),
-                                                          USER_RWX_ALL_RX);
+                                chmod(userRootDir.getCanonicalPath(), USER_RWX);
                             } catch (IOException e) {
+                                getLogger().warning("Could not change permissions" +
+                                    " on userRoot directory. ");
                             }
-                        } else {
-                            getLogger().warning("Could not create "
-                                + "system preferences directory. System "
-                                + "preferences are unusable.");
+                            getLogger().info("Created user preferences directory.");
+                        }
+                        else
+                            getLogger().warning("Couldn't create user preferences" +
+                            " directory. User preferences are unusable.");
+                    }
+                    isUserRootWritable = userRootDir.canWrite();
+                    String USER_NAME = System.getProperty("user.name");
+                    userLockFile = new File (userRootDir,".user.lock." + USER_NAME);
+                    userRootModFile = new File (userRootDir,
+                                                   ".userRootModFile." + USER_NAME);
+                    if (!userRootModFile.exists())
+                    try {
+                        // create if does not exist.
+                        userRootModFile.createNewFile();
+                        // Only user can read/write userRootModFile.
+                        int result = chmod(userRootModFile.getCanonicalPath(),
+                                                                   USER_READ_WRITE);
+                        if (result !=0)
+                            getLogger().warning("Problem creating userRoot " +
+                                "mod file. Chmod failed on " +
+                                 userRootModFile.getCanonicalPath() +
+                                 " Unix error code " + result);
+                    } catch (IOException e) {
+                        getLogger().warning(e.toString());
+                    }
+                    userRootModTime = userRootModFile.lastModified();
+                    return null;
+                }
+            });
+        }
+
+        /**
+         * The system root.
+         */
+        Preferences systemRoot;
+
+        synchronized Preferences getSystemRoot() {
+            if (systemRoot == null) {
+                addExitHook();
+                setupSystemRoot();
+                systemRoot = new FileSystemPreferences(this, false);
+            }
+            return systemRoot;
+        }
+
+        void setupSystemRoot() {
+            AccessController.doPrivileged(new PrivilegedAction<Void>() {
+                public Void run() {
+                    String systemPrefsDirName =
+                      System.getProperty("java.util.prefs.systemRoot","/etc/.java");
+                    systemRootDir =
+                         new File(systemPrefsDirName, ".systemPrefs");
+                    // Attempt to create root dir if it does not yet exist.
+                    if (!systemRootDir.exists()) {
+                        // system root does not exist in /etc/.java
+                        // Switching  to java.home
+                        systemRootDir =
+                                      new File(System.getProperty("java.home"),
+                                                                ".systemPrefs");
+                        if (!systemRootDir.exists()) {
+                            if (systemRootDir.mkdirs()) {
+                                getLogger().info(
+                                    "Created system preferences directory "
+                                    + "in java.home.");
+                                try {
+                                    chmod(systemRootDir.getCanonicalPath(),
+                                                              USER_RWX_ALL_RX);
+                                } catch (IOException e) {
+                                }
+                            } else {
+                                getLogger().warning("Could not create "
+                                    + "system preferences directory. System "
+                                    + "preferences are unusable.");
+                            }
                         }
                     }
+                    isSystemRootWritable = systemRootDir.canWrite();
+                    systemLockFile = new File(systemRootDir, ".system.lock");
+                    systemRootModFile =
+                                   new File (systemRootDir,".systemRootModFile");
+                    if (!systemRootModFile.exists() && isSystemRootWritable)
+                    try {
+                        // create if does not exist.
+                        systemRootModFile.createNewFile();
+                        int result = chmod(systemRootModFile.getCanonicalPath(),
+                                                              USER_RW_ALL_READ);
+                        if (result !=0)
+                            getLogger().warning("Chmod failed on " +
+                                   systemRootModFile.getCanonicalPath() +
+                                  " Unix error code " + result);
+                    } catch (IOException e) { getLogger().warning(e.toString());
+                    }
+                    systemRootModTime = systemRootModFile.lastModified();
+                    return null;
                 }
-                isSystemRootWritable = systemRootDir.canWrite();
-                systemLockFile = new File(systemRootDir, ".system.lock");
-                systemRootModFile =
-                               new File (systemRootDir,".systemRootModFile");
-                if (!systemRootModFile.exists() && isSystemRootWritable)
-                try {
-                    // create if does not exist.
-                    systemRootModFile.createNewFile();
-                    int result = chmod(systemRootModFile.getCanonicalPath(),
-                                                          USER_RW_ALL_READ);
-                    if (result !=0)
-                        getLogger().warning("Chmod failed on " +
-                               systemRootModFile.getCanonicalPath() +
-                              " Unix error code " + result);
-                } catch (IOException e) { getLogger().warning(e.toString());
+            });
+        }
+
+        /**
+         * The lock file for the user tree.
+         */
+        File userLockFile;
+
+        /**
+         * The lock file for the system tree.
+         */
+        File systemLockFile;
+
+        /**
+         * Unix lock handle for userRoot.
+         * Zero, if unlocked.
+         */
+
+        int userRootLockHandle;
+
+        /**
+         * Unix lock handle for systemRoot.
+         * Zero, if unlocked.
+         */
+
+        int systemRootLockHandle;
+
+        /**
+         * File, which keeps track of global modifications of userRoot.
+         */
+        File userRootModFile;
+
+        /**
+         * Flag, which indicated whether userRoot was modified by another VM
+         */
+        boolean isUserRootModified;
+
+        /**
+         * Keeps track of userRoot modification time. This time is reset to
+         * zero after UNIX reboot, and is increased by 1 second each time
+         * userRoot is modified.
+         */
+        long userRootModTime;
+
+        /*
+         * File, which keeps track of global modifications of systemRoot
+         */
+        File systemRootModFile;
+        /*
+         * Flag, which indicates whether systemRoot was modified by another VM
+         */
+        boolean isSystemRootModified;
+
+        /**
+         * Keeps track of systemRoot modification time. This time is reset to
+         * zero after system reboot, and is increased by 1 second each time
+         * systemRoot is modified.
+         */
+        long systemRootModTime;
+
+        // Flushes cached prefs on normal termination
+        private void addExitHook() {
+            if (hasExitHook)
+                return;
+            Runtime.getRuntime().addShutdownHook(new Thread() {
+                public void run() {
+                    syncWorld();
                 }
-                systemRootModTime = systemRootModFile.lastModified();
-                return null;
+            });
+            hasExitHook = true;
+        }
+
+        void syncWorld() {
+            /*
+             * Synchronization necessary because userRoot and systemRoot are
+             * lazily initialized.
+             */
+            Preferences userRt;
+            Preferences systemRt;
+            synchronized(this) {
+                userRt   = userRoot;
+                systemRt = systemRoot;
             }
-        });
+
+            try {
+                if (userRt != null)
+                    userRt.flush();
+            } catch(BackingStoreException e) {
+                getLogger().warning("Couldn't flush user prefs: " + e);
+            }
+
+            try {
+                if (systemRt != null)
+                    systemRt.flush();
+            } catch(BackingStoreException e) {
+                getLogger().warning("Couldn't flush system prefs: " + e);
+            }
+        }
     }
 
+    private final Trees trees;
 
     /**
      * Unix user write/read permission
@@ -219,32 +339,6 @@ public class FileSystemPreferences extends AbstractPreferences {
     private static final int USER_RWX_ALL_RX = 0755;
 
     private static final int USER_RWX = 0700;
-
-    /**
-     * The lock file for the user tree.
-     */
-    static File userLockFile;
-
-
-
-    /**
-     * The lock file for the system tree.
-     */
-    static File systemLockFile;
-
-    /**
-     * Unix lock handle for userRoot.
-     * Zero, if unlocked.
-     */
-
-    private static int userRootLockHandle = 0;
-
-    /**
-     * Unix lock handle for systemRoot.
-     * Zero, if unlocked.
-     */
-
-    private static int systemRootLockHandle = 0;
 
     /**
      * The directory representing this preference node.  There is no guarantee
@@ -271,40 +365,6 @@ public class FileSystemPreferences extends AbstractPreferences {
      * the file-lock is held for the duration of this transformation.
      */
     private final File tmpFile;
-
-    /**
-     * File, which keeps track of global modifications of userRoot.
-     */
-    private static  File userRootModFile;
-
-    /**
-     * Flag, which indicated whether userRoot was modified by another VM
-     */
-    private static boolean isUserRootModified = false;
-
-    /**
-     * Keeps track of userRoot modification time. This time is reset to
-     * zero after UNIX reboot, and is increased by 1 second each time
-     * userRoot is modified.
-     */
-    private static long userRootModTime;
-
-
-    /*
-     * File, which keeps track of global modifications of systemRoot
-     */
-    private static File systemRootModFile;
-    /*
-     * Flag, which indicates whether systemRoot was modified by another VM
-     */
-    private static boolean isSystemRootModified = false;
-
-    /**
-     * Keeps track of systemRoot modification time. This time is reset to
-     * zero after system reboot, and is increased by 1 second each time
-     * systemRoot is modified.
-     */
-    private static long systemRootModTime;
 
     /**
      * Locally cached preferences for this node (includes uncommitted
@@ -418,52 +478,17 @@ public class FileSystemPreferences extends AbstractPreferences {
             changeLog.get(i).replay();
     }
 
-    static {
-        // Add shutdown hook to flush cached prefs on normal termination
-        Runtime.getRuntime().addShutdownHook(new Thread() {
-            public void run() {
-                syncWorld();
-            }
-        });
-    }
-
-    private static void syncWorld() {
-        /*
-         * Synchronization necessary because userRoot and systemRoot are
-         * lazily initialized.
-         */
-        Preferences userRt;
-        Preferences systemRt;
-        synchronized(FileSystemPreferences.class) {
-            userRt   = userRoot;
-            systemRt = systemRoot;
-        }
-
-        try {
-            if (userRt != null)
-                userRt.flush();
-        } catch(BackingStoreException e) {
-            getLogger().warning("Couldn't flush user prefs: " + e);
-        }
-
-        try {
-            if (systemRt != null)
-                systemRt.flush();
-        } catch(BackingStoreException e) {
-            getLogger().warning("Couldn't flush system prefs: " + e);
-        }
-    }
-
     private final boolean isUserNode;
 
     /**
      * Special constructor for roots (both user and system).  This constructor
-     * will only be called twice, by the static initializer.
+     * will only be called twice, by Trees.
      */
-    private FileSystemPreferences(boolean user) {
+    private FileSystemPreferences(Trees trees, boolean user) {
         super(null, "");
+        this.trees = trees;
         isUserNode = user;
-        dir = (user ? userRootDir: systemRootDir);
+        dir = (user ? trees.userRootDir: trees.systemRootDir);
         prefsFile = new File(dir, "prefs.xml");
         tmpFile   = new File(dir, "prefs.tmp");
     }
@@ -472,6 +497,7 @@ public class FileSystemPreferences extends AbstractPreferences {
     // Android-added constructor for testing.
     public FileSystemPreferences(String path, File lockFile, boolean isUserNode) {
         super(null, "");
+        trees = Trees.OF_APP.get();
         this.isUserNode = isUserNode;
         this.dir = new File(path);
         prefsFile = new File(dir, "prefs.xml");
@@ -485,11 +511,11 @@ public class FileSystemPreferences extends AbstractPreferences {
         }
 
         if (isUserNode) {
-            userLockFile = lockFile;
-            userRootModFile = new File(lockFile.getParentFile(), lockFile.getName() + ".rootmod");
+            trees.userLockFile = lockFile;
+            trees.userRootModFile = new File(lockFile.getParentFile(), lockFile.getName() + ".rootmod");
         } else {
-            systemLockFile = lockFile;
-            systemRootModFile = new File(lockFile.getParentFile(), lockFile.getName() + ".rootmod");
+            trees.systemLockFile = lockFile;
+            trees.systemRootModFile = new File(lockFile.getParentFile(), lockFile.getName() + ".rootmod");
         }
     }
 
@@ -500,6 +526,7 @@ public class FileSystemPreferences extends AbstractPreferences {
      */
     private FileSystemPreferences(FileSystemPreferences parent, String name) {
         super(parent, name);
+        trees = parent.trees;
         isUserNode = parent.isUserNode;
         dir  = new File(parent.dir, dirName(name));
         prefsFile = new File(dir, "prefs.xml");
@@ -664,7 +691,7 @@ public class FileSystemPreferences extends AbstractPreferences {
     }
 
     public void removeNode() throws BackingStoreException {
-        synchronized (isUserNode()? userLockFile: systemLockFile) {
+        synchronized (isUserNode()? trees.userLockFile: trees.systemLockFile) {
             // to remove a node we need an exclusive lock
             if (!lockFile(false))
                 throw(new BackingStoreException("Couldn't get file lock."));
@@ -722,9 +749,9 @@ public class FileSystemPreferences extends AbstractPreferences {
         } else {
             /* if can write to system root, use exclusive lock.
                otherwise use shared lock. */
-            shared = !isSystemRootWritable;
+            shared = !trees.isSystemRootWritable;
         }
-        synchronized (isUserNode()? userLockFile:systemLockFile) {
+        synchronized (isUserNode()? trees.userLockFile:trees.systemLockFile) {
            if (!lockFile(shared))
                throw(new BackingStoreException("Couldn't get file lock."));
            final Long newModTime =
@@ -733,11 +760,11 @@ public class FileSystemPreferences extends AbstractPreferences {
                public Long run() {
                    long nmt;
                    if (isUserNode()) {
-                       nmt = userRootModFile.lastModified();
-                       isUserRootModified = userRootModTime == nmt;
+                       nmt = trees.userRootModFile.lastModified();
+                       trees.isUserRootModified = trees.userRootModTime == nmt;
                    } else {
-                       nmt = systemRootModFile.lastModified();
-                       isSystemRootModified = systemRootModTime == nmt;
+                       nmt = trees.systemRootModFile.lastModified();
+                       trees.isSystemRootModified = trees.systemRootModTime == nmt;
                    }
                    return new Long(nmt);
                }
@@ -747,11 +774,11 @@ public class FileSystemPreferences extends AbstractPreferences {
                AccessController.doPrivileged(new PrivilegedAction<Void>() {
                    public Void run() {
                    if (isUserNode()) {
-                       userRootModTime = newModTime.longValue() + 1000;
-                       userRootModFile.setLastModified(userRootModTime);
+                       trees.userRootModTime = newModTime.longValue() + 1000;
+                       trees.userRootModFile.setLastModified(trees.userRootModTime);
                    } else {
-                       systemRootModTime = newModTime.longValue() + 1000;
-                       systemRootModFile.setLastModified(systemRootModTime);
+                       trees.systemRootModTime = newModTime.longValue() + 1000;
+                       trees.systemRootModFile.setLastModified(trees.systemRootModTime);
                    }
                    return null;
                    }
@@ -772,7 +799,7 @@ public class FileSystemPreferences extends AbstractPreferences {
         if (prefsCache == null)
             return;  // We've never been used, don't bother syncing
         long lastModifiedTime;
-        if ((isUserNode() ? isUserRootModified : isSystemRootModified)) {
+        if ((isUserNode() ? trees.isUserRootModified : trees.isSystemRootModified)) {
             lastModifiedTime = prefsFile.lastModified();
             if (lastModifiedTime  != lastSyncTime) {
                 // Prefs at this node were externally modified; read in node and
@@ -884,7 +911,7 @@ public class FileSystemPreferences extends AbstractPreferences {
         boolean usernode = isUserNode();
         int[] result;
         int errorCode = 0;
-        File lockFile = (usernode ? userLockFile : systemLockFile);
+        File lockFile = (usernode ? trees.userLockFile : trees.systemLockFile);
         long sleepTime = INIT_SLEEP_TIME;
         for (int i = 0; i < MAX_ATTEMPTS; i++) {
             try {
@@ -894,9 +921,9 @@ public class FileSystemPreferences extends AbstractPreferences {
                   errorCode = result[ERROR_CODE];
                   if (result[LOCK_HANDLE] != 0) {
                      if (usernode) {
-                         userRootLockHandle = result[LOCK_HANDLE];
+                         trees.userRootLockHandle = result[LOCK_HANDLE];
                      } else {
-                         systemRootLockHandle = result[LOCK_HANDLE];
+                         trees.systemRootLockHandle = result[LOCK_HANDLE];
                      }
                      return true;
                   }
@@ -970,8 +997,8 @@ public class FileSystemPreferences extends AbstractPreferences {
     private void unlockFile() {
         int result;
         boolean usernode = isUserNode();
-        File lockFile = (usernode ? userLockFile : systemLockFile);
-        int lockHandle = ( usernode ? userRootLockHandle:systemRootLockHandle);
+        File lockFile = (usernode ? trees.userLockFile : trees.systemLockFile);
+        int lockHandle = ( usernode ? trees.userRootLockHandle:trees.systemRootLockHandle);
         if (lockHandle == 0) {
             getLogger().warning("Unlock: zero lockHandle for " +
                            (usernode ? "user":"system") + " preferences.)");
@@ -988,9 +1015,9 @@ public class FileSystemPreferences extends AbstractPreferences {
                 " Lock file access denied.");
         }
         if (isUserNode()) {
-            userRootLockHandle = 0;
+            trees.userRootLockHandle = 0;
         } else {
-            systemRootLockHandle = 0;
+            trees.systemRootLockHandle = 0;
         }
     }
 }

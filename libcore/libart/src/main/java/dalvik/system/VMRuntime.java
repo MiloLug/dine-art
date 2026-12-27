@@ -16,6 +16,7 @@
 
 package dalvik.system;
 
+import java.lang.ref.CleanupDomain;
 import java.lang.ref.FinalizerReference;
 import java.util.HashMap;
 import java.util.Map;
@@ -179,18 +180,36 @@ public final class VMRuntime {
      * app starts to run, because it may change the VM's behavior in
      * dangerous ways. Defaults to {@link #SDK_VERSION_CUR_DEVELOPMENT}.
      */
-    public synchronized void setTargetSdkVersion(int targetSdkVersion) {
-        this.targetSdkVersion = targetSdkVersion;
-        setTargetSdkVersionNative(this.targetSdkVersion);
+    public void setTargetSdkVersion(int targetSdkVersion) {
+        CleanupDomain run = CleanupDomain.current();
+        if (run != null) {
+            run.targetSdkVersion = targetSdkVersion;
+            return;
+        }
+        synchronized (this) {
+            this.targetSdkVersion = targetSdkVersion;
+            setTargetSdkVersionNative(this.targetSdkVersion);
+        }
     }
 
     /**
      * Gets the target SDK version. See {@link #setTargetSdkVersion} for
      * special values.
      */
-    public synchronized int getTargetSdkVersion() {
+    public int getTargetSdkVersion() {
+        CleanupDomain run = CleanupDomain.current();
+        int own = run != null ? run.targetSdkVersion : 0;
+        return own > 0 ? own : getSharedTargetSdkVersion();
+    }
+
+    /** The one for shared classes: what is computed once for all apps can't depend on an app's. */
+    public synchronized int getSharedTargetSdkVersion() {
         return targetSdkVersion;
     }
+
+    /** Whether all apps use c: with -Xone-process a class that no app's loader defines. */
+    @FastNative
+    public static native boolean isSharedClass(Class<?> c);
 
     private native void setTargetSdkVersionNative(int targetSdkVersion);
 

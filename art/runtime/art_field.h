@@ -180,6 +180,15 @@ class ArtField final {
     return (GetAccessFlags() & kAccVolatile) != 0;
   }
 
+  // Whether each run of an app has a value of its own (app_static.h).
+  bool IsAppStatic() REQUIRES_SHARED(Locks::mutator_lock_) {
+    // A load of its own: sharing IsVolatile()'s costs every access an instruction (GCC 16, x86_64).
+    return (__atomic_load_n(&access_flags_, __ATOMIC_RELAXED) & kAccAppStatic) != 0;
+  }
+
+  // The access flags for those who show them.
+  uint32_t GetDeclaredAccessFlags() REQUIRES_SHARED(Locks::mutator_lock_);
+
   // Returns an instance field with this offset in the given class or null if not found.
   // If kExactOffset is true then we only find the matching offset, not the field containing the
   // offset.

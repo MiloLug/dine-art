@@ -28,7 +28,6 @@ public class Main extends Embedder {
         } else {
             before();
             races();
-            caches();
             atTheDeadline();
             besideRunnable();
         }
@@ -605,19 +604,6 @@ public class Main extends Embedder {
             await(10, () -> !inTwo.said().isEmpty());
             System.out.println("QueueBothWant: app two " + inTwo.said());
         }
-    }
-
-    /** What an ended wait or a full stack throws says nothing about the class that a cache is asked for. */
-    static void caches() throws Exception {
-        Run a = run("CachedDeath");
-        two.thread(() -> ObjectStreamClass.lookup(InitsJuc.Base.class)); // computes in its initializer
-        await(10, () -> InitsJuc.base.ready.get() == 1);
-        a.thread(() -> ObjectStreamClass.lookup(InitsJuc.Derived.class));
-        parked(a, null, 1);
-        a.stop().ends(4);
-        System.out.println("CachedDeath: " + a.threads() + " threads");
-        InitsJuc.base.go = true;
-        System.out.println("CachedDeath: " + ObjectStreamClass.lookup(InitsJuc.Derived.class));
     }
 
     /** One waits for app two's lock, one is in a cycle that it can't leave, and one reaches no suspend

@@ -27,16 +27,14 @@
 
 package sun.util.logging;
 
+import java.lang.ref.PerApp;
 import java.lang.ref.WeakReference;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Platform logger provides an API for the JRE components to log
@@ -154,68 +152,56 @@ public class PlatformLogger {
     }
 
     private static final Level DEFAULT_LEVEL = Level.INFO;
-    private static boolean loggingEnabled;
-    static {
-        loggingEnabled = AccessController.doPrivileged(
-            new PrivilegedAction<Boolean>() {
-                public Boolean run() {
-                    String cname = System.getProperty("java.util.logging.config.class");
-                    String fname = System.getProperty("java.util.logging.config.file");
-                    return (cname != null || fname != null);
-                }
-            });
 
-        // Android-removed: JavaLoggerProxy is unneeded, complicates obfuscated releases.
-        /*
-        // force loading of all JavaLoggerProxy (sub)classes to make JIT de-optimizations
-        // less probable.  Don't initialize JavaLoggerProxy class since
-        // java.util.logging may not be enabled.
-        try {
-            Class.forName("sun.util.logging.PlatformLogger$DefaultLoggerProxy",
-                          false,
-                          PlatformLogger.class.getClassLoader());
-            Class.forName("sun.util.logging.PlatformLogger$JavaLoggerProxy",
-                          false,   // do not invoke class initializer
-                          PlatformLogger.class.getClassLoader());
-        } catch (ClassNotFoundException ex) {
-            throw new InternalError(ex);
-        }
-        */
+    /** An app's loggers by name. */
+    private static final class Loggers extends HashMap<String, WeakReference<PlatformLogger>> {
+        static final PerApp<Loggers> OF_APP = new PerApp<Loggers>() {
+            @Override protected Loggers make() {
+                return new Loggers();
+            }
+
+            @Override protected void close(Loggers loggers) {}
+        };
+
+        // Whether they log to java.util.logging
+        boolean enabled = System.getProperty("java.util.logging.config.class") != null
+                || System.getProperty("java.util.logging.config.file") != null;
     }
-
-    // Table of known loggers.  Maps names to PlatformLoggers.
-    private static Map<String,WeakReference<PlatformLogger>> loggers =
-        new HashMap<>();
 
     /**
      * Returns a PlatformLogger of a given name.
      */
-    public static synchronized PlatformLogger getLogger(String name) {
-        PlatformLogger log = null;
-        WeakReference<PlatformLogger> ref = loggers.get(name);
-        if (ref != null) {
-            log = ref.get();
+    public static PlatformLogger getLogger(String name) {
+        Loggers loggers = Loggers.OF_APP.get();
+        synchronized (loggers) {
+            PlatformLogger log = null;
+            WeakReference<PlatformLogger> ref = loggers.get(name);
+            if (ref != null) {
+                log = ref.get();
+            }
+            if (log == null) {
+                log = new PlatformLogger(name, loggers.enabled);
+                loggers.put(name, new WeakReference<>(log));
+            }
+            return log;
         }
-        if (log == null) {
-            log = new PlatformLogger(name);
-            loggers.put(name, new WeakReference<>(log));
-        }
-        return log;
     }
 
     /**
      * Initialize java.util.logging.Logger objects for all platform loggers.
      * This method is called from LogManager.readPrimordialConfiguration().
      */
-    public static synchronized void redirectPlatformLoggers() {
-        if (loggingEnabled || !LoggingSupport.isAvailable()) return;
+    public static void redirectPlatformLoggers() {
+        Loggers loggers = Loggers.OF_APP.get();
+        synchronized (loggers) {
+            if (loggers.enabled || !LoggingSupport.isAvailable()) return;
 
-        loggingEnabled = true;
-        for (Map.Entry<String, WeakReference<PlatformLogger>> entry : loggers.entrySet()) {
-            WeakReference<PlatformLogger> ref = entry.getValue();
-            PlatformLogger plog = ref.get();
-            if (plog != null) {
-                plog.redirectToJavaLoggerProxy();
+            loggers.enabled = true;
+            for (WeakReference<PlatformLogger> ref : loggers.values()) {
+                PlatformLogger plog = ref.get();
+                if (plog != null) {
+                    plog.redirectToJavaLoggerProxy();
+                }
             }
         }
     }
@@ -236,7 +222,7 @@ public class PlatformLogger {
     private volatile LoggerProxy loggerProxy;
     // javaLoggerProxy is only set when the java.util.logging facility is enabled
     private volatile JavaLoggerProxy javaLoggerProxy;
-    private PlatformLogger(String name) {
+    private PlatformLogger(String name, boolean loggingEnabled) {
         if (loggingEnabled) {
             this.loggerProxy = this.javaLoggerProxy = new JavaLoggerProxy(name);
         } else {

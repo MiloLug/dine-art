@@ -46,6 +46,8 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.ObjectStreamField;
 import java.io.Serializable;
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
 import java.text.MessageFormat;
 import libcore.icu.ICU;
 
@@ -1027,7 +1029,9 @@ public final class Locale implements Cloneable, Serializable {
         // defaultLocale = newLocale;
         NoImagePreloadHolder.defaultLocale = newLocale;
         // Android-added: Keep ICU state in sync with java.util.
-        ICU.setDefaultLocale(newLocale.toLanguageTag());
+        // An app's own leaves ICU's native default alone: there is one for all apps.
+        if (CleanupDomain.current() == null)
+            ICU.setDefaultLocale(newLocale.toLanguageTag());
     }
 
     /**
@@ -2200,10 +2204,11 @@ public final class Locale implements Cloneable, Serializable {
 
     // Android-changed: Add NoImagePreloadHolder to allow compile-time initialization.
     private static class NoImagePreloadHolder {
-        public volatile static Locale defaultLocale = initDefault();
+        // Android-changed: each run of an app has its own three with -Xone-process; not public for that.
+        @AppStatic volatile static Locale defaultLocale = initDefault();
     }
-    private volatile static Locale defaultDisplayLocale = null;
-    private volatile static Locale defaultFormatLocale = null;
+    @AppStatic private volatile static Locale defaultDisplayLocale = null;
+    @AppStatic private volatile static Locale defaultFormatLocale = null;
 
     private transient volatile String languageTag;
 

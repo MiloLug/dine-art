@@ -19,6 +19,7 @@
 #include "android-base/stringprintf.h"
 #include "nativehelper/jni_macros.h"
 
+#include "app_static.h"
 #include "art_field-inl.h"
 #include "base/utils.h"
 #include "class_linker-inl.h"
@@ -73,6 +74,17 @@ ALWAYS_INLINE inline static bool VerifyFieldAccess(Thread* self,
   return true;
 }
 
+// The field when it has a value per run of an app (app_static.h), else null. The flags in f don't
+// tell: it may be older than the initialization of its class, which marks the fields.
+ALWAYS_INLINE inline static ArtField* GetAppStatic(ObjPtr<mirror::Field> f)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  if (!f->IsStatic() || !Runtime::Current()->IsOneProcess()) {
+    return nullptr;
+  }
+  ArtField* field = f->GetArtField();
+  return field->IsAppStatic() ? field : nullptr;
+}
+
 template<bool kAllowReferences>
 ALWAYS_INLINE inline static bool GetFieldValue(ObjPtr<mirror::Object> o,
                                                ObjPtr<mirror::Field> f,
@@ -80,6 +92,12 @@ ALWAYS_INLINE inline static bool GetFieldValue(ObjPtr<mirror::Object> o,
                                                JValue* value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   DCHECK_EQ(value->GetJ(), INT64_C(0));
+  if (ArtField* field = GetAppStatic(f); UNLIKELY(field != nullptr)) {
+    if (kAllowReferences || field_type != Primitive::kPrimNot) {
+      app_static::Read(field, value);
+      return true;
+    }
+  }
   MemberOffset offset(f->GetOffset());
   const bool is_volatile = f->IsVolatile();
   switch (field_type) {
@@ -257,6 +275,12 @@ ALWAYS_INLINE inline static void SetFieldValue(ObjPtr<mirror::Object> o,
                                                const JValue& new_value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   DCHECK(f->GetDeclaringClass()->IsInitialized());
+  if (ArtField* field = GetAppStatic(f); UNLIKELY(field != nullptr)) {
+    if (allow_references || field_type != Primitive::kPrimNot) {
+      app_static::Write(field, new_value);
+      return;
+    }
+  }
   MemberOffset offset(f->GetOffset());
   const bool is_volatile = f->IsVolatile();
   switch (field_type) {

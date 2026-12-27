@@ -19,6 +19,7 @@
 #include <sstream>
 
 #include <sys/stat.h>
+#include "app_info.h"
 #include "zlib.h"
 
 #include "android-base/stringprintf.h"
@@ -447,7 +448,7 @@ bool OatFileAssistant::AnonymousDexVdexLocation(const std::vector<const DexFile:
   }
   *location_checksum = checksum;
 
-  const std::string& data_dir = Runtime::Current()->GetProcessDataDirectory();
+  const std::string data_dir = app_info::DataDirectory();
   if (data_dir.empty() || Runtime::Current()->IsZygote()) {
     *dex_location = StringPrintf("%s%u", kAnonymousDexPrefix, checksum);
     return false;

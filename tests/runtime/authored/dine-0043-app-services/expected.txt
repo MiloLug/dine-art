@@ -1,0 +1,19 @@
+a: [3 drivers, a's log, Found, a's log, ByProperty, no connection for a, timeout a]
+b: [3 drivers, b's log, Found, b's log, ByProperty, no connection for b, timeout b]
+a again: [3 drivers, a's log, Found, a's log, ByProperty, no connection for a, timeout a, 3 drivers, a's log, Found, a's log, ByProperty, no connection for a, timeout a]
+the VM: false, 0, null
+a driver that is slow: [loaded]
+beside a log writer that hangs: [3 drivers, b's log, Found, b's log, ByProperty, no connection for b, timeout b]
+preferences of a: [its own, nothing there], of b: [its own, nothing there]
+by property: [its own, the other factory]
+events of a: [one=a, two=a]
+events of b: [one=b, two=b]
+before the exit: false, false
+a's exit: exit(3) on "exits"
+after it: true, false
+b goes on: [nothing there, of b there]
+b's exit: exit(4) on "exits"
+after it: true, true
+a's next run: [of a there]
+uncaught: 0
+monitors that nobody will release: 0

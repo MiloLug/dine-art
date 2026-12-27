@@ -1,0 +1,1 @@
+dine-0041-app-statics' program without -Xone-process: an AppStatic field is one for all threads, those of an app's too.

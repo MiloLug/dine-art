@@ -27,6 +27,7 @@ package java.net;
 
 import java.io.FileDescriptor;
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.nio.channels.ServerSocketChannel;
 import java.security.AccessController;
 import java.security.PrivilegedExceptionAction;
@@ -768,7 +769,7 @@ class ServerSocket implements java.io.Closeable {
     /**
      * The factory for all server sockets.
      */
-    private static SocketImplFactory factory = null;
+    @AppStatic private static SocketImplFactory factory = null;
 
     /**
      * Sets the server socket implementation factory for the

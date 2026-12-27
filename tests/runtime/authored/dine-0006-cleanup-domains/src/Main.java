@@ -90,10 +90,11 @@ public class Main {
         report("cleaner made in b: ran in ", cleanedOn, "b");
 
         OwnerLoader loader = new OwnerLoader(domainB);
-        System.clearProperty("owned.finalized");
         inGroup(a, () -> makeOwned(loader));
-        inGroup(b, Main::collect);
-        report("owned by b's loader, made in a: finalized in ", System.getProperty("owned.finalized"), "b");
+        inGroup(b, () -> { // with -Xone-process the finalizer's property is b's
+            collect();
+            report("owned by b's loader, made in a: finalized in ", System.clearProperty("owned.finalized"), "b");
+        });
 
         inGroup(a, () -> {
             makeSlow();

@@ -31,6 +31,13 @@ bool art_join_thread_group(JNIEnv *env, jobject group);
  * would outlive its app. */
 bool art_set_default_attach_group(JNIEnv *env, jobject group);
 
+/* What the run of the app that group is of finds as its target SDK, package name and data directory,
+ * in ART and through VMRuntime. 0 and NULL: the VM's, which every shared class gets. Before the app's
+ * first class is loaded. False without -Xone-process, for a group without a CleanupDomain, and with
+ * the Java exception pending when the memory is out; nothing is set then. */
+bool art_set_app_info(JNIEnv *env, jobject group, int target_sdk, const char *package,
+                      const char *data_dir);
+
 /* Ends the run of the app that group is of, for good. From here on Thread.start throws in it, a
  * thread that was just started ends without its run(), joins and JNI attaches to it fail, and no
  * code of the app runs to clean up its objects. Its live threads unwind out of the app's methods

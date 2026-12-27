@@ -61,6 +61,10 @@ public enum SharedLock {
         @Override boolean isFree() {
             return !lock.isWriteLocked();
         }
+
+        @Override boolean hasOwner() {
+            return false;
+        }
     },
     STAMPED_READ {
         private StampedLock lock;
@@ -88,6 +92,10 @@ public enum SharedLock {
         @Override boolean isFree() {
             return !lock.isReadLocked();
         }
+
+        @Override boolean hasOwner() {
+            return false;
+        }
     };
 
     volatile Thread user;
@@ -99,6 +107,11 @@ public enum SharedLock {
     abstract void give();
 
     abstract boolean isFree();
+
+    /** The stop's next kick ends a wait for a lock without one, maybe before Main has seen it. */
+    boolean hasOwner() {
+        return true;
+    }
 
     /** Takes it so that take() waits. */
     void hold() {

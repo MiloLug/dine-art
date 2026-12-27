@@ -1,0 +1,2 @@
+art_set_app_info: with -Xone-process two runs of apps with the targets 21 and 30 each get what ART and libcore do for that
+target, a thread of no app what they do without one. What is computed once for a shared class doesn't depend on who asks first.

@@ -25,11 +25,13 @@
 
 package java.util.logging;
 import java.util.ArrayList;
+import java.lang.ref.PerApp;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.function.Function;
 
 /**
  * The Level class defines a set of standard logging levels that
@@ -219,7 +221,7 @@ public class Level implements java.io.Serializable {
         this.localizedLevelName = resourceBundleName == null ? name : null;
         this.cachedLocale = null;
         if (visible) {
-            KnownLevel.add(this);
+            KnownLevels.OF_APP.get().add(this);
         }
     }
 
@@ -351,7 +353,7 @@ public class Level implements java.io.Serializable {
         KnownLevel level;
 
         // Look for a known Level with the given non-localized name.
-        level = KnownLevel.findByName(name);
+        level = KnownLevels.find(levels -> levels.findByName(name));
         if (level != null) {
             return level.mirroredLevel;
         }
@@ -361,11 +363,11 @@ public class Level implements java.io.Serializable {
         // if necessary create one.
         try {
             int x = Integer.parseInt(name);
-            level = KnownLevel.findByValue(x);
+            level = KnownLevels.find(levels -> levels.findByValue(x));
             if (level == null) {
                 // add new Level
                 Level levelObject = new Level(name, x);
-                level = KnownLevel.findByValue(x);
+                level = KnownLevels.find(levels -> levels.findByValue(x));
             }
             return level.mirroredLevel;
         } catch (NumberFormatException ex) {
@@ -373,7 +375,7 @@ public class Level implements java.io.Serializable {
             // Drop through.
         }
 
-        level = KnownLevel.findByLocalizedLevelName(name);
+        level = KnownLevels.find(levels -> levels.findByLocalizedLevelName(name));
         if (level != null) {
             return level.mirroredLevel;
         }
@@ -406,7 +408,7 @@ public class Level implements java.io.Serializable {
     // Serialization magic to prevent "doppelgangers".
     // This is a performance optimization.
     private Object readResolve() {
-        KnownLevel o = KnownLevel.matches(this);
+        KnownLevel o = KnownLevels.find(levels -> levels.matches(this));
         if (o != null) {
             return o.levelObject;
         }
@@ -444,14 +446,20 @@ public class Level implements java.io.Serializable {
      * Passing an integer that does not (e.g., 1) will return a new level name
      * initialized to that value.
      */
-    public static synchronized Level parse(String name) throws IllegalArgumentException {
+    public static Level parse(String name) throws IllegalArgumentException {
         // Check that name is not null.
         name.length();
 
+        synchronized (KnownLevels.OF_APP.get()) {
+            return parseLocked(name);
+        }
+    }
+
+    private static Level parseLocked(String name) {
         KnownLevel level;
 
         // Look for a known Level with the given non-localized name.
-        level = KnownLevel.findByName(name);
+        level = KnownLevels.find(levels -> levels.findByName(name));
         if (level != null) {
             return level.levelObject;
         }
@@ -461,11 +469,11 @@ public class Level implements java.io.Serializable {
         // if necessary create one.
         try {
             int x = Integer.parseInt(name);
-            level = KnownLevel.findByValue(x);
+            level = KnownLevels.find(levels -> levels.findByValue(x));
             if (level == null) {
                 // add new Level
                 Level levelObject = new Level(name, x);
-                level = KnownLevel.findByValue(x);
+                level = KnownLevels.find(levels -> levels.findByValue(x));
             }
             return level.levelObject;
         } catch (NumberFormatException ex) {
@@ -476,7 +484,7 @@ public class Level implements java.io.Serializable {
         // Finally, look for a known level with the given localized name,
         // in the current default locale.
         // This is relatively expensive, but not excessively so.
-        level = KnownLevel.findByLocalizedLevelName(name);
+        level = KnownLevels.find(levels -> levels.findByLocalizedLevelName(name));
         if (level != null) {
             return level.levelObject;
         }
@@ -529,8 +537,6 @@ public class Level implements java.io.Serializable {
     // were final, the following KnownLevel implementation can be removed.
     // Future API change should take this into consideration.
     static final class KnownLevel {
-        private static Map<String, List<KnownLevel>> nameToLevels = new HashMap<>();
-        private static Map<Integer, List<KnownLevel>> intToLevels = new HashMap<>();
         final Level levelObject;     // instance of Level class or Level subclass
         final Level mirroredLevel;   // mirror of the custom Level
         KnownLevel(Level l) {
@@ -542,8 +548,32 @@ public class Level implements java.io.Serializable {
                 this.mirroredLevel = new Level(l.name, l.value, l.resourceBundleName, false);
             }
         }
+    }
 
-        static synchronized void add(Level l) {
+    /**
+     * The levels an app made, or the VM's: the standard ones and those of shared code. The lock is
+     * held while an app's resource bundle is loaded.
+     */
+    private static final class KnownLevels {
+        static final PerApp<KnownLevels> OF_APP = new PerApp<KnownLevels>() {
+            @Override protected KnownLevels make() {
+                return new KnownLevels();
+            }
+
+            @Override protected void close(KnownLevels levels) {}
+        };
+
+        private final Map<String, List<KnownLevel>> nameToLevels = new HashMap<>();
+        private final Map<Integer, List<KnownLevel>> intToLevels = new HashMap<>();
+
+        /** What find returns for the VM's levels, else for the app's. */
+        static KnownLevel find(Function<KnownLevels, KnownLevel> find) {
+            KnownLevels ofVm = OF_APP.getForVm(), ofApp = OF_APP.get();
+            KnownLevel level = find.apply(ofVm);
+            return level != null || ofApp == ofVm ? level : find.apply(ofApp);
+        }
+
+        synchronized void add(Level l) {
             // the mirroredLevel object is always added to the list
             // before the custom Level instance
             KnownLevel o = new KnownLevel(l);
@@ -563,7 +593,7 @@ public class Level implements java.io.Serializable {
         }
 
         // Returns a KnownLevel with the given non-localized name.
-        static synchronized KnownLevel findByName(String name) {
+        synchronized KnownLevel findByName(String name) {
             List<KnownLevel> list = nameToLevels.get(name);
             if (list != null) {
                 return list.get(0);
@@ -572,7 +602,7 @@ public class Level implements java.io.Serializable {
         }
 
         // Returns a KnownLevel with the given value.
-        static synchronized KnownLevel findByValue(int value) {
+        synchronized KnownLevel findByValue(int value) {
             List<KnownLevel> list = intToLevels.get(value);
             if (list != null) {
                 return list.get(0);
@@ -585,7 +615,7 @@ public class Level implements java.io.Serializable {
         // from the resourceBundle associated with the Level object).
         // This method does not call Level.getLocalizedName() that may
         // be overridden in a subclass implementation
-        static synchronized KnownLevel findByLocalizedLevelName(String name) {
+        synchronized KnownLevel findByLocalizedLevelName(String name) {
             for (List<KnownLevel> levels : nameToLevels.values()) {
                 for (KnownLevel l : levels) {
                     String lname = l.levelObject.getLocalizedLevelName();
@@ -597,7 +627,7 @@ public class Level implements java.io.Serializable {
             return null;
         }
 
-        static synchronized KnownLevel matches(Level l) {
+        synchronized KnownLevel matches(Level l) {
             List<KnownLevel> list = nameToLevels.get(l.name);
             if (list != null) {
                 for (KnownLevel level : list) {
@@ -616,5 +646,4 @@ public class Level implements java.io.Serializable {
             return null;
         }
     }
-
 }

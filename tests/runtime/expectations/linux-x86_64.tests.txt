@@ -635,4 +635,10 @@ dine-0037-app-pools
 dine-0038-app-channels
 dine-0039-pools-one-app
 dine-0040-cached-overflow
+dine-0041-app-statics
+dine-0042-app-statics-one-app
+dine-0043-app-services
+dine-0044-app-info
+dine-0045-serial-waiter
+dine-0046-app-logging
 dine-0047-daemons-at-exit

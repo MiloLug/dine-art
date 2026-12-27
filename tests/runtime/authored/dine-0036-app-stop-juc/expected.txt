@@ -16,8 +16,6 @@ OwnerReleases: 201 of 201
 SignalWins: 0 wrong
 Handover: 0 stuck
 PoolStarting: 0 stay
-CachedDeath: 0 threads
-CachedDeath: InitsJuc$Derived: static final long serialVersionUID = 8L;
 OpenWithTimed: 1 after the deadline
 TradeLocks: 2 after the deadline
 LockInShared: 1 after the deadline

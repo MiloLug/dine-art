@@ -147,7 +147,12 @@ jfieldID WellKnownClasses::java_lang_ThreadGroup_mainThreadGroup;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_name;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_parent;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_systemThreadGroup;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_dataDirectory;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_ended;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_packageName;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_primitives;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_statics;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_targetSdkVersion;
 jfieldID WellKnownClasses::java_lang_Throwable_cause;
 jfieldID WellKnownClasses::java_lang_Throwable_detailMessage;
 jfieldID WellKnownClasses::java_lang_Throwable_stackTrace;
@@ -413,8 +418,18 @@ void WellKnownClasses::Init(JNIEnv* env) {
   java_lang_ThreadGroup_systemThreadGroup = CacheField(env, java_lang_ThreadGroup, true, "systemThreadGroup", "Ljava/lang/ThreadGroup;");
   ScopedLocalRef<jclass> java_lang_ref_CleanupDomain(
       env, env->FindClass("java/lang/ref/CleanupDomain"));
+  java_lang_ref_CleanupDomain_dataDirectory =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "dataDirectory", "Ljava/lang/String;");
+  java_lang_ref_CleanupDomain_packageName =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "packageName", "Ljava/lang/String;");
+  java_lang_ref_CleanupDomain_targetSdkVersion =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "targetSdkVersion", "I");
   java_lang_ref_CleanupDomain_ended =
       CacheField(env, java_lang_ref_CleanupDomain.get(), false, "ended", "Z");
+  java_lang_ref_CleanupDomain_primitives =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "primitives", "[J");
+  java_lang_ref_CleanupDomain_statics =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), false, "statics", "[Ljava/lang/Object;");
   java_lang_Throwable_cause = CacheField(env, java_lang_Throwable, false, "cause", "Ljava/lang/Throwable;");
   java_lang_Throwable_detailMessage = CacheField(env, java_lang_Throwable, false, "detailMessage", "Ljava/lang/String;");
   java_lang_Throwable_stackTrace = CacheField(env, java_lang_Throwable, false, "stackTrace", "[Ljava/lang/StackTraceElement;");
@@ -569,7 +584,12 @@ void WellKnownClasses::Clear() {
   java_lang_ThreadGroup_name = nullptr;
   java_lang_ThreadGroup_parent = nullptr;
   java_lang_ThreadGroup_systemThreadGroup = nullptr;
+  java_lang_ref_CleanupDomain_dataDirectory = nullptr;
   java_lang_ref_CleanupDomain_ended = nullptr;
+  java_lang_ref_CleanupDomain_packageName = nullptr;
+  java_lang_ref_CleanupDomain_primitives = nullptr;
+  java_lang_ref_CleanupDomain_statics = nullptr;
+  java_lang_ref_CleanupDomain_targetSdkVersion = nullptr;
   java_lang_Throwable_cause = nullptr;
   java_lang_Throwable_detailMessage = nullptr;
   java_lang_Throwable_stackTrace = nullptr;

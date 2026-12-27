@@ -21,6 +21,7 @@
 
 #include <android-base/logging.h>
 
+#include "app_static.h"
 #include "class_linker-inl.h"
 #include "dex/dex_file-inl.h"
 #include "dex/primitive.h"
@@ -58,10 +59,17 @@ inline MemberOffset ArtField::GetOffsetDuringLinking() {
   return MemberOffset(offset_);
 }
 
+inline uint32_t ArtField::GetDeclaredAccessFlags() {
+  return IsAppStatic() ? app_static::DeclaredFlags(GetAccessFlags()) : GetAccessFlags();
+}
+
 inline uint32_t ArtField::Get32(ObjPtr<mirror::Object> object) {
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return app_static::GetPrimitive(this);
+    }
     return object->GetField32Volatile(GetOffset());
   }
   return object->GetField32(GetOffset());
@@ -72,6 +80,9 @@ inline void ArtField::Set32(ObjPtr<mirror::Object> object, uint32_t new_value) {
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return app_static::SetPrimitive(this, new_value);
+    }
     object->SetField32Volatile<kTransactionActive>(GetOffset(), new_value);
   } else {
     object->SetField32<kTransactionActive>(GetOffset(), new_value);
@@ -82,6 +93,9 @@ inline uint64_t ArtField::Get64(ObjPtr<mirror::Object> object) {
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return app_static::GetPrimitive(this);
+    }
     return object->GetField64Volatile(GetOffset());
   }
   return object->GetField64(GetOffset());
@@ -92,6 +106,9 @@ inline void ArtField::Set64(ObjPtr<mirror::Object> object, uint64_t new_value) {
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return app_static::SetPrimitive(this, new_value);
+    }
     object->SetField64Volatile<kTransactionActive>(GetOffset(), new_value);
   } else {
     object->SetField64<kTransactionActive>(GetOffset(), new_value);
@@ -103,6 +120,9 @@ inline ObjPtr<MirrorType> ArtField::GetObj(ObjPtr<mirror::Object> object) {
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return ObjPtr<MirrorType>::DownCast(app_static::GetObject(this));
+    }
     return object->GetFieldObjectVolatile<MirrorType>(GetOffset());
   }
   return object->GetFieldObject<MirrorType>(GetOffset());
@@ -113,6 +133,9 @@ inline void ArtField::SetObj(ObjPtr<mirror::Object> object, ObjPtr<mirror::Objec
   DCHECK(object != nullptr) << PrettyField();
   DCHECK(!IsStatic() || (object == GetDeclaringClass()) || !Runtime::Current()->IsStarted());
   if (UNLIKELY(IsVolatile())) {
+    if (UNLIKELY(IsAppStatic())) {
+      return app_static::SetObject(this, new_value);
+    }
     object->SetFieldObjectVolatile<kTransactionActive>(GetOffset(), new_value);
   } else {
     object->SetFieldObject<kTransactionActive>(GetOffset(), new_value);
@@ -124,6 +147,9 @@ inline void ArtField::SetObj(ObjPtr<mirror::Object> object, ObjPtr<mirror::Objec
   DCHECK((object) != nullptr) << PrettyField(); \
   DCHECK(!IsStatic() || ((object) == GetDeclaringClass()) || !Runtime::Current()->IsStarted()); \
   if (UNLIKELY(IsVolatile())) { \
+    if (UNLIKELY(IsAppStatic())) { \
+      return app_static::GetPrimitive(this); \
+    } \
     return (object)->GetField ## type ## Volatile(GetOffset()); \
   } \
   return (object)->GetField ## type(GetOffset());
@@ -132,6 +158,9 @@ inline void ArtField::SetObj(ObjPtr<mirror::Object> object, ObjPtr<mirror::Objec
   DCHECK((object) != nullptr) << PrettyField(); \
   DCHECK(!IsStatic() || ((object) == GetDeclaringClass()) || !Runtime::Current()->IsStarted()); \
   if (UNLIKELY(IsVolatile())) { \
+    if (UNLIKELY(IsAppStatic())) { \
+      return app_static::SetPrimitive(this, value); \
+    } \
     (object)->SetField ## type ## Volatile<kTransactionActive>(GetOffset(), value); \
   } else { \
     (object)->SetField ## type<kTransactionActive>(GetOffset(), value); \

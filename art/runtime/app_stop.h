@@ -138,6 +138,7 @@ class ScopedSharedInitializer {
     }
   }
   void Begin();
+  bool HasBegun() const { return begun_; }
 
  private:
   void End() REQUIRES_SHARED(Locks::mutator_lock_);

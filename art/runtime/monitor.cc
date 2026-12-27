@@ -20,6 +20,7 @@
 
 #include "android-base/stringprintf.h"
 
+#include "app_info.h"
 #include "art_method-inl.h"
 #include "base/logging.h"  // For VLOG.
 #include "base/mutex.h"
@@ -1495,7 +1496,8 @@ void Monitor::VisitLocks(StackVisitor* stack_visitor,
   verifier::MethodVerifier::FindLocksAtDexPc(m,
                                              dex_pc,
                                              &monitor_enter_dex_pcs,
-                                             Runtime::Current()->GetTargetSdkVersion());
+                                             app_info::TargetSdkVersionFor(
+                                                 m->GetDeclaringClass(), stack_visitor->GetThread()));
   for (verifier::MethodVerifier::DexLockInfo& dex_lock_info : monitor_enter_dex_pcs) {
     // As a debug check, check that dex PC corresponds to a monitor-enter.
     if (kIsDebugBuild) {

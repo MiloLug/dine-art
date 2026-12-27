@@ -29,6 +29,8 @@ package java.util.prefs;
 import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.security.AccessController;
 import java.security.Permission;
 import java.security.PrivilegedAction;
@@ -224,8 +226,34 @@ import java.lang.Double;
  */
 public abstract class Preferences {
 
-    // Android-changed: Not final for testing.
-    private static PreferencesFactory factory = findPreferencesFactory();
+    /** An app's factory. */
+    private static final class Factory {
+        static final PerApp<Factory> OF_APP = new PerApp<Factory>() {
+            @Override protected Factory make() {
+                return new Factory();
+            }
+
+            @Override protected void close(Factory factory) {}
+        };
+
+        private PreferencesFactory factory;
+
+        synchronized PreferencesFactory get() {
+            if (factory == null)
+                factory = findPreferencesFactory();
+            return factory;
+        }
+
+        synchronized PreferencesFactory set(PreferencesFactory newFactory) {
+            PreferencesFactory previous = get();
+            factory = newFactory;
+            return previous;
+        }
+    }
+
+    static {
+        Factory.OF_APP.getForVm().get();
+    }
 
     // Android-changed: Custom implementation of findPreferencesFactory.
     private static PreferencesFactory findPreferencesFactory() {
@@ -235,7 +263,8 @@ public abstract class Preferences {
             return result;
         }
         // Then use ServiceLoader for META-INF/services/...
-        for (PreferencesFactory impl : ServiceLoader.load(PreferencesFactory.class)) {
+        for (PreferencesFactory impl : ServiceLoader.load(PreferencesFactory.class,
+                CleanupDomain.classLoaderOr(Thread.currentThread().getContextClassLoader()))) {
             return impl;
         }
         // Finally return a default...
@@ -247,9 +276,7 @@ public abstract class Preferences {
      */
     // Android-changed: Allow this to be set for testing.
     public static PreferencesFactory setPreferencesFactory(PreferencesFactory pf) {
-        PreferencesFactory previous = factory;
-        factory = pf;
-        return previous;
+        return Factory.OF_APP.get().set(pf);
     }
 
     /**
@@ -409,7 +436,7 @@ public abstract class Preferences {
         if (security != null)
             security.checkPermission(prefsPerm);
 
-        return factory.userRoot();
+        return Factory.OF_APP.get().get().userRoot();
     }
 
     /**
@@ -430,7 +457,7 @@ public abstract class Preferences {
         if (security != null)
             security.checkPermission(prefsPerm);
 
-        return factory.systemRoot();
+        return Factory.OF_APP.get().get().systemRoot();
     }
 
     /**

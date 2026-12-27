@@ -82,6 +82,7 @@ non_openjdk_javadoc_files := \
   luni/src/main/java/java/lang/FindBugsSuppressWarnings.java \
   libart/src/main/java/java/lang/VMClassLoader.java \
   luni/src/main/java/java/lang/ShutdownHooks.java \
+  luni/src/main/java/java/lang/ref/AppStatic.java \
   luni/src/main/java/java/lang/ref/CleanupDomain.java \
   luni/src/main/java/java/lang/ref/CleanupWorker.java \
   luni/src/main/java/java/lang/ref/FinalizerReference.java \

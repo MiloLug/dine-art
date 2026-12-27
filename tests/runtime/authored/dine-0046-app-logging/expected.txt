@@ -1,0 +1,27 @@
+shared code logs to the VM's 1: true
+a: [a got x: info of a, a got x: fine of a, a got global: global of a, a got java.util.prefs: prefs of a, a got x: info of a, a got x: fine of a, a got global: global of a, a got java.util.prefs: prefs of a]
+b: [b got x: info of b, b got global: global of b, b got java.util.prefs: prefs of b]
+the VM: shared: shared for a, shared: shared for b, shared: shared for a, shared: from shared code, java.util.prefs: prefs of the VM
+global: true, true
+levels: a LOUD=12345, b unknown, the VM unknown
+ a number: a 7=7, its own true, not b's true, the VM's true
+ INFO is the same: true
+configured: [no manager while it is made: true, Apps$Manager, x FINER, the configured handler got x: finer, the configured handler got y: a warning, the configured handler got global: severe]
+a's exit: exit(1) on "exits"
+a: [a got x: info of a, a got x: fine of a, a got global: global of a, a got java.util.prefs: prefs of a, a got x: info of a, a got x: fine of a, a got global: global of a, a got java.util.prefs: prefs of a, a closed]
+b: [b got x: info of b, b got global: global of b, b got java.util.prefs: prefs of b, b got later: b goes on]
+the VM: shared: shared for a, shared: shared for b, shared: shared for a, shared: from shared code, java.util.prefs: prefs of the VM
+a log file, the app exits: [log0.lck], another app's [log1.lck]
+  [log0, log0.lck, log1, log1.lck]
+  its exit: exit(0) on "exits"
+  its exit: exit(0) on "exits"
+  then [log0, log1]
+a log file, the app is stopped: [log0.lck], another app's [log1.lck]
+  [log0, log0.lck, log1, log1.lck]
+  then [log0, log0.lck, log1, log1.lck]
+a log file, the app after that: [log0.lck], another app's [log1.lck]
+  [log0, log0.lck, log1, log1.lck]
+  then [log0, log0.lck, log1, log1.lck]
+an ended run is let go: true
+uncaught: 0
+monitors that nobody will release: 0

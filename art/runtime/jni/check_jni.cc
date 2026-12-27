@@ -4059,8 +4059,8 @@ class CheckJII {
     sc.CheckNonHeap(reinterpret_cast<JavaVMExt*>(vm), true, "v", args);
     JniValueType result;
     result.i = BaseVm(vm)->DestroyJavaVM(vm);
-    // Use null to signal that the JavaVM isn't valid anymore. DestroyJavaVM deletes the runtime,
-    // which will delete the JavaVMExt.
+    // Use null to signal that the JavaVM isn't valid anymore. DestroyJavaVM can delete the
+    // runtime, which deletes the JavaVMExt.
     sc.CheckNonHeap(nullptr, false, "i", &result);
     return result.i;
   }

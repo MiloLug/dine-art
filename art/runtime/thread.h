@@ -1000,6 +1000,10 @@ class Thread {
   // run's ThreadDeath, which stays set (app_stop.h).
   void MarkAsStopping() REQUIRES_SHARED(Locks::mutator_lock_);
 
+  // The CleanupDomain of the run of an app that this thread, the caller or a suspended one, belongs to;
+  // null for none, and while the thread starts, attaches or ends.
+  ObjPtr<mirror::Object> GetRunDomain() REQUIRES_SHARED(Locks::mutator_lock_);
+
   StopState* GetStopState() {
     return &stop_state_;
   }

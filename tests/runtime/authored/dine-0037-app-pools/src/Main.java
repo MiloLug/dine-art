@@ -125,11 +125,10 @@ public class Main extends Embedder {
     static void parallelism() throws Exception {
         for (String value : new String[] {"0", "1"}) {
             Run a = run("Tasks"), b = new Run("b");
-            System.setProperty(PARALLELISM, value);
+            call(a, () -> System.setProperty(PARALLELISM, value));
+            call(b, () -> System.setProperty(PARALLELISM, "4"));
             call(a, ForkJoinPool::commonPool);
-            System.setProperty(PARALLELISM, "4");
             call(b, ForkJoinPool::commonPool);
-            System.clearProperty(PARALLELISM);
             for (Run run : new Run[] {a, b}) {
                 CompletableFuture<Thread> thread = new CompletableFuture<>();
                 call(run, () -> {
@@ -280,7 +279,9 @@ public class Main extends Embedder {
                 a.start();
                 if (name.equals("LeavesSelector"))
                     a.ready(1).stop().domain.closeServices();
-                if (!await(10, () -> lock.user != null && lock.user.getState() == Thread.State.WAITING))
+                boolean stopped = name.equals("LeavesSelector");
+                if (!await(10, () -> lock.user != null && (lock.user.getState() == Thread.State.WAITING
+                        || stopped && !lock.hasOwner() && !lock.user.isAlive())))
                     System.out.println(name + ": ISN'T WAITING");
                 interrupt0.invoke(lock.user); // interrupt() would run the app's code here
                 lock.release();

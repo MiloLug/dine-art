@@ -18,6 +18,7 @@
 
 #include <nativehelper/scoped_local_ref.h>
 
+#include "app_info.h"
 #include "art_field-inl.h"
 #include "art_method-inl.h"
 #include "base/dumpable.h"
@@ -234,7 +235,7 @@ void MemberSignature::LogAccessToEventLog(uint32_t sampled_value,
     return;
   }
   JNIEnvExt* env = Thread::Current()->GetJniEnv();
-  const std::string& package_name = Runtime::Current()->GetProcessPackageName();
+  const std::string package_name = app_info::PackageName();
   ScopedLocalRef<jstring> package_str(env, env->NewStringUTF(package_name.c_str()));
   if (env->ExceptionCheck()) {
     env->ExceptionClear();
@@ -444,7 +445,7 @@ bool ShouldDenyAccessToMemberImpl(T* member, ApiList api_list, AccessMethod acce
 
   const bool deny_access =
       (policy == EnforcementPolicy::kEnabled) &&
-      IsSdkVersionSetAndMoreThan(runtime->GetTargetSdkVersion(),
+      IsSdkVersionSetAndMoreThan(app_info::TargetSdkVersion(),
                                  api_list.GetMaxAllowedSdkVersion());
 
   MemberSignature member_signature(member);

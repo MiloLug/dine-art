@@ -28,6 +28,8 @@ package java.sql;
 
 import dalvik.system.VMStack;
 
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.util.Iterator;
 import java.util.ServiceLoader;
 import java.security.AccessController;
@@ -84,13 +86,52 @@ import sun.reflect.CallerSensitive;
 public class DriverManager {
 
 
-    // List of registered JDBC drivers
-    private final static CopyOnWriteArrayList<DriverInfo> registeredDrivers = new CopyOnWriteArrayList<DriverInfo>();
-    private static volatile int loginTimeout = 0;
-    private static volatile java.io.PrintWriter logWriter = null;
-    private static volatile java.io.PrintStream logStream = null;
-    // Used in println() to synchronize logWriter
-    private final static  Object logSync = new Object();
+    /** An app's drivers and defaults. */
+    private static final class Drivers {
+        static final PerApp<Drivers> OF_APP = new PerApp<Drivers>() {
+            @Override protected Drivers make() {
+                return new Drivers();
+            }
+
+            @Override protected void close(Drivers drivers) {}
+        };
+
+        // List of registered JDBC drivers
+        final CopyOnWriteArrayList<DriverInfo> registered = new CopyOnWriteArrayList<DriverInfo>();
+        volatile int loginTimeout = 0;
+        volatile java.io.PrintWriter logWriter = null;
+        volatile java.io.PrintStream logStream = null;
+        // Used in println() to synchronize logWriter
+        final Object logSync = new Object();
+
+        // Never taken by registerDriver: another thread can be in the initializer of a driver, which
+        // calls that, while the thread with this lock waits for the driver's class.
+        private final Object loadLock = new Object();
+        private boolean loading;
+        private volatile boolean loaded;
+
+        static Drivers loaded() {
+            Drivers drivers = OF_APP.get();
+            drivers.load();
+            return drivers;
+        }
+
+        void load() {
+            if (loaded)
+                return;
+            synchronized (loadLock) {
+                if (loading) // by this thread, or done
+                    return;
+                loading = true;
+                try {
+                    loadInitialDrivers();
+                    println("JDBC DriverManager initialized");
+                } finally {
+                    loaded = true;
+                }
+            }
+        }
+    }
 
     /* Prevent the DriverManager class from being instantiated. */
     private DriverManager(){}
@@ -101,8 +142,7 @@ public class DriverManager {
      * jdbc.properties and then use the {@code ServiceLoader} mechanism
      */
     static {
-        loadInitialDrivers();
-        println("JDBC DriverManager initialized");
+        Drivers.OF_APP.getForVm().load();
     }
 
     /**
@@ -126,7 +166,7 @@ public class DriverManager {
      * @since 1.2
      */
     public static java.io.PrintWriter getLogWriter() {
-            return logWriter;
+            return Drivers.OF_APP.get().logWriter;
     }
 
     /**
@@ -165,8 +205,9 @@ public class DriverManager {
         if (sec != null) {
             sec.checkPermission(SET_LOG_PERMISSION);
         }
-            logStream = null;
-            logWriter = out;
+            Drivers drivers = Drivers.OF_APP.get();
+            drivers.logStream = null;
+            drivers.logWriter = out;
     }
 
 
@@ -258,7 +299,7 @@ public class DriverManager {
 
         // Walk through the loaded registeredDrivers attempting to locate someone
         // who understands the given URL.
-        for (DriverInfo aDriver : registeredDrivers) {
+        for (DriverInfo aDriver : Drivers.loaded().registered) {
             // If the caller does not have permission to load the driver then
             // skip it.
             if(isDriverAllowed(aDriver.driver, callerClassLoader)) {
@@ -293,12 +334,12 @@ public class DriverManager {
      *               <code>DriverManager</code>
      * @exception SQLException if a database access error occurs
      */
-    public static synchronized void registerDriver(java.sql.Driver driver)
+    public static void registerDriver(java.sql.Driver driver)
         throws SQLException {
 
         /* Register the driver if it has not already been added to our list */
         if(driver != null) {
-            registeredDrivers.addIfAbsent(new DriverInfo(driver));
+            Drivers.OF_APP.get().registered.addIfAbsent(new DriverInfo(driver));
         } else {
             // This is for compatibility with the original DriverManager
             throw new NullPointerException();
@@ -316,7 +357,7 @@ public class DriverManager {
      * @exception SQLException if a database access error occurs
      */
     @CallerSensitive
-    public static synchronized void deregisterDriver(Driver driver)
+    public static void deregisterDriver(Driver driver)
         throws SQLException {
         if (driver == null) {
             return;
@@ -325,6 +366,7 @@ public class DriverManager {
         println("DriverManager.deregisterDriver: " + driver);
 
         DriverInfo aDriver = new DriverInfo(driver);
+        CopyOnWriteArrayList<DriverInfo> registeredDrivers = Drivers.OF_APP.get().registered;
         if(registeredDrivers.contains(aDriver)) {
             if (isDriverAllowed(driver, VMStack.getCallingClassLoader())) {
                  registeredDrivers.remove(aDriver);
@@ -354,7 +396,7 @@ public class DriverManager {
         ClassLoader callerClassLoader = VMStack.getCallingClassLoader();
 
         // Walk through the loaded registeredDrivers.
-        for(DriverInfo aDriver : registeredDrivers) {
+        for(DriverInfo aDriver : Drivers.loaded().registered) {
             // If the caller does not have permission to load the driver then
             // skip it.
             if(isDriverAllowed(aDriver.driver, callerClassLoader)) {
@@ -375,7 +417,7 @@ public class DriverManager {
      * @see #getLoginTimeout
      */
     public static void setLoginTimeout(int seconds) {
-        loginTimeout = seconds;
+        Drivers.OF_APP.get().loginTimeout = seconds;
     }
 
     /**
@@ -386,7 +428,7 @@ public class DriverManager {
      * @see #setLoginTimeout
      */
     public static int getLoginTimeout() {
-        return (loginTimeout);
+        return (Drivers.OF_APP.get().loginTimeout);
     }
 
     /**
@@ -416,11 +458,12 @@ public class DriverManager {
             sec.checkPermission(SET_LOG_PERMISSION);
         }
 
-        logStream = out;
+        Drivers drivers = Drivers.OF_APP.get();
+        drivers.logStream = out;
         if ( out != null )
-            logWriter = new java.io.PrintWriter(out);
+            drivers.logWriter = new java.io.PrintWriter(out);
         else
-            logWriter = null;
+            drivers.logWriter = null;
     }
 
     /**
@@ -433,7 +476,7 @@ public class DriverManager {
      */
     @Deprecated // Android-added, also changed deprecation comment to include a reason.
     public static java.io.PrintStream getLogStream() {
-        return logStream;
+        return Drivers.OF_APP.get().logStream;
     }
 
     /**
@@ -442,7 +485,9 @@ public class DriverManager {
      * @param message a log or tracing message
      */
     public static void println(String message) {
-        synchronized (logSync) {
+        Drivers drivers = Drivers.OF_APP.get();
+        synchronized (drivers.logSync) {
+            java.io.PrintWriter logWriter = drivers.logWriter;
             if (logWriter != null) {
                 logWriter.println(message);
 
@@ -489,7 +534,8 @@ public class DriverManager {
         AccessController.doPrivileged(new PrivilegedAction<Void>() {
             public Void run() {
 
-                ServiceLoader<Driver> loadedDrivers = ServiceLoader.load(Driver.class);
+                ServiceLoader<Driver> loadedDrivers = ServiceLoader.load(Driver.class,
+                        CleanupDomain.classLoaderOr(Thread.currentThread().getContextClassLoader()));
                 Iterator driversIterator = loadedDrivers.iterator();
 
                 /* Load these drivers, so that they can be instantiated.
@@ -526,7 +572,7 @@ public class DriverManager {
             try {
                 println("DriverManager.Initialize: loading " + aDriver);
                 Class.forName(aDriver, true,
-                        ClassLoader.getSystemClassLoader());
+                        CleanupDomain.classLoaderOr(ClassLoader.getSystemClassLoader()));
             } catch (Exception ex) {
                 println("DriverManager.Initialize: load failed: " + ex);
             }
@@ -543,11 +589,8 @@ public class DriverManager {
          * classloader, so that the JDBC driver class outside rt.jar
          * can be loaded from here.
          */
-        synchronized (DriverManager.class) {
-            // synchronize loading of the correct classloader.
-            if (callerCL == null) {
-                callerCL = Thread.currentThread().getContextClassLoader();
-            }
+        if (callerCL == null) {
+            callerCL = CleanupDomain.classLoaderOr(Thread.currentThread().getContextClassLoader());
         }
 
         if(url == null) {
@@ -560,7 +603,7 @@ public class DriverManager {
         // Remember the first exception that gets raised so we can reraise it.
         SQLException reason = null;
 
-        for(DriverInfo aDriver : registeredDrivers) {
+        for(DriverInfo aDriver : Drivers.loaded().registered) {
             // If the caller does not have permission to load the driver then
             // skip it.
             if(isDriverAllowed(aDriver.driver, callerCL)) {

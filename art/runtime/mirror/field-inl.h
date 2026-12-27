@@ -88,7 +88,7 @@ inline ObjPtr<mirror::Field> Field::CreateFromArtField(Thread* self,
   }
   ret->SetType<kTransactionActive>(type.Get());
   ret->SetDeclaringClass<kTransactionActive>(field->GetDeclaringClass());
-  ret->SetAccessFlags<kTransactionActive>(field->GetAccessFlags());
+  ret->SetAccessFlags<kTransactionActive>(field->GetDeclaredAccessFlags());
   ret->SetDexFieldIndex<kTransactionActive>(dex_field_index);
   ret->SetOffset<kTransactionActive>(field->GetOffset().Int32Value());
   return ret.Get();

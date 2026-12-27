@@ -33,6 +33,9 @@
 
 #include "android-base/stringprintf.h"
 
+#include "app_info.h"
+#include "app_static.h"
+#include "app_stop.h"
 #include "art_field-inl.h"
 #include "art_method-inl.h"
 #include "base/arena_allocator.h"
@@ -4704,7 +4707,7 @@ verifier::FailureKind ClassLinker::PerformClassVerification(Thread* self,
                                               runtime->GetCompilerCallbacks(),
                                               runtime->IsAotCompiler(),
                                               log_level,
-                                              Runtime::Current()->GetTargetSdkVersion(),
+                                              app_info::TargetSdkVersionFor(klass.Get(), self),
                                               error_msg);
 }
 
@@ -5383,6 +5386,9 @@ bool ClassLinker::InitializeClass(Thread* self, Handle<mirror::Class> klass,
 
 
   if (!self->IsExceptionPending()) {
+    if (shared_initializer.HasBegun()) {
+      app_static::MarkFields(klass.Get());
+    }
     ArtMethod* clinit = klass->FindClassInitializer(image_pointer_size_);
     if (clinit != nullptr) {
       CHECK(can_init_statics);

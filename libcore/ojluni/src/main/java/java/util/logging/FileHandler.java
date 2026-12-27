@@ -35,6 +35,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.PerApp;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.FileAlreadyExistsException;
@@ -45,8 +46,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Simple file logging <tt>Handler</tt>.
@@ -158,7 +158,32 @@ public class FileHandler extends StreamHandler {
     private FileChannel lockFileChannel;
     private File files[];
     private static final int MAX_LOCKS = 100;
-    private static final Set<String> locks = new HashSet<>();
+
+    /** The lock files an app has open, by name. */
+    private static final class Locks extends ConcurrentHashMap<String, FileChannel> {
+        static final PerApp<Locks> OF_APP = new PerApp<Locks>() {
+            @Override protected Locks make() {
+                return new Locks();
+            }
+
+            // Without the map's lock, which a left-over thread can hold. An open lock would keep the
+            // app's next run from the file.
+            @Override protected void close(Locks locks) {
+                locks.closed = true;
+                for (FileChannel channel : locks.values()) {
+                    try {
+                        channel.close();
+                    } catch (IOException e) {
+                        // nobody to tell
+                    }
+                }
+            }
+        };
+
+        volatile boolean closed;
+    }
+
+    private final Locks locks = Locks.OF_APP.get();
 
     /**
      * A metered stream is a subclass of OutputStream that
@@ -445,7 +470,7 @@ public class FileHandler extends StreamHandler {
             // between processes (and not within a process), we first check
             // if we ourself already have the file locked.
             synchronized(locks) {
-                if (locks.contains(lockFileName)) {
+                if (locks.containsKey(lockFileName)) {
                     // We already own this lock, for a different FileHandler
                     // object.  Try again.
                     continue;
@@ -518,7 +543,9 @@ public class FileHandler extends StreamHandler {
                 }
                 if (available) {
                     // We got the lock.  Remember it.
-                    locks.add(lockFileName);
+                    locks.put(lockFileName, lockFileChannel);
+                    if (locks.closed)
+                        lockFileChannel.close();
                     break;
                 }
 

@@ -95,8 +95,13 @@ public class Main {
 
         PackageLoader loader = new PackageLoader();
         a.call(() -> makeOwned(loader));
-        await(() -> System.getProperty("owned.finalized") != null);
-        System.out.println(" of a package that doesn't run: finalized in " + System.getProperty("owned.finalized"));
+        String[] in = new String[1]; // the properties are a's own
+        for (int i = 0; i < 400 && in[0] == null; i++) {
+            collect();
+            a.call(() -> in[0] = System.getProperty("owned.finalized"));
+            Thread.sleep(50);
+        }
+        System.out.println(" of a package that doesn't run: finalized in " + in[0]);
 
         // a's cleanup thread is idle now and would go on
         a.call(() -> Finalizable.kept = new Finalizable());

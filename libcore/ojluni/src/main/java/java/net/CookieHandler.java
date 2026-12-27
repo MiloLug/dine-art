@@ -28,6 +28,7 @@ package java.net;
 import java.util.Map;
 import java.util.List;
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import sun.security.util.SecurityConstants;
 
 /**
@@ -57,7 +58,7 @@ public abstract class CookieHandler {
      * @see setDefault(CookieHandler)
      * @see getDefault()
      */
-    private static CookieHandler cookieHandler;
+    @AppStatic private static CookieHandler cookieHandler;
 
     /**
      * Gets the system-wide cookie handler.

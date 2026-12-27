@@ -1616,7 +1616,7 @@ JDWP::JdwpError Dbg::OutputDeclaredFields(JDWP::RefTypeId class_id, bool with_ge
       static const char genericSignature[1] = "";
       expandBufAddUtf8String(pReply, genericSignature);
     }
-    expandBufAdd4BE(pReply, MangleAccessFlags(f->GetAccessFlags()));
+    expandBufAdd4BE(pReply, MangleAccessFlags(f->GetDeclaredAccessFlags()));
   }
   return JDWP::ERR_NONE;
 }

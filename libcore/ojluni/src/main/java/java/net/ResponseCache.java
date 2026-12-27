@@ -26,6 +26,7 @@
 package java.net;
 
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.util.Map;
 import java.util.List;
 import sun.security.util.SecurityConstants;
@@ -67,7 +68,7 @@ public abstract class ResponseCache {
      * @see #setDefault(ResponseCache)
      * @see #getDefault()
      */
-    private static ResponseCache theResponseCache;
+    @AppStatic private static ResponseCache theResponseCache;
 
     /**
      * Gets the system-wide response cache.

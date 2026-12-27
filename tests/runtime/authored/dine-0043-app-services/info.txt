@@ -1,0 +1,2 @@
+With -Xone-process each run of an app has its own JDBC drivers and preferences: it finds the ones in its own code, no
+app holds up another's, and its exit writes its preferences.

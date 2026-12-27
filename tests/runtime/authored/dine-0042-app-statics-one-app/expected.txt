@@ -1,0 +1,45 @@
+start values: true true true
+ from the dex file: 1 1 1
+set by BYTECODE: one value for all true
+set by REFLECTION: one value for all true
+set by TYPED_REFLECTION: one value for all true
+set by HANDLE: one value for all true
+set by JNI: one value for all true
+a Field from before the initializer: a true a's, bytecode true a's; the VM true a's
+ its modifiers: static
+modifiers: static; static volatile; private static volatile
+Locale: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ ICU's native default, one for all, stays the VM's: false
+Locale DISPLAY: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+Locale FORMAT: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale DISPLAY: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale FORMAT: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ true, a de_DE, b de_DE
+TimeZone: the VM Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
+ICU's TimeZone: the VM Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
+properties: the VM null, a null, b null, one that a made null
+ setProperties: b b false, a b false, the VM b false
+ temporary files where they belong: a true, b true, the VM's true
+java.net
+ cookies (set, set, again set): a of a, b of a, none of a, the VM as before false
+ proxies (set, set, again set): a of a, b of a, none of a, the VM as before false
+ responses (set, set, again set): a of a, b of a, none of a, the VM as before false
+ passwords (set, set, again set): a of a, b of a, none of a, the VM as before false
+ file names (set, set, again set): a of a true, b of a true, none of a true, the VM as before false
+ caches (set, set, again set): a false, b false, none false, the VM as before false
+ interaction (set, set, again set): a true, b true, none true, the VM as before false
+ redirects (set, set, again set): a false, b false, none false, the VM as before false
+ handlers (set, already set, again already set): a of a, b of a, none of a, the VM as before false
+ contents (set, already set, again already set): a the default, b the default, none the default, the VM as before true
+ sockets (set, already set, again already set): a of a, b of a, none of a, the VM as before false
+ server sockets (set, already set, again already set): a of a, b of a, none of a, the VM as before false
+ datagram sockets (set, already set, again already set): a of a, b of a, none of a, the VM as before false
+ cached jar files: a's its own false, kept true, the VM's false true
+a shared class's initializer on a's thread
+ the app's code in it: ja_JP, a
+ finds the VM's: true false a
+ after it: a zh_CN, the VM the same as before: false
+ what it sets is the VM's: set, a's set
+uncaught: 0
+monitors that nobody will release: 0

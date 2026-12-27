@@ -71,7 +71,7 @@ abstract class AsynchronousChannelGroupImpl
     private volatile boolean terminateInitiated;
 
     // the run of an app whose threads serve this group; null without -Xone-process
-    final CleanupDomain run = CleanupDomain.ONE_PROCESS ? Thread.currentCleanupDomain() : null;
+    final CleanupDomain run = CleanupDomain.current();
 
     AsynchronousChannelGroupImpl(AsynchronousChannelProvider provider,
                                  ThreadPool pool)

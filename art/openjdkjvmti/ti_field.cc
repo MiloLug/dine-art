@@ -159,7 +159,7 @@ jvmtiError FieldUtil::GetFieldModifiers(jvmtiEnv* env ATTRIBUTE_UNUSED,
   art::ScopedObjectAccess soa(art::Thread::Current());
   art::ArtField* art_field = art::jni::DecodeArtField(field);
   // Note: Keep this code in sync with Field.getModifiers.
-  uint32_t modifiers = art_field->GetAccessFlags() & 0xFFFF;
+  uint32_t modifiers = art_field->GetDeclaredAccessFlags() & 0xFFFF;
 
   *modifiers_ptr = modifiers;
   return ERR(NONE);

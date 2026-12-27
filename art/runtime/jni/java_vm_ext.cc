@@ -27,6 +27,7 @@
 
 #include "app_failure.h"
 #include "app_stop.h"
+#include "app_info.h"
 #include "art_method-inl.h"
 #include "base/dumpable.h"
 #include "base/mutex-inl.h"
@@ -1223,7 +1224,12 @@ bool JavaVMExt::LoadNativeLibrary(JNIEnv* env,
     JNI_OnLoadFn jni_on_load = reinterpret_cast<JNI_OnLoadFn>(sym);
     int version = (*jni_on_load)(this, nullptr);
 
-    if (IsSdkVersionSetAndAtMost(runtime_->GetTargetSdkVersion(), SdkVersion::kL)) {
+    uint32_t target_sdk_version;
+    {
+      ScopedObjectAccess soa(self);
+      target_sdk_version = app_info::TargetSdkVersion();
+    }
+    if (IsSdkVersionSetAndAtMost(target_sdk_version, SdkVersion::kL)) {
       // Make sure that sigchain owns SIGSEGV.
       EnsureFrontOfChain(SIGSEGV);
     }

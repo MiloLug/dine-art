@@ -27,6 +27,7 @@ package java.net;
 
 import java.io.InputStream;
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.security.Permission;
 import java.util.Date;
 
@@ -495,7 +496,7 @@ abstract public class HttpURLConnection extends URLConnection {
     /* static variables */
 
     /* do we automatically follow redirects? The default is true. */
-    private static boolean followRedirects = true;
+    @AppStatic private static boolean followRedirects = true;
 
     /**
      * If {@code true}, the protocol will automatically follow redirects.

@@ -1,0 +1,9 @@
+localDescs had one: false
+lookup: Main$ForLookup, true, 1
+reflectors had one: true
+getReflector: 2
+a class that fails: multiple serializable fields named i
+a class that fails: multiple serializable fields named i
+a lookup whose thread ends: java.lang.ThreadDeath
+a lookup whose thread ends: java.lang.NoClassDefFoundError
+16 threads found 8 descriptors of 8 classes

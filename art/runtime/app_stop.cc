@@ -9,6 +9,7 @@
 #include <memory>
 #include <unordered_map>
 
+#include "app_info.h"
 #include "art_method-inl.h"
 #include "base/mutex-inl.h"
 #include "base/time_utils.h"
@@ -237,7 +238,8 @@ class SharedObjectSearch {
   bool cut_short_ = false;
 };
 
-void CollectFrameMonitors(ShadowFrame* frame, std::vector<mirror::Object*>* monitors)
+void CollectFrameMonitors(Thread* thread, ShadowFrame* frame,
+                          std::vector<mirror::Object*>* monitors)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   ArtMethod* method = frame->GetMethod();
   if (method->IsNative() || method->IsProxyMethod() || method->GetCodeItem() == nullptr) {
@@ -251,7 +253,8 @@ void CollectFrameMonitors(ShadowFrame* frame, std::vector<mirror::Object*>* moni
   }
   std::vector<verifier::MethodVerifier::DexLockInfo> locks;
   verifier::MethodVerifier::FindLocksAtDexPc(
-      method, frame->GetDexPC(), &locks, Runtime::Current()->GetTargetSdkVersion());
+      method, frame->GetDexPC(), &locks,
+      app_info::TargetSdkVersionFor(method->GetDeclaringClass(), thread));
   for (const verifier::MethodVerifier::DexLockInfo& lock : locks) {
     if (lock.dex_registers.empty()) {
       LOG(ERROR) << "stop: a monitor without a register in " << method->PrettyMethod();
@@ -504,7 +507,7 @@ std::vector<uint32_t> UnmarkedThreads(Thread* self, void* tag) {
 void CollectMonitors(const StackVisitor* visitor, std::vector<mirror::Object*>* monitors) {
   ArtMethod* method = visitor->GetMethod();
   if (visitor->IsShadowFrame()) {
-    CollectFrameMonitors(visitor->GetCurrentShadowFrame(), monitors);
+    CollectFrameMonitors(visitor->GetThread(), visitor->GetCurrentShadowFrame(), monitors);
   } else if (method->IsNative() && method->IsSynchronized()) {
     monitors->push_back(visitor->GetCurrentHandleScope(sizeof(void*))->GetReference(0));
   }
@@ -563,7 +566,7 @@ void ReleaseMonitors(Thread* self, ShadowFrame* frame) NO_THREAD_SAFETY_ANALYSIS
     return;
   }
   std::vector<mirror::Object*> monitors;
-  CollectFrameMonitors(frame, &monitors);
+  CollectFrameMonitors(self, frame, &monitors);
   VariableSizedHandleScope scope(self);
   std::vector<Handle<mirror::Object>> handles;
   for (mirror::Object* object : monitors) {

@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+authored="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored"
+embedder="$authored/dine-0022-app-stop"
+hooks="$authored/dine-0033-app-exit"
+cp "$embedder"/src/{Embedder,Probe}.java "$hooks"/src/Hooks.java src/
+export USE_DESUGAR=false # leaves invoke-custom in
+./default-build "$@"
+(cd services && zip -q -r "../${TEST_NAME:?}-ex.jar" META-INF)
+${CXX:-c++} -std=c++17 -O2 -Wall -Werror -shared -fPIC \
+  -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -I"${DINE_ROOT}/dine-art/art/runtime" -I"${DINE_ROOT}/dine-art/libbase/include" -I"$embedder" -I"$hooks" \
+  -o libappservices.so "$embedder/embedder.cc" "$hooks/hooks.cc" "$hooks/cases.cc" \
+  -L"${DINE_LINUX_PREFIX:?}/lib/art" -lart -lbase

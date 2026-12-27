@@ -19,4 +19,10 @@ dine-0030-broken-dex
 dine-0031-stack-size
 dine-0032-own-kill
 dine-0036-app-stop-juc
+dine-0037-app-pools
 dine-0040-cached-overflow
+dine-0041-app-statics
+dine-0043-app-services
+dine-0044-app-info
+dine-0045-serial-waiter
+dine-0046-app-logging

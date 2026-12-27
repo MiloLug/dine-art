@@ -11,6 +11,8 @@
 package android.icu.util;
 
 import java.io.Serializable;
+import java.lang.ref.AppStatic;
+import java.lang.ref.CleanupDomain;
 import java.util.Date;
 import java.util.Locale;
 import java.util.MissingResourceException;
@@ -856,17 +858,12 @@ abstract public class TimeZone implements Serializable, Cloneable, Freezable<Tim
             // Without the synchronized here there is a possible deadlock between threads calling
             // this method and other threads calling methods on java.util.TimeZone. e.g.
             // java.util.TimeZone.setDefault() calls back into
-            // icu.util.TimeZone.clearCachedDefault() so always acquires them in order (1) then (2).
+            // icu.util.TimeZone.javaDefaultChanged() so always acquires them in order (1) then (2).
             synchronized (java.util.TimeZone.class) {
                 synchronized (TimeZone.class) {
                     result = defaultZone;
                     if (result == null) {
-                        if (TZ_IMPL == TIMEZONE_JDK) {
-                            result = new JavaTimeZone();
-                        } else {
-                            java.util.TimeZone temp = java.util.TimeZone.getDefault();
-                            result = getFrozenTimeZone(temp.getID());
-                        }
+                        result = fromJavaDefault();
                         defaultZone = result;
                     }
                 }
@@ -880,15 +877,21 @@ abstract public class TimeZone implements Serializable, Cloneable, Freezable<Tim
     // Android patch (http://b/28949992) start.
     // ICU TimeZone.setDefault() not supported on Android.
     /**
-     * Clears the cached default time zone.
-     * This causes {@link #getDefault()} to re-request the default time zone
-     * from {@link java.util.TimeZone}.
+     * java.util.TimeZone.setDefault has set javaDefault, which {@link #getDefault()} looks up when it
+     * is called next. With -Xone-process the VM's is looked up here: a run of an app that did it
+     * would keep the zone as its own and not see the VM's next change.
      * @hide unsupported on Android
      */
-    public static synchronized void clearCachedDefault() {
-        defaultZone = null;
+    public static synchronized void javaDefaultChanged(java.util.TimeZone javaDefault) {
+        boolean ofVm = CleanupDomain.ONE_PROCESS && CleanupDomain.current() == null;
+        defaultZone = ofVm && javaDefault != null ? fromJavaDefault() : null;
     }
     // Android patch (http://b/28949992) end.
+
+    private static TimeZone fromJavaDefault() {
+        return TZ_IMPL == TIMEZONE_JDK ? new JavaTimeZone()
+                : getFrozenTimeZone(java.util.TimeZone.getDefault().getID());
+    }
 
     /**
      * Sets the <code>TimeZone</code> that is
@@ -1226,7 +1229,7 @@ abstract public class TimeZone implements Serializable, Cloneable, Freezable<Tim
     /**
      * The default time zone, or null if not set.
      */
-    private static volatile TimeZone  defaultZone = null;
+    @AppStatic private static volatile TimeZone defaultZone = null; // a run of an app has its own
 
     /**
      * TimeZone implementation type

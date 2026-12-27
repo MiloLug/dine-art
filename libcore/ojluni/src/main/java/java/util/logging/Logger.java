@@ -327,7 +327,7 @@ public class Logger {
         // subclass installed as LogManager, in which case global.manager
         // would still be null, and global will be lazily initialized later on.
 
-        return global;
+        return LogManager.globalLogger();
     }
 
     /**
@@ -398,10 +398,10 @@ public class Logger {
                 : null;
     }
 
-    // This constructor is used only to create the global Logger.
+    // This constructor is used only to create the global Loggers.
     // It is needed to break a cyclic dependence between the LogManager
     // and Logger static initializers causing deadlocks.
-    private Logger(String name) {
+    Logger(String name) {
         // The manager field is not initialized here.
         this.name = name;
         this.isSystemLogger = true;

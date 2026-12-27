@@ -523,7 +523,7 @@ public class TimeZoneTest extends TestFmwk
         /*
          * {icu}TimeZone.setDefault() calls {java}TimeZone.setDefault().
          * On Android {java}TimeZone.setDefault() clears the cached ICU default timezone by calling
-         * {icu}TimeZone.clearCachedDefault().
+         * {icu}TimeZone.javaDefaultChanged().
          * Due to this, and some of the logic in {icu}TimeZone.getDefault(), it is not possible to
          * guarantee on Android that {icu}TimeZone.getDefault() returns something that is equal to
          * the object passed to setDefault().

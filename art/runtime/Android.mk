@@ -223,6 +223,8 @@ libart_defaults_SRCS     =  \
         art_field.cc \
         app_failure.cc \
         app_failure_check.cc \
+        app_info.cc \
+        app_static.cc \
         app_stop.cc \
         app_stop_check.cc \
         art_method.cc \
@@ -355,6 +357,7 @@ libart_defaults_SRCS     =  \
         native/java_lang_Throwable.cc \
         native/java_lang_VMClassLoader.cc \
         native/java_lang_invoke_MethodHandleImpl.cc \
+        native/java_lang_ref_CleanupDomain.cc \
         native/java_lang_ref_FinalizerReference.cc \
         native/java_lang_ref_Reference.cc \
         native/java_lang_reflect_Array.cc \

@@ -24,6 +24,7 @@ extern "C" void android_set_application_target_sdk_version(uint32_t version);
 #include <inttypes.h>
 #include <limits>
 #include <limits.h>
+#include "app_info.h"
 #include "nativehelper/scoped_utf_chars.h"
 
 #include <android-base/stringprintf.h>
@@ -264,6 +265,11 @@ static jboolean VMRuntime_isOneProcess(JNIEnv*, jclass) {
 static jboolean VMRuntime_leavesAcquire(JNIEnv* env, jclass, jobject sync) {
   ScopedFastNativeObjectAccess soa(env);
   return app_stop::LeavesAcquire(soa.Self(), soa.Decode<mirror::Object>(sync));
+}
+
+static jboolean VMRuntime_isSharedClass(JNIEnv* env, jclass, jclass c) {
+  ScopedFastNativeObjectAccess soa(env);
+  return app_stop::IsSharedClass(soa.Decode<mirror::Class>(c));
 }
 
 static jboolean VMRuntime_leavesWait(JNIEnv* env, jclass, jboolean at_once) {
@@ -723,11 +729,17 @@ static void VMRuntime_setDedupeHiddenApiWarnings(JNIEnv* env ATTRIBUTE_UNUSED,
 static void VMRuntime_setProcessPackageName(JNIEnv* env,
                                             jclass klass ATTRIBUTE_UNUSED,
                                             jstring java_package_name) {
+  if (app_info::SetPackageName(env, java_package_name)) {
+    return;
+  }
   ScopedUtfChars package_name(env, java_package_name);
   Runtime::Current()->SetProcessPackageName(package_name.c_str());
 }
 
 static void VMRuntime_setProcessDataDirectory(JNIEnv* env, jclass, jstring java_data_dir) {
+  if (app_info::SetDataDirectory(env, java_data_dir)) {
+    return;
+  }
   ScopedUtfChars data_dir(env, java_data_dir);
   Runtime::Current()->SetProcessDataDirectory(data_dir.c_str());
 }
@@ -757,6 +769,7 @@ static JNINativeMethod gMethods[] = {
   FAST_NATIVE_METHOD(VMRuntime, newUnpaddedArray, "(Ljava/lang/Class;I)Ljava/lang/Object;"),
   NATIVE_METHOD(VMRuntime, properties, "()[Ljava/lang/String;"),
   FAST_NATIVE_METHOD(VMRuntime, isOneProcess, "()Z"),
+  FAST_NATIVE_METHOD(VMRuntime, isSharedClass, "(Ljava/lang/Class;)Z"),
   FAST_NATIVE_METHOD(VMRuntime, leavesAcquire, "(Ljava/util/concurrent/locks/AbstractOwnableSynchronizer;)Z"),
   FAST_NATIVE_METHOD(VMRuntime, leavesWait, "(Z)Z"),
   NATIVE_METHOD(VMRuntime, setTargetSdkVersionNative, "(I)V"),

@@ -28,6 +28,7 @@ package java.net;
 
 import java.io.FileDescriptor;
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.nio.channels.DatagramChannel;
 import java.security.AccessController;
 import java.security.PrivilegedExceptionAction;
@@ -1303,7 +1304,7 @@ class DatagramSocket implements java.io.Closeable {
     /**
      * User defined factory for all datagram sockets.
      */
-    static DatagramSocketImplFactory factory;
+    @AppStatic static DatagramSocketImplFactory factory;
 
     /**
      * Sets the datagram socket implementation factory for the

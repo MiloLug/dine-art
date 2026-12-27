@@ -17,6 +17,8 @@
 #ifndef ART_RUNTIME_DEX_DEX_FILE_ANNOTATIONS_H_
 #define ART_RUNTIME_DEX_DEX_FILE_ANNOTATIONS_H_
 
+#include <functional>
+
 #include "dex/dex_file.h"
 #include "handle.h"
 #include "mirror/dex_cache.h"
@@ -86,6 +88,14 @@ bool IsMethodAnnotationPresent(ArtMethod* method,
 uint32_t GetNativeMethodAnnotationAccessFlags(const DexFile& dex_file,
                                               const dex::ClassDef& class_def,
                                               uint32_t method_index);
+
+// Calls visitor with the dex field index of each field of the class that has the annotation.
+void VisitFieldsWithAnnotation(const DexFile& dex_file,
+                               const dex::ClassDef& class_def,
+                               const char* descriptor,
+                               const std::function<void(uint32_t)>& visitor)
+    REQUIRES_SHARED(Locks::mutator_lock_);
+
 // Is the field from the `dex_file` with the given `field_index`
 // annotated with @dalvik.annotation.optimization.ReachabilitySensitive?
 bool FieldIsReachabilitySensitive(const DexFile& dex_file,

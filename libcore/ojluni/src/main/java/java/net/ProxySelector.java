@@ -26,6 +26,7 @@
 package java.net;
 
 import java.io.IOException;
+import java.lang.ref.AppStatic;
 import java.util.List;
 import sun.security.util.SecurityConstants;
 
@@ -65,7 +66,7 @@ public abstract class ProxySelector {
      *
      * @see #setDefault(ProxySelector)
      */
-    private static ProxySelector theProxySelector;
+    @AppStatic private static ProxySelector theProxySelector;
 
     static {
         try {

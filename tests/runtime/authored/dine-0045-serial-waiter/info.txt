@@ -1,0 +1,3 @@
+ObjectStreamClass doesn't wait for a thread that looks up the same class, which can be gone (ART-62): the lookup finds
+such a thread's placeholder in both caches. Threads that look up a class at once get the same descriptor. A ThreadDeath in a lookup stays out
+of the cache.

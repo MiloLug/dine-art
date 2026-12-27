@@ -46,8 +46,6 @@ import java.util.ArrayList;
  */
 class Logging implements LoggingMXBean {
 
-    private static LogManager logManager = LogManager.getLogManager();
-
     /** Constructor of Logging which is the implementation class
      *  of LoggingMXBean.
      */
@@ -55,7 +53,7 @@ class Logging implements LoggingMXBean {
     }
 
     public List<String> getLoggerNames() {
-        Enumeration<String> loggers = logManager.getLoggerNames();
+        Enumeration<String> loggers = LogManager.getLogManager().getLoggerNames();
         ArrayList<String> array = new ArrayList<>();
 
         for (; loggers.hasMoreElements();) {
@@ -66,7 +64,7 @@ class Logging implements LoggingMXBean {
 
     private static String EMPTY_STRING = "";
     public String getLoggerLevel(String loggerName) {
-        Logger l = logManager.getLogger(loggerName);
+        Logger l = LogManager.getLogManager().getLogger(loggerName);
         if (l == null) {
             return null;
         }
@@ -84,7 +82,7 @@ class Logging implements LoggingMXBean {
             throw new NullPointerException("loggerName is null");
         }
 
-        Logger logger = logManager.getLogger(loggerName);
+        Logger logger = LogManager.getLogManager().getLogger(loggerName);
         if (logger == null) {
             throw new IllegalArgumentException("Logger " + loggerName +
                 "does not exist");
@@ -103,7 +101,7 @@ class Logging implements LoggingMXBean {
     }
 
     public String getParentLoggerName( String loggerName ) {
-        Logger l = logManager.getLogger( loggerName );
+        Logger l = LogManager.getLogManager().getLogger( loggerName );
         if (l == null) {
             return null;
         }

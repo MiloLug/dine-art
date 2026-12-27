@@ -4,6 +4,7 @@ package java.lang.ref;
 import dalvik.system.VMRuntime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.HostnameVerifier;
 
@@ -33,6 +34,21 @@ public final class CleanupDomain {
 
     private static volatile boolean any;
 
+    @AppStatic static CleanupDomain current; // of the VM: null for good
+
+    private static final int STATICS_SIZE = 128; // app_static.cc's kMaxFields
+    // ART's: the run's values of the fields marked with AppStatic, and the bits of primitive ones
+    private final Object[] statics = ONE_PROCESS ? new Object[STATICS_SIZE] : null;
+    private final long[] primitives = ONE_PROCESS ? new long[STATICS_SIZE] : null;
+
+    /** The app's class loader, set by the embedder; null: shared code uses the context class loader. */
+    public volatile ClassLoader classLoader;
+
+    // art_set_app_info's and VMRuntime's setters'; not set, ART and VMRuntime use the VM's
+    public volatile int targetSdkVersion;
+    private volatile String packageName;
+    private volatile String dataDirectory;
+
     /** The app's HttpsURLConnection.setDefaultHostnameVerifier; null while it set none. */
     public volatile HostnameVerifier defaultHostnameVerifier;
 
@@ -59,8 +75,42 @@ public final class CleanupDomain {
         this.group = group;
         worker = new CleanupWorker(this);
         any = true;
+        if (ONE_PROCESS)
+            setStatics();
         group.setCleanupDomain(this);
     }
+
+    /**
+     * The run whose values the calling thread uses; null for the VM's: on a thread of no app, in the
+     * initializer of a shared class, and always without -Xone-process. {@link Thread#currentCleanupDomain}
+     * says whose the thread is.
+     */
+    public static CleanupDomain current() {
+        return current;
+    }
+
+    /** The loader with the calling app's services and classes named by a property; other without one. */
+    public static ClassLoader classLoaderOr(ClassLoader other) {
+        CleanupDomain domain = current;
+        ClassLoader loader = domain != null ? domain.classLoader : null;
+        return loader != null ? loader : other;
+    }
+
+    // Values that a run doesn't share with the VM from the start.
+    private void setStatics() {
+        setStatic(CleanupDomain.class, "current", this);
+        Properties ofVm = (Properties) vmStatic(System.class, "props");
+        setStatic(System.class, "props", ofVm.clone());
+        setStatic(System.class, "in", System.newStandardIn());
+        setStatic(System.class, "out", System.newStandardOut(ofVm));
+        setStatic(System.class, "err", System.newStandardErr(ofVm));
+    }
+
+    /** Sets this run's value of the field of holder, an initialized class, which AppStatic marks. */
+    private native void setStatic(Class<?> holder, String field, Object value);
+
+    /** The VM's value of such a field, on any thread. */
+    private static native Object vmStatic(Class<?> holder, String field);
 
     /** Whether this VM has loaded apps: a thread without a domain may then be any app's. */
     public static boolean any() {

@@ -1,0 +1,60 @@
+start values: true true true
+ from the dex file: 1 1 1
+set by BYTECODE: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
+ null: null, b 3, the VM 1
+set by REFLECTION: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
+ null: null, b 3, the VM 1
+set by TYPED_REFLECTION: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
+ null: null, b 3, the VM 1
+set by HANDLE: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
+ null: null, b 3, the VM 1
+set by JNI: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
+ null: null, b 3, the VM 1
+a field without the annotation: 2
+a Field from before the initializer: a true a's, bytecode true a's; the VM false the VM's
+ its modifiers: static
+modifiers: static; static volatile; private static volatile
+Locale: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+ ICU's native default, one for all, stays the VM's: true
+Locale DISPLAY: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+Locale FORMAT: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+ULocale: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+ULocale DISPLAY: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+ULocale FORMAT: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+ true, a de_DE@foo=bar, b de_DE
+TimeZone: the VM Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Europe/Rome
+ICU's TimeZone: the VM Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Europe/Rome
+properties: the VM the VM, a a, b null, one that a made the VM
+ setProperties: b b false, a null false, the VM null false
+ temporary files where they belong: a true, b true, the VM's true
+streams: each run its own true
+ a's stream: the same as it set: true
+ b's stream
+ System.in: a reads 7, err is a's: true, b's false
+ b's is open
+ and so is the VM's
+ b prints while c holds its stream's lock
+java.net
+ cookies (set, set, again set): a of a, b of b, none null, the VM as before true
+ proxies (set, set, again set): a of a, b of b, none the default, the VM as before true
+ responses (set, set, again set): a of a, b of b, none null, the VM as before true
+ passwords (set, set, again set): a of a, b of b, none null, the VM as before true
+ file names (set, set, again set): a of a true, b of b true, none text/html true, the VM as before true
+ caches (set, set, again set): a false, b true, none true, the VM as before true
+ interaction (set, set, again set): a true, b false, none false, the VM as before true
+ redirects (set, set, again set): a false, b true, none true, the VM as before true
+ handlers (set, set, again already set): a of a, b of b, none unknown, the VM as before true
+ contents (set, set, again already set): a of a, b of b, none the default, the VM as before true
+ sockets (set, set, again already set): a of a, b of b, none the default, the VM as before true
+ server sockets (set, set, again already set): a of a, b of b, none the default, the VM as before true
+ datagram sockets (set, set, again already set): a of a, b of b, none the default, the VM as before true
+ cached jar files: a's its own true, kept true, the VM's true true
+a shared class's initializer on a's thread
+ the app's code in it: ja_JP, a
+ finds the VM's: true true the VM
+ after it: a zh_CN, the VM the same as before: true
+ what it sets is the VM's: set, a's null
+shared code after the end of its run: a; the VM the VM
+an ended run is let go: all
+uncaught: 0
+monitors that nobody will release: 0

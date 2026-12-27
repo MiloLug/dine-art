@@ -33,6 +33,7 @@ import dalvik.system.VMRuntime;
 import dalvik.system.VMStack;
 import java.io.*;
 import java.lang.annotation.Annotation;
+import java.lang.ref.AppStatic;
 import java.nio.channels.Channel;
 import java.nio.channels.spi.SelectorProvider;
 import java.util.Locale;
@@ -69,7 +70,8 @@ public final class System {
      * corresponds to keyboard input or another input source specified by
      * the host environment or user.
      */
-    public final static InputStream in;
+    // Android-changed: each run of an app has its own three with -Xone-process (CleanupDomain).
+    @AppStatic public final static InputStream in;
 
     /**
      * The "standard" output stream. This stream is already
@@ -96,7 +98,7 @@ public final class System {
      * @see     java.io.PrintStream#println(java.lang.Object)
      * @see     java.io.PrintStream#println(java.lang.String)
      */
-    public final static PrintStream out;
+    @AppStatic public final static PrintStream out;
 
     /**
      * The "standard" error output stream. This stream is already
@@ -110,7 +112,7 @@ public final class System {
      * variable <code>out</code>, has been redirected to a file or other
      * destination that is typically not continuously monitored.
      */
-    public final static PrintStream err;
+    @AppStatic public final static PrintStream err;
 
     /**
      * Dedicated lock for GC / Finalization logic.
@@ -915,7 +917,7 @@ public final class System {
      * </dl>
      */
 
-    private static Properties props;
+    @AppStatic private static Properties props; // each run of an app starts with a copy (CleanupDomain)
     private static Properties unchangeableProps;
 
     private static native String[] specialProperties();
@@ -1685,6 +1687,26 @@ public final class System {
 
 
     /**
+     * New streams on the process's descriptors, which closing them leaves open. No other stream has
+     * their lock.
+     * @hide
+     */
+    public static InputStream newStandardIn() {
+        // Android-changed: lower buffer size.
+        return new BufferedInputStream(new FileInputStream(FileDescriptor.in), 128);
+    }
+
+    /** @hide */
+    public static PrintStream newStandardOut(Properties props) {
+        return newPrintStream(new FileOutputStream(FileDescriptor.out), props.getProperty("sun.stdout.encoding"));
+    }
+
+    /** @hide */
+    public static PrintStream newStandardErr(Properties props) {
+        return newPrintStream(new FileOutputStream(FileDescriptor.err), props.getProperty("sun.stderr.encoding"));
+    }
+
+    /**
      * Initialize the system class.  Called after thread initialization.
      */
     static {
@@ -1698,15 +1720,9 @@ public final class System {
 
         lineSeparator = props.getProperty("line.separator");
 
-        FileInputStream fdIn = new FileInputStream(FileDescriptor.in);
-        FileOutputStream fdOut = new FileOutputStream(FileDescriptor.out);
-        FileOutputStream fdErr = new FileOutputStream(FileDescriptor.err);
-        // BEGIN Android-changed: lower buffer size.
-        // in = new BufferedInputStream(fdIn);
-        in = new BufferedInputStream(fdIn, 128);
-        // END Android-changed: lower buffer size.
-        out = newPrintStream(fdOut, props.getProperty("sun.stdout.encoding"));
-        err = newPrintStream(fdErr, props.getProperty("sun.stderr.encoding"));
+        in = newStandardIn();
+        out = newStandardOut(props);
+        err = newStandardErr(props);
 
         // Initialize any miscellenous operating system settings that need to be
         // set for the class libraries. Currently this is no-op everywhere except

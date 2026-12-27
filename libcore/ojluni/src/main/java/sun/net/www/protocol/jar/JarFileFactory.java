@@ -27,6 +27,7 @@ package sun.net.www.protocol.jar;
 
 import java.io.IOException;
 import java.io.FileNotFoundException;
+import java.lang.ref.PerApp;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.HashMap;
@@ -43,22 +44,29 @@ import sun.net.util.URLUtil;
 class JarFileFactory implements URLJarFile.URLJarFileCloseController {
 
     /* the url to file cache */
-    private static final HashMap<String, JarFile> fileCache = new HashMap<>();
+    private final HashMap<String, JarFile> fileCache = new HashMap<>();
 
     /* the file to url cache */
-    private static final HashMap<JarFile, URL> urlCache = new HashMap<>();
+    private final HashMap<JarFile, URL> urlCache = new HashMap<>();
 
-    private static final JarFileFactory instance = new JarFileFactory();
+    // The cached URLs have the app's own handlers.
+    private static final PerApp<JarFileFactory> OF_APP = new PerApp<JarFileFactory>() {
+        @Override protected JarFileFactory make() {
+            return new JarFileFactory();
+        }
+
+        @Override protected void close(JarFileFactory factory) {}
+    };
 
     private JarFileFactory() { }
 
     public static JarFileFactory getInstance() {
-        return instance;
+        return OF_APP.get();
     }
 
     URLConnection getConnection(JarFile jarFile) throws IOException {
         URL u;
-        synchronized (instance) {
+        synchronized (this) {
             u = urlCache.get(jarFile);
         }
         if (u != null)
@@ -77,12 +85,12 @@ class JarFileFactory implements URLJarFile.URLJarFileCloseController {
         JarFile local_result;
 
         if (useCaches) {
-            synchronized (instance) {
+            synchronized (this) {
                 result = getCachedJarFile(url);
             }
             if (result == null) {
                 local_result = URLJarFile.getJarFile(url, this);
-                synchronized (instance) {
+                synchronized (this) {
                     result = getCachedJarFile(url);
                     if (result == null) {
                         fileCache.put(URLUtil.urlNoFragString(url), local_result);
@@ -110,7 +118,7 @@ class JarFileFactory implements URLJarFile.URLJarFileCloseController {
      * remove the JarFile from the cache
      */
     public void close(JarFile jarFile) {
-        synchronized (instance) {
+        synchronized (this) {
             URL urlRemoved = urlCache.remove(jarFile);
             if (urlRemoved != null)
                 fileCache.remove(URLUtil.urlNoFragString(urlRemoved));
@@ -118,7 +126,7 @@ class JarFileFactory implements URLJarFile.URLJarFileCloseController {
     }
 
     private JarFile getCachedJarFile(URL url) {
-        assert Thread.holdsLock(instance);
+        assert Thread.holdsLock(this);
         JarFile result = fileCache.get(URLUtil.urlNoFragString(url));
 
         /* if the JAR file is cached, the permission will always be there */

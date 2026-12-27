@@ -27,7 +27,7 @@ public class Main {
 
     public static void main(String[] args) throws Exception {
         ThreadGroup group = new ThreadGroup("app");
-        new CleanupDomain(group);
+        CleanupDomain domain = new CleanupDomain(group);
 
         TreeSet<String> unknown = new TreeSet<>(read("candidates.txt"));
         List<String> all = new ArrayList<>(unknown);
@@ -39,6 +39,7 @@ public class Main {
             System.out.println("NEW: can the initializer of " + name + " call an app's code? See info.txt");
 
         ClassLoader loader = new PathClassLoader(DIR + "dine-0024-shared-initializers-ex.jar", Main.class.getClassLoader());
+        domain.classLoader = loader; // for the app's LogManager and its configuration
         Runnable app = (Runnable) loader.loadClass("App").getConstructor(String[].class).newInstance((Object) all.toArray(new String[0]));
         Thread thread = new Thread(group, app);
         thread.start();

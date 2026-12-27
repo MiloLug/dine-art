@@ -19,6 +19,7 @@
 
 #include "interpreter_switch_impl.h"
 
+#include "app_info.h"
 #include "base/enums.h"
 #include "base/globals.h"
 #include "base/memory_tool.h"
@@ -72,7 +73,8 @@ class InstructionHandler {
       verifier::MethodVerifier::FindLocksAtDexPc(shadow_frame->GetMethod(),
                                                   shadow_frame->GetDexPC(),
                                                   &locks,
-                                                  Runtime::Current()->GetTargetSdkVersion());
+                                                  app_info::TargetSdkVersionFor(
+                                                      shadow_frame->GetMethod()->GetDeclaringClass(), self));
       for (const auto& reg : locks) {
         if (UNLIKELY(reg.dex_registers.empty())) {
           LOG(ERROR) << "Unable to determine reference locked by "

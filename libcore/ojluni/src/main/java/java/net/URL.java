@@ -28,6 +28,8 @@ package java.net;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.AppStatic;
+import java.lang.ref.PerApp;
 import java.util.Hashtable;
 import java.util.StringTokenizer;
 import sun.security.util.SecurityConstants;
@@ -1094,7 +1096,7 @@ public final class URL implements java.io.Serializable {
     /**
      * The URLStreamHandler factory.
      */
-    static URLStreamHandlerFactory factory;
+    @AppStatic static URLStreamHandlerFactory factory;
 
     /**
      * Sets an application's {@code URLStreamHandlerFactory}.
@@ -1120,7 +1122,8 @@ public final class URL implements java.io.Serializable {
      * @see        SecurityManager#checkSetFactory
      */
     public static void setURLStreamHandlerFactory(URLStreamHandlerFactory fac) {
-        synchronized (streamHandlerLock) {
+        Handlers handlers = Handlers.OF_APP.get();
+        synchronized (handlers.lock) {
             if (factory != null) {
                 throw new Error("factory already defined");
             }
@@ -1134,10 +1137,19 @@ public final class URL implements java.io.Serializable {
     }
 
     /**
-     * A table of protocol handlers.
+     * A table of protocol handlers, which come from the app's factory and property.
      */
-    static Hashtable<String,URLStreamHandler> handlers = new Hashtable<>();
-    private static Object streamHandlerLock = new Object();
+    private static final class Handlers extends Hashtable<String,URLStreamHandler> {
+        static final PerApp<Handlers> OF_APP = new PerApp<Handlers>() {
+            @Override protected Handlers make() {
+                return new Handlers();
+            }
+
+            @Override protected void close(Handlers handlers) {}
+        };
+
+        final Object lock = new Object(); // the app's factory runs under it
+    }
 
     /**
      * Returns the Stream Handler.
@@ -1145,6 +1157,7 @@ public final class URL implements java.io.Serializable {
      */
     static URLStreamHandler getURLStreamHandler(String protocol) {
 
+        Handlers handlers = Handlers.OF_APP.get();
         URLStreamHandler handler = handlers.get(protocol);
         if (handler == null) {
 
@@ -1213,7 +1226,7 @@ public final class URL implements java.io.Serializable {
                 }
             }
 
-            synchronized (streamHandlerLock) {
+            synchronized (handlers.lock) {
 
                 URLStreamHandler handler2 = null;
 

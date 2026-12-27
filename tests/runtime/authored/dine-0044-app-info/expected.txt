@@ -1,0 +1,12 @@
+old  [target 21, up to 24, List.sort called false, no arguments: [], a build-time annotation true, cookies of a subdomain 0, serialVersionUID -5062870866773365988]
+current  [target 30, package java.lang, Unknown, version 0.0, List.sort called true, no arguments: null, a build-time annotation false, cookies of a subdomain 1, serialVersionUID -770592109566034114]
+null  [target 10000, package java.lang, Unknown, version 0.0, List.sort called true, no arguments: null, a build-time annotation false, cookies of a subdomain 1, serialVersionUID -770592109566034114]
+the VM [target 10000, package java.lang, Unknown, version 0.0, List.sort called true, no arguments: null, a build-time annotation false, cookies of a subdomain 1, serialVersionUID -770592109566034114]
+shared classes, first used by old: as the VM's, as the VM's; by current: as the VM's, as the VM's
+access checks: old false, current true, none true, a shared class that old used first true
+package and directory: of.old, /data/old; null, null
+set by the run: 26, new.name, /new; the others 30, 10000, 10000
+set by the VM: 26, 30, 27, 27
+a group of no app: false
+uncaught: 0
+monitors that nobody will release: 0

@@ -41,6 +41,7 @@ package java.util;
 
 import android.icu.text.TimeZoneNames;
 import java.io.Serializable;
+import java.lang.ref.AppStatic;
 import java.time.ZoneId;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -734,7 +735,7 @@ abstract public class TimeZone implements Serializable, Cloneable {
         defaultTimeZone = timeZone != null ? (TimeZone) timeZone.clone() : null;
         defaultChanges++; // Dine-added
         // Android-changed: notify ICU4J of changed default TimeZone.
-        android.icu.util.TimeZone.clearCachedDefault();
+        android.icu.util.TimeZone.javaDefaultChanged(defaultTimeZone);
     }
 
     /**
@@ -783,7 +784,7 @@ abstract public class TimeZone implements Serializable, Cloneable {
      * @serial
      */
     private String           ID;
-    private static volatile TimeZone defaultTimeZone;
+    @AppStatic private static volatile TimeZone defaultTimeZone; // a run of an app has its own
     // Dine-added: the calls of setDefault, which make a host lookup that began before them void.
     private static int defaultChanges;
     private static final int MAX_REPEATED_LOOKUPS = 3;

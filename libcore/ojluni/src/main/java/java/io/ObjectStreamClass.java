@@ -329,7 +329,6 @@ public class ObjectStreamClass implements Serializable {
             } while (ref != null && entry == null);
             if (entry == null) {
                 future = newEntry;
-                ref = newRef;
             }
         }
 
@@ -338,40 +337,27 @@ public class ObjectStreamClass implements Serializable {
         }
         if (entry instanceof EntryFuture) {
             future = (EntryFuture) entry;
-            if (future.getOwner() == Thread.currentThread()) {
-                /*
-                 * Handle nested call situation described by 4803747: waiting
-                 * for future value to be set by a lookup() call further up the
-                 * stack will result in deadlock, so calculate and set the
-                 * future value here instead.
-                 */
-                entry = null;
-            } else {
-                entry = future.get();
-            }
+            // Of a thread that computes it too: this one, further up its stack (4803747), or another,
+            // which can be gone. The first value counts and nobody waits for it.
+            entry = future.get();
         }
         if (entry == null) {
             try {
                 entry = new ObjectStreamClass(cl);
             } catch (Throwable th) {
                 if (isOfThread(th)) {
-                    Caches.localDescs.remove(key, ref);
-                    future.set(EntryFuture.LOOK_UP_AGAIN);
-                    throw th;
+                    throw th; // the next lookup fills the placeholder
                 }
                 entry = th;
             }
             if (future.set(entry)) {
                 Caches.localDescs.put(key, new SoftReference<Object>(entry));
             } else {
-                // nested lookup call already set future
                 entry = future.get();
             }
         }
 
-        if (entry == EntryFuture.LOOK_UP_AGAIN) {
-            return lookup(cl, all);
-        } else if (entry instanceof ObjectStreamClass) {
+        if (entry instanceof ObjectStreamClass) {
             return (ObjectStreamClass) entry;
         } else if (entry instanceof RuntimeException) {
             throw (RuntimeException) entry;
@@ -391,69 +377,24 @@ public class ObjectStreamClass implements Serializable {
     }
 
     /**
-     * Placeholder used in class descriptor and field reflector lookup tables
-     * for an entry in the process of being initialized.  (Internal) callers
-     * which receive an EntryFuture belonging to another thread as the result
-     * of a lookup should call the get() method of the EntryFuture; this will
-     * return the actual entry once it is ready for use and has been set().  To
-     * conserve objects, EntryFutures synchronize on themselves.
+     * Placeholder in the caches for a class descriptor or field reflector that threads compute now.
      */
     private static class EntryFuture {
 
-        /** The value after a lookup that says nothing about the class: wait no longer, look it up. */
-        static final Object LOOK_UP_AGAIN = new Object();
+        private Object entry;
 
-        private static final Object unset = new Object();
-        private final Thread owner = Thread.currentThread();
-        private Object entry = unset;
-
-        /**
-         * Attempts to set the value contained by this EntryFuture.  If the
-         * EntryFuture's value has not been set already, then the value is
-         * saved, any callers blocked in the get() method are notified, and
-         * true is returned.  If the value has already been set, then no saving
-         * or notification occurs, and false is returned.
-         */
+        /** Whether entry is the first value; another one is dropped. */
         synchronized boolean set(Object entry) {
-            if (this.entry != unset) {
+            if (this.entry != null) {
                 return false;
             }
             this.entry = entry;
-            notifyAll();
             return true;
         }
 
-        /**
-         * Returns the value contained by this EntryFuture, blocking if
-         * necessary until a value is set.
-         */
+        /** The value, null while there is none. */
         synchronized Object get() {
-            boolean interrupted = false;
-            while (entry == unset) {
-                try {
-                    wait();
-                } catch (InterruptedException ex) {
-                    interrupted = true;
-                }
-            }
-            if (interrupted) {
-                AccessController.doPrivileged(
-                    new PrivilegedAction<Void>() {
-                        public Void run() {
-                            Thread.currentThread().interrupt();
-                            return null;
-                        }
-                    }
-                );
-            }
             return entry;
-        }
-
-        /**
-         * Returns the thread that created this EntryFuture.
-         */
-        Thread getOwner() {
-            return owner;
         }
     }
 
@@ -1750,8 +1691,10 @@ public class ObjectStreamClass implements Serializable {
                 }
             }
 
-            boolean checkSuperclass = !(VMRuntime.getRuntime().getTargetSdkVersion()
-                                       <= MAX_SDK_TARGET_FOR_CLINIT_UIDGEN_WORKAROUND);
+            VMRuntime runtime = VMRuntime.getRuntime();
+            int targetSdkVersion = VMRuntime.isSharedClass(cl) ? runtime.getSharedTargetSdkVersion()
+                                                               : runtime.getTargetSdkVersion();
+            boolean checkSuperclass = targetSdkVersion > MAX_SDK_TARGET_FOR_CLINIT_UIDGEN_WORKAROUND;
             if (hasStaticInitializer(cl, checkSuperclass)) {
                 dout.writeUTF("<clinit>");
                 dout.writeInt(Modifier.STATIC);
@@ -2155,32 +2098,33 @@ public class ObjectStreamClass implements Serializable {
             } while (ref != null && entry == null);
             if (entry == null) {
                 future = newEntry;
-                ref = newRef;
             }
         }
 
         if (entry instanceof FieldReflector) {  // check common case first
             return (FieldReflector) entry;
-        } else if (entry instanceof EntryFuture) {
-            entry = ((EntryFuture) entry).get();
-        } else if (entry == null) {
+        }
+        if (entry instanceof EntryFuture) {
+            future = (EntryFuture) entry;
+            entry = future.get();
+        }
+        if (entry == null) {
             try {
                 entry = new FieldReflector(matchFields(fields, localDesc));
             } catch (Throwable th) {
                 if (isOfThread(th)) {
-                    Caches.reflectors.remove(key, ref);
-                    future.set(EntryFuture.LOOK_UP_AGAIN);
                     throw th;
                 }
                 entry = th;
             }
-            future.set(entry);
-            Caches.reflectors.put(key, new SoftReference<Object>(entry));
+            if (future.set(entry)) {
+                Caches.reflectors.put(key, new SoftReference<Object>(entry));
+            } else {
+                entry = future.get();
+            }
         }
 
-        if (entry == EntryFuture.LOOK_UP_AGAIN) {
-            return getReflector(fields, localDesc);
-        } else if (entry instanceof FieldReflector) {
+        if (entry instanceof FieldReflector) {
             return (FieldReflector) entry;
         } else if (entry instanceof InvalidClassException) {
             throw (InvalidClassException) entry;

@@ -11,6 +11,7 @@
 package android.icu.util;
 
 import java.io.Serializable;
+import java.lang.ref.AppStatic;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.AccessControlException;
@@ -521,11 +522,12 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
     /**
      * Keep our own default ULocale.
      */
-    private static Locale defaultLocale = Locale.getDefault();
-    private static ULocale defaultULocale;
+    // A run of an app has its own four; the arrays are replaced, not written to.
+    @AppStatic private static Locale defaultLocale = Locale.getDefault();
+    @AppStatic private static ULocale defaultULocale;
 
-    private static Locale[] defaultCategoryLocales = new Locale[Category.values().length];
-    private static ULocale[] defaultCategoryULocales = new ULocale[Category.values().length];
+    @AppStatic private static Locale[] defaultCategoryLocales = new Locale[Category.values().length];
+    @AppStatic private static ULocale[] defaultCategoryULocales = new ULocale[Category.values().length];
 
     static {
         defaultULocale = forLocale(defaultLocale);
@@ -572,6 +574,12 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
         }
     }
 
+    private static <T> T[] with(T[] array, int idx, T value) {
+        T[] changed = array.clone();
+        changed[idx] = value;
+        return changed;
+    }
+
     /**
      * Returns the current default ULocale.
      * <p>
@@ -604,8 +612,8 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
                     // Java 7's behavior on Java 6 or older environment.
                     for (Category cat : Category.values()) {
                         int idx = cat.ordinal();
-                        defaultCategoryLocales[idx] = currentDefault;
-                        defaultCategoryULocales[idx] = forLocale(currentDefault);
+                        defaultCategoryLocales = with(defaultCategoryLocales, idx, currentDefault);
+                        defaultCategoryULocales = with(defaultCategoryULocales, idx, forLocale(currentDefault));
                     }
                 }
             }
@@ -658,8 +666,8 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
             if (JDKLocaleHelper.hasLocaleCategories()) {
                 Locale currentCategoryDefault = JDKLocaleHelper.getDefault(category);
                 if (!defaultCategoryLocales[idx].equals(currentCategoryDefault)) {
-                    defaultCategoryLocales[idx] = currentCategoryDefault;
-                    defaultCategoryULocales[idx] = forLocale(currentCategoryDefault);
+                    defaultCategoryLocales = with(defaultCategoryLocales, idx, currentCategoryDefault);
+                    defaultCategoryULocales = with(defaultCategoryULocales, idx, forLocale(currentCategoryDefault));
                 }
             } else {
                 // java.util.Locale.setDefault(Locale) in Java 7 updates
@@ -681,8 +689,8 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
 
                     for (Category cat : Category.values()) {
                         int tmpIdx = cat.ordinal();
-                        defaultCategoryLocales[tmpIdx] = currentDefault;
-                        defaultCategoryULocales[tmpIdx] = forLocale(currentDefault);
+                        defaultCategoryLocales = with(defaultCategoryLocales, tmpIdx, currentDefault);
+                        defaultCategoryULocales = with(defaultCategoryULocales, tmpIdx, forLocale(currentDefault));
                     }
                 }
 
@@ -709,8 +717,8 @@ public final class ULocale implements Serializable, Comparable<ULocale> {
     public static synchronized void setDefault(Category category, ULocale newLocale) {
         Locale newJavaDefault = newLocale.toLocale();
         int idx = category.ordinal();
-        defaultCategoryULocales[idx] = newLocale;
-        defaultCategoryLocales[idx] = newJavaDefault;
+        defaultCategoryULocales = with(defaultCategoryULocales, idx, newLocale);
+        defaultCategoryLocales = with(defaultCategoryLocales, idx, newJavaDefault);
         JDKLocaleHelper.setDefault(category, newJavaDefault);
     }
 

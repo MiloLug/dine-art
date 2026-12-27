@@ -30,6 +30,8 @@ package java.util.logging;
 import java.io.*;
 import java.util.*;
 import java.security.*;
+import java.lang.ref.CleanupDomain;
+import java.lang.ref.PerApp;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -142,9 +144,6 @@ import java.beans.PropertyChangeListener;
 */
 
 public class LogManager {
-    // The global LogManager object
-    private static final LogManager manager;
-
     // 'props' is assigned within a lock but accessed without it.
     // Declaring it volatile makes sure that another thread will not
     // be able to see a partially constructed 'props' object.
@@ -176,29 +175,74 @@ public class LogManager {
     // True if JVM death is imminent and the exit hook has been called.
     private boolean deathImminent;
 
-    static {
-        manager = AccessController.doPrivileged(new PrivilegedAction<LogManager>() {
-            @Override
-            public LogManager run() {
-                LogManager mgr = null;
-                String cname = null;
-                try {
-                    cname = System.getProperty("java.util.logging.manager");
-                    if (cname != null) {
-                        mgr = (LogManager) getClassInstance(cname).newInstance();
-                    }
-                } catch (Exception ex) {
-                    System.err.println("Could not load Logmanager \"" + cname + "\"");
-                    ex.printStackTrace();
-                }
-                if (mgr == null) {
-                    mgr = new LogManager();
-                }
-                return mgr;
-
+    /** An app's place for the manager. */
+    private static final class Installed {
+        static final PerApp<Installed> OF_APP = new PerApp<Installed>() {
+            @Override protected Installed make() {
+                return new Installed();
             }
-        });
-     }
+
+            @Override protected void close(Installed installed) {}
+        };
+
+        private volatile LogManager manager;
+        private boolean making;
+        private Logger global;
+
+        /** The manager, made at the first call; null to the constructor of the one being made. */
+        LogManager manager() {
+            LogManager made = manager;
+            if (made != null)
+                return made;
+            synchronized (this) {
+                if (manager == null && !making) {
+                    making = true;
+                    try {
+                        made = makeManager();
+                        made.installed = this;
+                        manager = made;
+                    } finally {
+                        making = false;
+                    }
+                }
+                return manager;
+            }
+        }
+
+        // Not in make(): Logger's initializer can be waiting for this class's.
+        @SuppressWarnings("deprecation")
+        synchronized Logger global() {
+            if (global == null)
+                global = this == OF_APP.getForVm() ? Logger.global : new Logger(Logger.GLOBAL_LOGGER_NAME);
+            return global;
+        }
+    }
+
+    private Installed installed; // null: only an object of its own, not an app's manager
+
+    static {
+        Installed.OF_APP.getForVm().manager();
+    }
+
+    /** What {@link Logger#getGlobal} returns. */
+    static Logger globalLogger() {
+        return Installed.OF_APP.get().global();
+    }
+
+    private static LogManager makeManager() {
+        LogManager mgr = null;
+        String cname = null;
+        try {
+            cname = System.getProperty("java.util.logging.manager");
+            if (cname != null) {
+                mgr = (LogManager) getClassInstance(cname).newInstance();
+            }
+        } catch (Exception ex) {
+            System.err.println("Could not load Logmanager \"" + cname + "\"");
+            ex.printStackTrace();
+        }
+        return mgr != null ? mgr : new LogManager();
+    }
 
 
     // This private class is used as a shutdown hook.
@@ -216,7 +260,7 @@ public class LogManager {
         public void run() {
             // This is to ensure the LogManager.<clinit> is completed
             // before synchronized block. Otherwise deadlocks are possible.
-            LogManager mgr = manager;
+            Installed.OF_APP.get().manager();
 
             // If the global handlers haven't been initialized yet, we
             // don't want to initialize them just so we can close them!
@@ -287,7 +331,7 @@ public class LogManager {
     private volatile boolean initializationDone = false;
     final void ensureLogManagerInitialized() {
         final LogManager owner = this;
-        if (initializationDone || owner != manager) {
+        if (initializationDone || installed == null) {
             // we don't want to do this twice, and we don't want to do
             // this on private manager instances.
             return;
@@ -345,8 +389,7 @@ public class LogManager {
                         // Adding the global Logger.
                         // Do not call Logger.getGlobal() here as this might trigger
                         // subtle inter-dependency issues.
-                        @SuppressWarnings("deprecation")
-                        final Logger global = Logger.global;
+                        final Logger global = installed.global();
 
                         // Make sure the global logger will be registered in the
                         // global manager
@@ -365,6 +408,7 @@ public class LogManager {
      * @return the global LogManager object
      */
     public static LogManager getLogManager() {
+        LogManager manager = Installed.OF_APP.get().manager();
         if (manager != null) {
             manager.ensureLogManagerInitialized();
         }
@@ -583,19 +627,24 @@ public class LogManager {
     }
 
     private static Class getClassInstance(String cname) {
-        Class clz = null;
-        if (cname != null) {
-            try {
-                clz = ClassLoader.getSystemClassLoader().loadClass(cname);
-            } catch (ClassNotFoundException ex) {
+        if (cname == null) {
+            return null;
+        }
+        ClassLoader[] loaders = {
+            CleanupDomain.classLoaderOr(null),
+            ClassLoader.getSystemClassLoader(),
+            Thread.currentThread().getContextClassLoader(),
+        };
+        for (ClassLoader loader : loaders) {
+            if (loader != null) {
                 try {
-                    clz = Thread.currentThread().getContextClassLoader().loadClass(cname);
-                } catch (ClassNotFoundException innerEx) {
-                    clz = null;
+                    return loader.loadClass(cname);
+                } catch (ClassNotFoundException ex) {
+                    // the next one
                 }
             }
         }
-        return clz;
+        return null;
     }
 
     // LoggerContext maintains the logger namespace per context.
@@ -618,7 +667,7 @@ public class LogManager {
         // Tells whether default loggers are required in this context.
         // If true, the default loggers will be lazily added.
         final boolean requiresDefaultLoggers() {
-            final boolean requiresDefaultLoggers = (getOwner() == manager);
+            final boolean requiresDefaultLoggers = (getOwner().installed != null);
             if (requiresDefaultLoggers) {
                 getOwner().ensureLogManagerInitialized();
             }
@@ -641,10 +690,7 @@ public class LogManager {
         // the context requires default loggers, will be added to the context
         // logger's tree.
         final Logger getGlobalLogger() {
-            // Android-changed: s/deprecated/deprecation
-            @SuppressWarnings("deprecation") // avoids initialization cycles.
-            final Logger global = Logger.global;
-            return global;
+            return getOwner().installed.global();
         }
 
         Logger demandLogger(String name, String resourceBundleName) {
@@ -711,13 +757,13 @@ public class LogManager {
             // to a LoggerContext.
 
             // This check is simple sanity: we do not want that this
-            // method be called for anything else than Logger.global
+            // method be called for anything else than the global logger
             // or owner.rootLogger.
             if (!requiresDefaultLoggers() || logger == null
-                    || logger != Logger.global && logger != LogManager.this.rootLogger) {
+                    || logger != getGlobalLogger() && logger != LogManager.this.rootLogger) {
 
                 // the case where we have a non null logger which is neither
-                // Logger.global nor manager.rootLogger indicates a serious
+                // the global logger nor manager.rootLogger indicates a serious
                 // issue - as ensureDefaultLogger should never be called
                 // with any other loggers than one of these two (or null - if
                 // e.g manager.rootLogger is not yet initialized)...
@@ -749,7 +795,9 @@ public class LogManager {
         }
 
         boolean addLocalLogger(Logger logger, boolean addDefaultLoggersIfNeeded) {
-            return addLocalLogger(logger, addDefaultLoggersIfNeeded, manager);
+            LogManager owner = getOwner();
+            return addLocalLogger(logger, addDefaultLoggersIfNeeded,
+                    owner.installed != null ? owner : Installed.OF_APP.get().manager());
         }
 
         // Add a logger to this context.  This method will only set its level

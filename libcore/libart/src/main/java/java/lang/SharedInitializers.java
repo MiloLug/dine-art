@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 package java.lang;
 
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.logging.Logger;
+
 /**
  * With several apps in one VM: runs the initializers of shared classes that can call an app's code
  * (its log handler, security provider, class loader) before the first app does. The first app to
@@ -70,6 +74,11 @@ public final class SharedInitializers {
 
     /** On the thread that starts the VM, before any app code runs. */
     static void run() {
+        // The VM's defaults, looked up: an app that found none would keep what it looks up as its own.
+        Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.getDefault(Locale.Category.FORMAT);
+        TimeZone.getDefault();
+        android.icu.util.TimeZone.getDefault();
         for (String name : CLASSES) {
             try {
                 Class.forName(name, true, null);
@@ -77,5 +86,7 @@ public final class SharedInitializers {
                 System.logE("The initializer of the shared class " + name + " failed", e);
             }
         }
+        // Made at the first record otherwise: the console handler would keep that app's System.err.
+        Logger.getLogger("").getHandlers();
     }
 }

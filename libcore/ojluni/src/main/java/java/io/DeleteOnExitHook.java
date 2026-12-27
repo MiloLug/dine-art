@@ -24,6 +24,7 @@
  */
 package java.io;
 
+import java.lang.ref.CleanupDomain;
 import java.lang.ref.PerApp;
 import java.util.*;
 import java.io.File;
@@ -51,7 +52,7 @@ class DeleteOnExitHook {
 
     static void add(String file) {
         // as Runtime.addShutdownHook picks the list
-        boolean ofRun = AppEnd.handlesExits() && Thread.currentCleanupDomain() != null;
+        boolean ofRun = AppEnd.handlesExits() && CleanupDomain.current() != null;
         (ofRun ? HOOK.get() : HOOK.getForVm()).addFile(file, ofRun);
     }
 

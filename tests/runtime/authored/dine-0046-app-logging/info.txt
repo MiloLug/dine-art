@@ -1,0 +1,2 @@
+With -Xone-process each run of an app has its own java.util.logging: manager, configuration, handlers, levels and log
+files. Its exit closes its handlers.

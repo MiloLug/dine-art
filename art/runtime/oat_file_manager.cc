@@ -25,6 +25,7 @@
 #include "android-base/stringprintf.h"
 #include "android-base/strings.h"
 
+#include "app_info.h"
 #include "art_field-inl.h"
 #include "base/bit_vector-inl.h"
 #include "base/file_utils.h"
@@ -803,7 +804,12 @@ void OatFileManager::RunBackgroundVerification(const std::vector<const DexFile*>
     return;
   }
 
-  if (!IsSdkVersionSetAndAtLeast(runtime->GetTargetSdkVersion(), SdkVersion::kQ)) {
+  uint32_t target_sdk_version;
+  {
+    ScopedObjectAccess soa(self);
+    target_sdk_version = app_info::TargetSdkVersion();
+  }
+  if (!IsSdkVersionSetAndAtLeast(target_sdk_version, SdkVersion::kQ)) {
     // Do not run for legacy apps as they may depend on the previous class loader behaviour.
     return;
   }

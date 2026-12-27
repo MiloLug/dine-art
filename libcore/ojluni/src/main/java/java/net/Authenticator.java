@@ -25,6 +25,8 @@
 
 package java.net;
 
+import java.lang.ref.AppStatic;
+
 /**
  * The class Authenticator represents an object that knows how to obtain
  * authentication for a network connection.  Usually, it will do this
@@ -60,7 +62,7 @@ public abstract
 class Authenticator {
 
     // The system-wide authenticator object.  See setDefault().
-    private static Authenticator theAuthenticator;
+    @AppStatic private static Authenticator theAuthenticator;
 
     private String requestingHost;
     private InetAddress requestingSite;

@@ -30,6 +30,7 @@ import java.util.EnumSet;
 import java.security.SecureRandom;
 import static java.security.AccessController.*;
 import java.io.IOException;
+import java.lang.ref.CleanupDomain;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -45,9 +46,12 @@ import sun.security.action.GetPropertyAction;
 class TempFileHelper {
     private TempFileHelper() { }
 
-    // temporary directory location
-    private static final Path tmpdir =
-        Paths.get(doPrivileged(new GetPropertyAction("java.io.tmpdir")));
+    // temporary directory location; null with -Xone-process, where each app has its own
+    private static final Path tmpdir = CleanupDomain.ONE_PROCESS ? null : tmpdir();
+
+    private static Path tmpdir() {
+        return Paths.get(doPrivileged(new GetPropertyAction("java.io.tmpdir")));
+    }
 
     private static final boolean isPosix =
         FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
@@ -88,8 +92,9 @@ class TempFileHelper {
             prefix = "";
         if (suffix == null)
             suffix = (createDirectory) ? "" : ".tmp";
-        if (dir == null)
-            dir = tmpdir;
+        final boolean inTmpdir = dir == null;
+        if (inTmpdir)
+            dir = tmpdir != null ? tmpdir : tmpdir();
 
         // in POSIX environments use default file and directory permissions
         // if initial permissions not given by caller.
@@ -139,7 +144,7 @@ class TempFileHelper {
                 }
             } catch (SecurityException e) {
                 // don't reveal temporary directory location
-                if (dir == tmpdir && sm != null)
+                if (inTmpdir && sm != null)
                     throw new SecurityException("Unable to create temporary file or directory");
                 throw e;
             } catch (FileAlreadyExistsException e) {

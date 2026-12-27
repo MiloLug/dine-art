@@ -132,6 +132,7 @@
 #include "native/java_lang_Throwable.h"
 #include "native/java_lang_VMClassLoader.h"
 #include "native/java_lang_invoke_MethodHandleImpl.h"
+#include "native/java_lang_ref_CleanupDomain.h"
 #include "native/java_lang_ref_FinalizerReference.h"
 #include "native/java_lang_ref_Reference.h"
 #include "native/java_lang_reflect_Array.h"
@@ -1314,7 +1315,8 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
 
   fingerprint_ = runtime_options.ReleaseOrDefault(Opt::Fingerprint);
 
-  if (runtime_options.GetOrDefault(Opt::Interpret)) {
+  // Only the interpreter ends an app's threads and gives each app its own values of static fields.
+  if (one_process_ || runtime_options.GetOrDefault(Opt::Interpret)) {
     GetInstrumentation()->ForceInterpretOnly();
   }
 
@@ -1959,6 +1961,7 @@ void Runtime::RegisterRuntimeNativeMethods(JNIEnv* env) {
   register_java_lang_Class(env);
   register_java_lang_Object(env);
   register_java_lang_invoke_MethodHandleImpl(env);
+  register_java_lang_ref_CleanupDomain(env);
   register_java_lang_ref_FinalizerReference(env);
   register_java_lang_reflect_Array(env);
   register_java_lang_reflect_Constructor(env);
