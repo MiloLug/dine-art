@@ -217,6 +217,10 @@ AssetManager* AssetManager_new(void) {
   return new AssetManager;
 }
 
+void AssetManager_delete(AssetManager* asset_manager) {
+  delete asset_manager;
+}
+
 void AssetManager_lock(AssetManager* asset_manager) {
   asset_manager->mutex.lock();
 }

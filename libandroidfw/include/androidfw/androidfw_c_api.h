@@ -392,9 +392,11 @@ enum file_type {
 const struct ApkAssets *ApkAssets_load(const char *path, bool system);
 const struct ApkAssets *ApkAssets_loadDir(const char *path);
 
-// A manager lives as long as the process. Its functions and those of its themes don't lock it: a
-// caller that shares it holds the lock, which isn't recursive.
+// Its functions and those of its themes don't lock a manager: a caller that shares it holds the lock,
+// which isn't recursive.
 struct AssetManager *AssetManager_new(void);
+// Its themes are deleted before it.
+void AssetManager_delete(struct AssetManager *asset_manager);
 void AssetManager_lock(struct AssetManager *asset_manager);
 void AssetManager_unlock(struct AssetManager *asset_manager);
 void AssetManager_setConfiguration(struct AssetManager *asset_manager, const struct ResTable_config *config);
