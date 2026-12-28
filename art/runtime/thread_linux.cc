@@ -42,10 +42,10 @@ void Thread::SetUpAlternateSignalStack() {
   LOG(FATAL) << "Invalid use of alternate signal stack on Android";
 #endif
   stack_t ss;
-  ss.ss_sp = new uint8_t[kHostAltSigStackSize];
+  alternate_signal_stack_.reset(new uint8_t[kHostAltSigStackSize]);
+  ss.ss_sp = alternate_signal_stack_.get();
   ss.ss_size = kHostAltSigStackSize;
   ss.ss_flags = 0;
-  CHECK(ss.ss_sp != nullptr);
   SigAltStack(&ss, nullptr);
 
   // Double-check that it worked.
@@ -55,19 +55,19 @@ void Thread::SetUpAlternateSignalStack() {
 }
 
 void Thread::TearDownAlternateSignalStack() {
-  // Get the pointer so we can free the memory.
-  stack_t ss;
-  SigAltStack(nullptr, &ss);
-  uint8_t* allocated_signal_stack = reinterpret_cast<uint8_t*>(ss.ss_sp);
+  // Without one, this thread never started and its parent deletes it: sigaltstack would take the parent's.
+  if (alternate_signal_stack_ == nullptr) {
+    return;
+  }
 
   // Tell the kernel to stop using it.
+  stack_t ss;
   ss.ss_sp = nullptr;
   ss.ss_flags = SS_DISABLE;
   ss.ss_size = kHostAltSigStackSize;  // Avoid ENOMEM failure with Mac OS' buggy libc.
   SigAltStack(&ss, nullptr);
 
-  // Free it.
-  delete[] allocated_signal_stack;
+  alternate_signal_stack_.reset();
 }
 
 }  // namespace art

@@ -1,0 +1,8 @@
+a run that has ended: IllegalThreadStateException, keeps its signal stack, survives an overflow, ends
+no stack that large: OutOfMemoryError, keeps its signal stack, survives an overflow, ends
+a run that has ended: IllegalThreadStateException, keeps its signal stack, survives an overflow, ends
+no stack that large: OutOfMemoryError, keeps its signal stack, survives an overflow, ends
+a run that has ended: IllegalThreadStateException, keeps its signal stack, survives an overflow, ends
+no stack that large: OutOfMemoryError, keeps its signal stack, survives an overflow, ends
+uncaught: 0
+monitors that nobody will release: 0

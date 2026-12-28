@@ -46,7 +46,8 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     `-Xone-process`), `dine-0051-providers-per-app` (providers, security properties, certificate caches, signed jars),
     `dine-0053-charsets-per-app` (an app's `CharsetProvider`; `dine-0054-charsets-one-app` without `-Xone-process`),
     `dine-0058-bundles-per-app` (`ResourceBundle`'s cache); `dine-0059-thread-birth`, a run's end while `Thread.start` is
-    making a thread of it; `dine-0060-lost-file-lock`, two apps and one locked file.
+    making a thread of it; `dine-0060-lost-file-lock`, two apps and one locked file;
+    `dine-0061-unstarted-thread`, what a failing `Thread.start` leaves its caller.
   - A stack overflow in the first use of a shared class: `dine-0055-initializer-overflow`, every class of the boot jars and the
     ways out of an initializer; `dine-0056-initializer-stack` measures the stack that each boot class needs, in a fork of the VM;
     `dine-0057-initializer-overflow-one-app` is 0055 without `-Xone-process`.
@@ -64,14 +65,14 @@ On 16 cores: cold (fetch + build all + run) ~5.5 min, warm ~65 to 100 s. Editing
     which that platform grades against instead: a platform library's own messages are expected
     output there. The test adapts; the library isn't changed for it.
 
-Current result (2026-12-28, 901 tests, with `--network`): **637 pass**, 20 expected failures, 244 skipped
+Current result (2026-12-28, 902 tests, with `--network`): **638 pass**, 20 expected failures, 244 skipped
 (130 jvmti, 100 need libarttest, 14 custom run scripts).
 
 ## On the phone
 
 `corpus.toml`'s `[ios]` list is what Dine's dev build bundles (as `dev/<test>.jar`, with its `-ex.jar` if it has one)
 and what `tools/dine test runtime --ios` runs, after `tools/dine ios run`: 0001 to 0004, 0006, 0008, 0010, 0011,
-0013 to 0015, 0017 to 0019, 0022, 0023, 0029 to 0032, 0036, 0037, 0040, 0041, 0043 to 0046, 0050, 0051, 0053, 0055, 0058 and 0060 (0003 and 0017 only with `--network`).
+0013 to 0015, 0017 to 0019, 0022, 0023, 0029 to 0032, 0036, 0037, 0040, 0041, 0043 to 0046, 0050, 0051, 0053, 0055, 0058, 0060 and 0061 (0003 and 0017 only with `--network`).
 Each test runs in a fresh Dine, started through its dev control with no UI step: Dine's one VM per
 process, as dalvikvm's one per test, graded by the same rule from the VM's output in the syslog
 (artbridge's `output` category, up to its `art main returned|threw` line; returned is exit 0, threw
@@ -90,7 +91,7 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
   `dine-0036-app-stop-juc`, `dine-0037-app-pools`, `dine-0041-app-statics`, `dine-0043-app-services`,
   `dine-0044-app-info`, `dine-0046-app-logging`, `dine-0050-tls-per-app`,
   `dine-0051-providers-per-app`, `dine-0053-charsets-per-app`, `dine-0055-initializer-overflow`,
-  `dine-0058-bundles-per-app` and `dine-0060-lost-file-lock` is).
+  `dine-0058-bundles-per-app`, `dine-0060-lost-file-lock` and `dine-0061-unstarted-thread` is).
   `dine-0005-embedder-tag`, `dine-0007-native-libs` and `dine-0021-app-runs` have JNI code of their
   own and a `run` script, `dine-0009-no-dex2oat` a `run` script: Linux-only (the superproject's
   :=general-todo::TOOL-14=:).

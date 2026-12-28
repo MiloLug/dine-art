@@ -1,0 +1,2 @@
+A start that fails, as the run has ended or pthread_create refuses, leaves the thread that called it its signal stack. On Darwin
+a thread that lost it aborts at its end: the system still gives the freed address.

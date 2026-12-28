@@ -971,10 +971,16 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
   // Manually delete the global reference since Thread::Init will not have been run.
   env->DeleteGlobalRef(child_thread->tlsPtr_.jpeer);
   child_thread->tlsPtr_.jpeer = nullptr;
+  {
+    // Another thread uses what it finds in nativePeer under this lock.
+    ScopedObjectAccess soa(env);
+    MutexLock mu(self, *Locks::thread_list_lock_);
+    jni::DecodeArtField(WellKnownClasses::java_lang_Thread_nativePeer)
+        ->SetLong</*kTransactionActive=*/ false>(soa.Decode<mirror::Object>(java_peer), 0);
+  }
   delete child_thread;
   child_thread = nullptr;
   // TODO: remove from thread group?
-  env->SetLongField(java_peer, WellKnownClasses::java_lang_Thread_nativePeer, 0);
   if (run_ended) {
     ScopedObjectAccess soa(env);
     self->ThrowNewException("Ljava/lang/IllegalThreadStateException;", "the app of the thread has ended");

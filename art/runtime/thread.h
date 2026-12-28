@@ -1856,6 +1856,9 @@ class Thread {
 
   StopState stop_state_;
 
+  // The memory that this thread's sigaltstack uses, from Init on; null on Android.
+  std::unique_ptr<uint8_t[]> alternate_signal_stack_;
+
   friend class Dbg;  // For SetStateUnsafe.
   friend class gc::collector::SemiSpace;  // For getting stack traces.
   friend class Runtime;  // For CreatePeer.

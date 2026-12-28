@@ -29,3 +29,7 @@ dine-0046-app-logging
 dine-0050-tls-per-app
 dine-0051-providers-per-app
 dine-0053-charsets-per-app
+dine-0055-initializer-overflow
+dine-0058-bundles-per-app
+dine-0060-lost-file-lock
+dine-0061-unstarted-thread
