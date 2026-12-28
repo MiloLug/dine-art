@@ -31,6 +31,7 @@
 #include <crt_externs.h>  // for _NSGetEnviron
 #endif
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -984,7 +985,11 @@ bool Runtime::Start() {
   return true;
 }
 
-void Runtime::EndThreadBirth() REQUIRES(Locks::runtime_shutdown_lock_) {
+void Runtime::EndThreadBirth(Thread* app_thread) REQUIRES(Locks::runtime_shutdown_lock_) {
+  if (app_thread != nullptr) {
+    auto& born = app_threads_being_born_;
+    born.erase(std::remove(born.begin(), born.end(), app_thread), born.end());
+  }
   DCHECK_GT(threads_being_born_, 0U);
   threads_being_born_--;
   if (shutting_down_started_ && threads_being_born_ == 0) {

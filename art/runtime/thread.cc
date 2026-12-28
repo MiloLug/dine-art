@@ -661,7 +661,7 @@ void* Thread::CreateCallback(void* arg) {
     //       delete the tmp_jni_env, as we own it at this point.
     CHECK(self->Init(runtime->GetThreadList(), runtime->GetJavaVM(), self->tlsPtr_.tmp_jni_env));
     self->tlsPtr_.tmp_jni_env = nullptr;
-    Runtime::Current()->EndThreadBirth();
+    Runtime::Current()->EndThreadBirth(self);
   }
   {
     ScopedObjectAccess soa(self);
@@ -763,6 +763,10 @@ static size_t FixStackSize(size_t stack_size) {
     // region at the bottom of the stack.
     stack_size += Thread::kStackOverflowImplicitCheckSize +
         GetStackOverflowReservedBytes(kRuntimeISA);
+  }
+
+  if (Runtime::Current()->IsOneProcess()) {
+    stack_size += kStackReserve;
   }
 
   // Some systems require the stack size to be a multiple of the system page size, so round up.
@@ -910,11 +914,9 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
   }
 
   Thread* child_thread = new Thread(is_daemon);
-  {
-    ScopedLocalRef<jobject> group(
-        env, env->GetObjectField(java_peer, WellKnownClasses::java_lang_Thread_runGroup));
-    child_thread->SetEmbedderTagFromGroup(env, group.get());
-  }
+  ScopedLocalRef<jobject> group(
+      env, env->GetObjectField(java_peer, WellKnownClasses::java_lang_Thread_runGroup));
+  child_thread->SetEmbedderTagFromGroup(env, group.get());
   // Use global JNI ref to hold peer live while child thread starts.
   {
     // Not JNI's NewGlobalRef: that may give null, which the child can't start with.
@@ -936,7 +938,8 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
       JNIEnvExt::Create(child_thread, Runtime::Current()->GetJavaVM(), &error_msg));
 
   int pthread_create_result = 0;
-  if (child_jni_env_ext.get() != nullptr) {
+  bool run_ended = !child_thread->StartAppBirth(env, group.get());
+  if (child_jni_env_ext.get() != nullptr && !run_ended) {
     pthread_t new_pthread;
     pthread_attr_t attr;
     child_thread->tlsPtr_.tmp_jni_env = child_jni_env_ext.get();
@@ -960,10 +963,10 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
     }
   }
 
-  // Either JNIEnvExt::Create or pthread_create(3) failed, so clean up.
+  // JNIEnvExt::Create or pthread_create(3) failed, or the run has ended: clean up.
   {
     MutexLock mu(self, *Locks::runtime_shutdown_lock_);
-    runtime->EndThreadBirth();
+    runtime->EndThreadBirth(child_thread);
   }
   // Manually delete the global reference since Thread::Init will not have been run.
   env->DeleteGlobalRef(child_thread->tlsPtr_.jpeer);
@@ -972,7 +975,10 @@ void Thread::CreateNativeThread(JNIEnv* env, jobject java_peer, size_t stack_siz
   child_thread = nullptr;
   // TODO: remove from thread group?
   env->SetLongField(java_peer, WellKnownClasses::java_lang_Thread_nativePeer, 0);
-  {
+  if (run_ended) {
+    ScopedObjectAccess soa(env);
+    self->ThrowNewException("Ljava/lang/IllegalThreadStateException;", "the app of the thread has ended");
+  } else {
     std::string msg(child_jni_env_ext.get() == nullptr ?
         StringPrintf("Could not allocate JNI Env: %s", error_msg.c_str()) :
         StringPrintf("pthread_create (%s stack) failed: %s",
@@ -1403,6 +1409,11 @@ bool Thread::InitStackHwm() {
     tlsPtr_.stack_size -= read_guard_size;
 
     InstallImplicitProtection();
+  }
+
+  if (runtime->IsOneProcess() && FindStackTop() >= tlsPtr_.stack_end + 2 * kStackReserve) {
+    stop_state_.stack_reserve = kStackReserve;
+    ResetDefaultStackEnd();
   }
 
   // Sanity check.
@@ -4484,9 +4495,26 @@ bool Thread::TakeEmbedderTag(JNIEnv* env, jobject thread_group) {
   return true;
 }
 
-std::string Thread::GetNameOfPeer() const {
+bool Thread::StartAppBirth(JNIEnv* env, jobject thread_group) {
+  Runtime* runtime = Runtime::Current();
+  if (!runtime->IsOneProcess() || embedder_tag_ == nullptr) {
+    return true;
+  }
+  ScopedObjectAccess soa(env);
+  ObjPtr<mirror::Object> domain = CleanupDomainOf(soa.Decode<mirror::Object>(thread_group));
+  // As in TakeEmbedderTag: art_app_threads finds every thread that has seen the flag unset.
+  MutexLock mu(soa.Self(), *Locks::runtime_shutdown_lock_);
+  if (HasEnded(domain)) {
+    return false;
+  }
+  runtime->AppThreadsBeingBorn().push_back(this);
+  return true;
+}
+
+std::string Thread::GetNameOfPeer(bool being_born) const {
   // jpeer: a thread that hasn't taken its peer yet
-  mirror::Object* peer = tlsPtr_.jpeer != nullptr ? nullptr : GetPeerFromOtherThread();
+  ObjPtr<mirror::Object> peer = being_born ? Thread::Current()->DecodeJObject(tlsPtr_.jpeer) :
+      tlsPtr_.jpeer != nullptr ? nullptr : GetPeerFromOtherThread();
   ObjPtr<mirror::Object> name = peer == nullptr ? nullptr :
       jni::DecodeArtField(WellKnownClasses::java_lang_Thread_name)->GetObject(peer);
   return name == nullptr ? "(starting or ending)" : name->AsString()->ToModifiedUtf8();
@@ -4577,6 +4605,12 @@ extern "C" size_t art_app_threads(JNIEnv* env, const void* tag,
   std::vector<std::string> names;
   {
     art::ScopedObjectAccess soa(env);
+    art::MutexLock births(soa.Self(), *art::Locks::runtime_shutdown_lock_);
+    for (art::Thread* thread : art::Runtime::Current()->AppThreadsBeingBorn()) {
+      if (thread->GetEmbedderTag() == tag) {
+        names.push_back(thread->GetNameOfPeer(/*being_born=*/ true));
+      }
+    }
     art::MutexLock mu(soa.Self(), *art::Locks::thread_list_lock_);
     for (art::Thread* thread : art::Runtime::Current()->GetThreadList()->GetList()) {
       if (thread->GetEmbedderTag() != tag) {

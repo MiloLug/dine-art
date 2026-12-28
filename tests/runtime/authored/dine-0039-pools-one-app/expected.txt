@@ -5,3 +5,4 @@ sun.nio.ch.LinuxAsynchronousChannelProvider: 1
 com.android.okhttp.okio.AsyncTimeout: 1
 com.android.okhttp.ConnectionPool: 1
 com.android.okhttp.ConfigAwareConnectionPool: 1
+java.util.ResourceBundle$Cache: 1

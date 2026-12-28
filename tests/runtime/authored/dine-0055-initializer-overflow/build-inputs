@@ -1,0 +1,16 @@
+dine-art/libnativehelper/include/nativehelper
+dine-art/art/runtime/art_embedder.h
+$DINE_LINUX_PREFIX/lib/art/libart.so
+dine-art/art/runtime/app_stop_check.h
+dine-art/tests/runtime/authored/dine-0022-app-stop/src/Embedder.java
+dine-art/tests/runtime/authored/dine-0022-app-stop/src/Probe.java
+dine-art/tests/runtime/authored/dine-0022-app-stop/embedder.cc
+dine-art/tests/runtime/authored/dine-0022-app-stop/embedder.h
+dine-art/tests/runtime/authored/dine-0051-providers-per-app/src/TwoRuns.java
+$DINE_LINUX_PREFIX/lib/java/dex/art/apache-xml-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/apachehttp-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/bouncycastle-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/conscrypt-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/core-libart-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/core-oj-hostdex.jar
+$DINE_LINUX_PREFIX/lib/java/dex/art/okhttp-hostdex.jar

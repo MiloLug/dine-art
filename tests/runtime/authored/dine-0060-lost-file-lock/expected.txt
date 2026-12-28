@@ -1,0 +1,5 @@
+a channel's lock: b is refused, after a's close locked
+an asynchronous channel's: b is refused, after a's close locked
+5000 regions locked and released: the channel holds 1, then 0
+uncaught: 0
+monitors that nobody will release: 0

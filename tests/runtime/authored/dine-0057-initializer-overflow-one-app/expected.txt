@@ -1,0 +1,6 @@
+a shared class: NoClassDefFoundError
+with a superclass and an interface: NoClassDefFoundError
+what a new thread can use: 1 MB
+an app's own class: NoClassDefFoundError, another app's fine
+uncaught: 0
+monitors that nobody will release: 0

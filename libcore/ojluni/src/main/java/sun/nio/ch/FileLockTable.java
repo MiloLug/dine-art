@@ -109,6 +109,10 @@ class SharedFileLockTable extends FileLockTable {
     // reference queue for cleared refs
     private static ReferenceQueue<FileLock> queue = new ReferenceQueue<FileLock>();
 
+    // Dine-added: the locks of this channel, so that they last as long as it does.
+    // The map alone forgets one that the program doesn't keep while the file is still locked.
+    private final Set<FileLock> held = Collections.synchronizedSet(new HashSet<FileLock>());
+
     // The connection to which this table is connected
     private final Channel channel;
 
@@ -158,6 +162,8 @@ class SharedFileLockTable extends FileLockTable {
 
         }
 
+        held.add(fl);
+
         // process any stale entries pending in the reference queue
         removeStaleEntries();
     }
@@ -173,6 +179,7 @@ class SharedFileLockTable extends FileLockTable {
     @Override
     public void remove(FileLock fl) {
         assert fl != null;
+        held.remove(fl);
 
         // the lock must exist so the list of locks must be present
         List<FileLockReference> list = lockMap.get(fileKey);
@@ -222,6 +229,7 @@ class SharedFileLockTable extends FileLockTable {
                 removeKeyIfEmpty(fileKey, list);
             }
         }
+        held.clear();
         return result;
     }
 
@@ -230,6 +238,8 @@ class SharedFileLockTable extends FileLockTable {
         // the lock must exist so there must be a list
         List<FileLockReference> list = lockMap.get(fileKey);
         assert list != null;
+        held.add(toLock);
+        held.remove(fromLock);
 
         synchronized (list) {
             for (int index=0; index<list.size(); index++) {

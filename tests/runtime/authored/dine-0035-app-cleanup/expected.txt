@@ -96,7 +96,7 @@ VM slowInTime
   exit status: 0
 VM noThreadForRun
   log: CleanupWorker: can't start a cleanup thread
-  log: java.lang.OutOfMemoryError: pthread_create (1040KB stack) failed: Resource temporarily unavailable
+  log: java.lang.OutOfMemoryError: pthread_create (1232KB stack) failed: Resource temporarily unavailable
   behind it: true
   threads again: the rest goes on
   finalized: 1

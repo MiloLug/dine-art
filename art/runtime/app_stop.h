@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "base/globals.h"
 #include "base/locks.h"
 #include "jni.h"
 #include "obj_ptr.h"
@@ -26,6 +27,12 @@ class Object;
 // What a thread's monitor-enter in the interpreter waits as.
 enum class MonitorEnterOf : uint8_t { kNone, kAppFrame, kSharedFrame };
 
+// With -Xone-process, what the initializer of a shared class has of the stack at least, nested ones
+// included, on a thread with a reserve; dine-0056-initializer-stack measures them.
+constexpr size_t kInitializerStack = 128 * KB;
+// What ordinary Java code leaves free for it. The rest is for native code before its first use of a class.
+constexpr size_t kStackReserve = kInitializerStack + 64 * KB;
+
 // A thread's part in the stop. Unless it says otherwise, a member is written under the thread's
 // wait mutex, or by the thread's own marker while the thread is suspended.
 struct StopState {
@@ -40,6 +47,9 @@ struct StopState {
   std::atomic<bool> monitors_count{true};
   // Initializers of shared classes on the stack; written by the thread alone, counted from its start.
   uint32_t shared_initializers = 0;
+  // kStackReserve; 0 without -Xone-process and on a thread that attached with too little stack for it.
+  // Only the thread itself uses it.
+  size_t stack_reserve = 0;
   // An interruption that waits for the end of the initializers.
   bool interrupt_put_aside = false;
   // The thread's own code has ended and it leaves the VM: no kick is for it any more.
@@ -85,6 +95,10 @@ bool MayHoldShared(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
 
 // Whether klass is of the boot or the system loader: a class that all apps use.
 bool IsSharedClass(ObjPtr<mirror::Class> klass) REQUIRES_SHARED(Locks::mutator_lock_);
+
+// Whether the calling thread has kInitializerStack left, or needn't: in another such initializer, while
+// it makes a StackOverflowError, and without a reserve.
+bool HasInitializerStack(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
 
 // Whether the innermost frame of the calling thread runs a method of an app's class.
 bool IsAppFrameOnTop(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);

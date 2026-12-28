@@ -1,0 +1,6 @@
+An app that overflows its stack in the first use of a shared class doesn't break the class for the others. names.py takes the
+classes of the boot jars that have an initializer from their dex.
+BROKEN: the class was left erroneous. If its initializer needs more than kInitializerStack (art/runtime/app_stop.h), that has to
+grow; dine-0056-initializer-stack measures it. FAILS BY ITSELF: its first failure was no overflow.
+expected-ios-arm64.txt: three classes fail by themselves on iOS, as Darwin builds leave out their natives (ART-11). When those
+are there the file goes.

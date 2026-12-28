@@ -1,0 +1,3 @@
+An app's run lasts until a thread that is just being made has come and gone: art_app_threads counts it and has its name. The
+preloaded libhold.so keeps new threads from starting while the file "hold" exists, and refuses them while "refuse" does.
+A thread whose native name is in "hold-starter" waits inside Thread.start, so that the end of the new thread's run comes in between.

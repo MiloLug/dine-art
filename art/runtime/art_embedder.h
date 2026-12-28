@@ -75,8 +75,9 @@ bool art_stop_current_thread(void);
  * False while a locked object or an initializer holds the thread back, since calls work then. */
 bool art_thread_is_stopping(void);
 
-/* The number of live threads with this tag, 0 without -Xone-process. visit, if not NULL, then gets
- * each one's name, valid during the call; it may call into the VM. */
+/* The number of live threads with this tag, those that Thread.start is making included; 0 without
+ * -Xone-process. visit, if not NULL, then gets each one's name, valid during the call; it may call
+ * into the VM. */
 size_t art_app_threads(JNIEnv *env, const void *tag, void (*visit)(const char *name, void *data),
                        void *data);
 

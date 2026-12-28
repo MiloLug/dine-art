@@ -649,3 +649,9 @@ dine-0051-providers-per-app
 dine-0052-tls-one-app
 dine-0053-charsets-per-app
 dine-0054-charsets-one-app
+dine-0055-initializer-overflow
+dine-0056-initializer-stack
+dine-0057-initializer-overflow-one-app
+dine-0058-bundles-per-app
+dine-0059-thread-birth
+dine-0060-lost-file-lock

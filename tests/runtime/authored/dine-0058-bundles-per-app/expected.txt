@@ -1,0 +1,6 @@
+a made a bundle of a platform's name: a by a, b Schwerwiegend, VM Schwerwiegend, a new run Schwerwiegend
+each made one of the same name: a by a, b by b, VM by the VM, a new run none
+b cleared its cache: a by a, b none, VM by the VM
+a run's cache has its bundle, after the run nothing
+uncaught: 0
+monitors that nobody will release: 0

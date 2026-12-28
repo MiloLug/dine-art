@@ -1,0 +1,9 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The JNI library lands next to the jar; the harness links build files into the run dir.
+set -e
+names="${DINE_ROOT:?run the harness through tools/dine}/dine-art/tests/runtime/authored/dine-0055-initializer-overflow/names.py"
+python3 "$names" $(ls "${DINE_LINUX_PREFIX:?}"/lib/java/dex/art/*.jar | grep -v 'junit\|hamcrest') > src/Names.java
+./default-build "$@"
+${CC:-cc} -O2 -Wall -Werror -shared -fPIC -I"${DINE_ROOT}/dine-art/libnativehelper/include/nativehelper" \
+  -o libinitstack.so stack.c -lpthread

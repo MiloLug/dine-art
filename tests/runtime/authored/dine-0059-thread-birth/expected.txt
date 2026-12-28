@@ -1,0 +1,14 @@
+by ReferenceQueueDaemon: made none, it goes on: true, the group is gone: true
+the end comes during a start by a thread of no app: made none, java.lang.IllegalThreadStateException: the app of the thread has ended
+  the group is gone: true
+by the app's own thread: made none, it ends, the group is gone: true
+a thread that is being made: 1 of the app: late, 0 of another
+  the run ends without it: false
+  then 0, its code ran: false, the group is gone: true
+a thread that takes longer than seven seconds to come:
+  stop: 1 threads of held for long are left over: they are still being made
+a thread that can't be made: OutOfMemoryError, 0 of the app
+  the group is gone: true
+a thread after the end: IllegalThreadStateException, 0 of the app
+uncaught: 0
+monitors that nobody will release: 0

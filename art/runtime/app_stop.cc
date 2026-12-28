@@ -645,15 +645,36 @@ void MayEndInterruption(Thread* self) {
   }
 }
 
+bool HasInitializerStack(Thread* self) {
+  const StopState* state = self->GetStopState();
+  if (state->shared_initializers != 0 || state->stack_reserve == 0 || self->IsHandlingStackOverflow()) {
+    return true;
+  }
+  bool implicit_check = !Runtime::Current()->ExplicitStackOverflowChecks();
+  uint8_t* end = self->GetStackEndForInterpreter(implicit_check) - state->stack_reserve;
+  return reinterpret_cast<uint8_t*>(__builtin_frame_address(0)) >= end + kInitializerStack;
+}
+
+// For the count of shared initializers. The throw of a StackOverflowError sets it itself once it is done.
+static void SetStackEnd(Thread* self) {
+  if (!self->IsHandlingStackOverflow()) {
+    self->ResetDefaultStackEnd();
+  }
+}
+
 void ScopedSharedInitializer::Begin() {
   begun_ = true;
   StopState* state = self_->GetStopState();
   if (!self_->ReadFlag(kStopping)) {
-    state->shared_initializers++;
+    if (state->shared_initializers++ == 0) {
+      SetStackEnd(self_);
+    }
     return;
   }
   MutexLock mu(self_, *self_->GetWaitMutex());
-  state->shared_initializers++;
+  if (state->shared_initializers++ == 0) {
+    SetStackEnd(self_);
+  }
   if (state->free) {
     state->free = false;
     state->interrupt_put_aside |= self_->IsInterrupted();
@@ -664,7 +685,9 @@ void ScopedSharedInitializer::Begin() {
 void ScopedSharedInitializer::End() {
   StopState* state = self_->GetStopState();
   if (!self_->ReadFlag(kStopping)) {
-    state->shared_initializers--;
+    if (--state->shared_initializers == 0) {
+      SetStackEnd(self_);
+    }
     return;
   }
   bool interrupted;
@@ -673,6 +696,7 @@ void ScopedSharedInitializer::End() {
     if (--state->shared_initializers != 0) {
       return;
     }
+    SetStackEnd(self_);
     interrupted = state->interrupt_put_aside;
     state->interrupt_put_aside = false;
   }
@@ -1016,13 +1040,20 @@ void PastDeadline(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
   }
 }
 
+size_t CountBirths(Thread* self, const Run& run) REQUIRES(!Locks::runtime_shutdown_lock_) {
+  MutexLock mu(self, *Locks::runtime_shutdown_lock_);
+  const std::vector<Thread*>& births = Runtime::Current()->AppThreadsBeingBorn();
+  return std::count_if(births.begin(), births.end(),
+                       [&](Thread* thread) { return thread->GetEmbedderTag() == run.tag; });
+}
+
 // Kicks each thread of the run that is free. False when none is left.
 bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
   const uint64_t now = NanoTime();
   if (now - run->ended_at >= kDeadlineNs) {
     PastDeadline(self, run);
   }
-  size_t threads_left = 0;
+  size_t threads_left = CountBirths(self, *run); // before the list, which they go to
   std::vector<std::unique_ptr<Helper>> helpers;
   {
     ScopedObjectAccess soa(self);
@@ -1178,6 +1209,9 @@ void LogLeftOver(Thread* self, const Run& run, uint32_t id) REQUIRES_SHARED(Lock
 }
 
 void LogLeftOver(Thread* self, const Run& run) {
+  if (size_t births = CountBirths(self, run)) {
+    LOG(WARNING) << "stop: " << births << " threads of " << run.name << " are left over: they are still being made";
+  }
   std::vector<uint32_t> ids;
   {
     MutexLock mu(self, *Locks::thread_list_lock_);

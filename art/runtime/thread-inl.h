@@ -433,8 +433,9 @@ inline uint8_t* Thread::GetStackEndForInterpreter(bool implicit_overflow_check) 
 
 inline void Thread::ResetDefaultStackEnd() {
   // Our stacks grow down, so we want stack_end_ to be near there, but reserving enough room
-  // to throw a StackOverflowError.
-  tlsPtr_.stack_end = tlsPtr_.stack_begin + GetStackOverflowReservedBytes(kRuntimeISA);
+  // to throw a StackOverflowError, and a reserve that only initializers of shared classes use.
+  tlsPtr_.stack_end = tlsPtr_.stack_begin + GetStackOverflowReservedBytes(kRuntimeISA) +
+      (stop_state_.shared_initializers == 0 ? stop_state_.stack_reserve : 0);
 }
 
 }  // namespace art

@@ -1010,7 +1010,8 @@ class Thread {
 
   // Another thread's name, for a caller that holds thread_list_lock_: the native copy that
   // GetThreadName reads is a std::string which its thread may be changing.
-  std::string GetNameOfPeer() const REQUIRES_SHARED(Locks::mutator_lock_);
+  // being_born: one of Runtime::AppThreadsBeingBorn(), for a caller that holds runtime_shutdown_lock_.
+  std::string GetNameOfPeer(bool being_born = false) const REQUIRES_SHARED(Locks::mutator_lock_);
 
   // Returns true if the thread is allowed to load java classes.
   bool CanLoadClasses() const;
@@ -1398,6 +1399,8 @@ class Thread {
   static void* CreateCallback(void* arg);
 
   void SetEmbedderTagFromGroup(JNIEnv* env, jobject thread_group);
+  // Counts this thread, which the caller is about to make, as one of its run. False when the run has ended.
+  bool StartAppBirth(JNIEnv* env, jobject thread_group);
   void SetTag(void* tag);
 
   // Whether the run of an app that this started thread was made in has ended.

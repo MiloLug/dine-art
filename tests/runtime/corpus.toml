@@ -31,8 +31,10 @@ tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-
          "dine-0032-own-kill", "dine-0036-app-stop-juc", "dine-0037-app-pools", "dine-0040-cached-overflow",
          "dine-0041-app-statics", "dine-0043-app-services", "dine-0044-app-info", "dine-0045-serial-waiter",
          "dine-0046-app-logging", "dine-0050-tls-per-app", "dine-0051-providers-per-app",
-         "dine-0053-charsets-per-app"]
+         "dine-0053-charsets-per-app", "dine-0055-initializer-overflow", "dine-0058-bundles-per-app",
+         "dine-0060-lost-file-lock"]
 
 [timeouts]
 # Per-test overrides, seconds.
+"dine-0056-initializer-stack" = 300 # a fork for each of 1400 classes; one that hangs costs 20 s a try
 "175-alloc-big-bignums" = 300 # over 60 s alone, 94 s beside six others

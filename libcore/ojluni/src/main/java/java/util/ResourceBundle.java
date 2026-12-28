@@ -44,6 +44,7 @@ package java.util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.PerApp;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
@@ -297,17 +298,31 @@ public abstract class ResourceBundle {
      * The cache is a ConcurrentMap, allowing the cache to be searched
      * concurrently by multiple threads.  This will also allow the cache keys
      * to be reclaimed along with the ClassLoaders they reference.
-     *
-     * This variable would be better named "cache", but we keep the old
-     * name for compatibility with some workarounds for bug 4212439.
      */
-    private static final ConcurrentMap<CacheKey, BundleReference> cacheList
-        = new ConcurrentHashMap<>(INITIAL_CACHE_SIZE);
+    // Dine-changed: each run of an app has its own, or what one app's Control makes under a class loader
+    // that all have is found by the others.
+    private static final class Cache {
+        static final PerApp<Cache> OF_APP = new PerApp<Cache>() {
+            @Override protected Cache make() {
+                return new Cache();
+            }
 
-    /**
-     * Queue for reference objects referring to class loaders or bundles.
-     */
-    private static final ReferenceQueue<Object> referenceQueue = new ReferenceQueue<>();
+            @Override protected void close(Cache cache) {
+                cache.bundles.clear();
+            }
+        };
+
+        final ConcurrentMap<CacheKey, BundleReference> bundles = new ConcurrentHashMap<>(INITIAL_CACHE_SIZE);
+        final ReferenceQueue<Object> cleared = new ReferenceQueue<>(); // of references to class loaders or bundles
+    }
+
+    private static ConcurrentMap<CacheKey, BundleReference> cacheList() {
+        return Cache.OF_APP.get().bundles;
+    }
+
+    private static ReferenceQueue<Object> referenceQueue() {
+        return Cache.OF_APP.get().cleared;
+    }
 
     /**
      * Returns the base name of this bundle, if known, or {@code null} if unknown.
@@ -568,7 +583,7 @@ public abstract class ResourceBundle {
             if (loader == null) {
                 this.loaderRef = null;
             } else {
-                loaderRef = new LoaderReference(loader, referenceQueue, this);
+                loaderRef = new LoaderReference(loader, referenceQueue(), this);
             }
             calculateHashCode();
         }
@@ -653,7 +668,7 @@ public abstract class ResourceBundle {
                 CacheKey clone = (CacheKey) super.clone();
                 if (loaderRef != null) {
                     clone.loaderRef = new LoaderReference(loaderRef.get(),
-                                                          referenceQueue, clone);
+                                                          referenceQueue(), clone);
                 }
                 // Clear the reference to a Throwable
                 clone.cause = null;
@@ -1319,7 +1334,7 @@ public abstract class ResourceBundle {
         ResourceBundle bundle = null;
 
         // Quick lookup of the cache.
-        BundleReference bundleRef = cacheList.get(cacheKey);
+        BundleReference bundleRef = cacheList().get(cacheKey);
         if (bundleRef != null) {
             bundle = bundleRef.get();
             bundleRef = null;
@@ -1421,8 +1436,8 @@ public abstract class ResourceBundle {
         // resource bundles have been nulled out, remove all related
         // information from the cache.
         Object ref;
-        while ((ref = referenceQueue.poll()) != null) {
-            cacheList.remove(((CacheKeyReference)ref).getCacheKey());
+        while ((ref = referenceQueue().poll()) != null) {
+            cacheList().remove(((CacheKeyReference)ref).getCacheKey());
         }
 
         // flag indicating the resource bundle has expired in the cache
@@ -1445,9 +1460,9 @@ public abstract class ResourceBundle {
                 }
                 // Otherwise, remove the cached one since we can't keep
                 // the same bundles having different parents.
-                BundleReference bundleRef = cacheList.get(cacheKey);
+                BundleReference bundleRef = cacheList().get(cacheKey);
                 if (bundleRef != null && bundleRef.get() == bundle) {
-                    cacheList.remove(cacheKey, bundleRef);
+                    cacheList().remove(cacheKey, bundleRef);
                 }
             }
         }
@@ -1574,7 +1589,7 @@ public abstract class ResourceBundle {
      */
     private static ResourceBundle findBundleInCache(CacheKey cacheKey,
                                                     Control control) {
-        BundleReference bundleRef = cacheList.get(cacheKey);
+        BundleReference bundleRef = cacheList().get(cacheKey);
         if (bundleRef == null) {
             return null;
         }
@@ -1621,7 +1636,7 @@ public abstract class ResourceBundle {
             assert bundle != NONEXISTENT_BUNDLE;
             bundle.expired = true;
             bundle.cacheKey = null;
-            cacheList.remove(cacheKey, bundleRef);
+            cacheList().remove(cacheKey, bundleRef);
             bundle = null;
         } else {
             CacheKey key = bundleRef.getCacheKey();
@@ -1652,7 +1667,7 @@ public abstract class ResourceBundle {
                                 // return the bundle with the expired flag
                                 // on.
                                 bundle.cacheKey = null;
-                                cacheList.remove(cacheKey, bundleRef);
+                                cacheList().remove(cacheKey, bundleRef);
                             } else {
                                 // Update the expiration control info. and reuse
                                 // the same bundle instance
@@ -1662,7 +1677,7 @@ public abstract class ResourceBundle {
                     }
                 } else {
                     // We just remove NONEXISTENT_BUNDLE from the cache.
-                    cacheList.remove(cacheKey, bundleRef);
+                    cacheList().remove(cacheKey, bundleRef);
                     bundle = null;
                 }
             }
@@ -1685,11 +1700,11 @@ public abstract class ResourceBundle {
         setExpirationTime(cacheKey, control);
         if (cacheKey.expirationTime != Control.TTL_DONT_CACHE) {
             CacheKey key = (CacheKey) cacheKey.clone();
-            BundleReference bundleRef = new BundleReference(bundle, referenceQueue, key);
+            BundleReference bundleRef = new BundleReference(bundle, referenceQueue(), key);
             bundle.cacheKey = key;
 
             // Put the bundle in the cache if it's not been in the cache.
-            BundleReference result = cacheList.putIfAbsent(key, bundleRef);
+            BundleReference result = cacheList().putIfAbsent(key, bundleRef);
 
             // If someone else has put the same bundle in the cache before
             // us and it has not expired, we should use the one in the cache.
@@ -1705,7 +1720,7 @@ public abstract class ResourceBundle {
                 } else {
                     // Replace the invalid (garbage collected or expired)
                     // instance with the valid one.
-                    cacheList.put(key, bundleRef);
+                    cacheList().put(key, bundleRef);
                 }
             }
         }
@@ -1755,7 +1770,7 @@ public abstract class ResourceBundle {
         if (loader == null) {
             throw new NullPointerException();
         }
-        Set<CacheKey> set = cacheList.keySet();
+        Set<CacheKey> set = cacheList().keySet();
         for (CacheKey key : set) {
             if (key.getLoader() == loader) {
                 set.remove(key);

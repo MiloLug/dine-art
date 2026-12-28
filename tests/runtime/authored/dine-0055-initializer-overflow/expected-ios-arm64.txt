@@ -1,0 +1,25 @@
+a shared class: fine
+with a superclass and an interface: fine
+what a new thread can use: 1 MB
+an app's own class: NoClassDefFoundError, another app's fine
+a native's lookup at the end of the stack: found at once
+  then: fine
+a lookup by native code that went deep: StackOverflowError
+  then: fine
+a lookup on a native thread with 64 KB: true
+  then: fine
+an initializer that throws at the end of the stack: NoClassDefFoundError
+  the thread's stack after it: as before
+  its next first use: fine
+c: ended
+  the class it used at the end of its stack: fine
+a second app that waits for the class: fine
+FAILS BY ITSELF: sun.nio.ch.EPoll: java.lang.UnsatisfiedLinkError: No implementation found for int sun.nio.ch.EPoll.eventSize() (tried Java_sun_nio_ch_EPoll_eventSize and Java_sun_nio_ch_EPoll_eventSize__)
+FAILS BY ITSELF: sun.nio.fs.LinuxNativeDispatcher: java.lang.UnsatisfiedLinkError: No implementation found for void sun.nio.fs.LinuxNativeDispatcher.init() (tried Java_sun_nio_fs_LinuxNativeDispatcher_init and Java_sun_nio_fs_LinuxNativeDispatcher_init__)
+FAILS BY ITSELF: sun.nio.fs.LinuxWatchService$Poller: java.lang.UnsatisfiedLinkError: No implementation found for int sun.nio.fs.LinuxWatchService.eventSize() (tried Java_sun_nio_fs_LinuxWatchService_eventSize and Java_sun_nio_fs_LinuxWatchService_eventSize__)
+BROKEN: sun.nio.ch.EPoll: java.lang.NoClassDefFoundError: sun.nio.ch.EPoll
+BROKEN: sun.nio.fs.LinuxNativeDispatcher: java.lang.NoClassDefFoundError: sun.nio.fs.LinuxNativeDispatcher
+BROKEN: sun.nio.fs.LinuxWatchService$Poller: java.lang.NoClassDefFoundError: sun.nio.fs.LinuxWatchService$Poller
+boot classes: over 1000, wrong 6
+uncaught: 0
+monitors that nobody will release: 0

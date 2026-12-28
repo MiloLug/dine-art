@@ -219,7 +219,14 @@ class Runtime {
     threads_being_born_++;
   }
 
-  void EndThreadBirth() REQUIRES(Locks::runtime_shutdown_lock_);
+  // app_thread: one that is in AppThreadsBeingBorn().
+  void EndThreadBirth(Thread* app_thread = nullptr) REQUIRES(Locks::runtime_shutdown_lock_);
+
+  // With -Xone-process, the threads with an embedder's tag that Thread.start makes, until they are in the
+  // thread list or can't be made. Who holds the lock finds each in one of the two.
+  std::vector<Thread*>& AppThreadsBeingBorn() REQUIRES(Locks::runtime_shutdown_lock_) {
+    return app_threads_being_born_;
+  }
 
   bool IsStarted() const {
     return started_;
@@ -1028,6 +1035,7 @@ class Runtime {
   // A non-zero value indicates that a thread has been created but not yet initialized. Guarded by
   // the shutdown lock so that threads aren't born while we're shutting down.
   size_t threads_being_born_ GUARDED_BY(Locks::runtime_shutdown_lock_);
+  std::vector<Thread*> app_threads_being_born_ GUARDED_BY(Locks::runtime_shutdown_lock_);
 
   // Waited upon until no threads are being born.
   std::unique_ptr<ConditionVariable> shutdown_cond_ GUARDED_BY(Locks::runtime_shutdown_lock_);

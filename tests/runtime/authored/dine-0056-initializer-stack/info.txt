@@ -1,0 +1,4 @@
+Each class of the boot jars that has an initializer, first in a fork of the VM: at the end of a full stack its initializer has
+enough of it (kInitializerStack in art/runtime/app_stop.h), with a quarter to spare. NEEDS: the bytes it used, nested
+initializers included. A new one here: use less, or make the constant larger, and measure on the phone again.
+Linux only: iOS has no fork.

@@ -1,0 +1,2 @@
+dine-0055-initializer-overflow without -Xone-process: an overflow in the first use of a class breaks it for the process, as on
+Android, and a thread has as much stack for ordinary code as with the option.

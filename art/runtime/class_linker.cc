@@ -5256,6 +5256,13 @@ bool ClassLinker::InitializeClass(Thread* self, Handle<mirror::Class> klass,
     CHECK_EQ(klass->GetStatus(), ClassStatus::kVerified) << klass->PrettyClass()
         << " self.tid=" << self->GetTid() << " clinit.tid=" << klass->GetClinitThreadId();
 
+    // From here on an overflow would break the class for every app. Only native code gets this deep.
+    if (runtime->IsOneProcess() && app_stop::IsSharedClass(klass.Get()) &&
+        !app_stop::HasInitializerStack(self)) {
+      ThrowStackOverflowError(self);
+      return false;
+    }
+
     // From here out other threads may observe that we're initializing and so changes of state
     // require the a notification.
     klass->SetClinitThreadId(self->GetTid());

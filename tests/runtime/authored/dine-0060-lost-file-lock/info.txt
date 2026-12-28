@@ -1,0 +1,1 @@
+A file stays locked while the channel that locked it is open, also for the other apps and when nobody keeps the FileLock object.

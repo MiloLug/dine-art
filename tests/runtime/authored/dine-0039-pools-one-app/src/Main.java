@@ -15,6 +15,7 @@ public class Main {
         {"com.android.okhttp.okio.AsyncTimeout", "QUEUE"},
         {"com.android.okhttp.ConnectionPool", "DEFAULT"},
         {"com.android.okhttp.ConfigAwareConnectionPool", "INSTANCE"},
+        {"java.util.ResourceBundle$Cache", "OF_APP"},
     };
 
     public static void main(String[] args) throws Exception {
