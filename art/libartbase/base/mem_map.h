@@ -40,10 +40,8 @@ namespace art {
 #endif
 
 #ifdef __linux__
-static constexpr bool kMadviseZeroes = true;
 #define HAVE_MREMAP_SYSCALL true
 #else
-static constexpr bool kMadviseZeroes = false;
 // We cannot ever perform MemMap::ReplaceWith on non-linux hosts since the syscall is not
 // present.
 #define HAVE_MREMAP_SYSCALL false

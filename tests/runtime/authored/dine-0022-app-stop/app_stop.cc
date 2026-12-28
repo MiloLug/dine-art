@@ -98,13 +98,17 @@ jint AttachRace(JNIEnv *env, jclass, jobject group, jint delay_ns) {
 }
 
 std::atomic<bool> gRunnable{false}, gLeave{false};
+std::atomic<int> gBegun{0};
 
 // Longer than any timeout of the stop's.
 void StayRunnable(JNIEnv *, jclass) {
   gRunnable = true;
+  gBegun++;
   for (int i = 0; i < 20'000 && !gLeave; i++) usleep(1000);
+  gRunnable = false;
 }
 jboolean IsRunnable(JNIEnv *, jclass) { return gRunnable; }
+jint Begun(JNIEnv *, jclass) { return gBegun; }
 void LeaveRunnable(JNIEnv *, jclass) { gLeave = true; }
 
 void ThrowOne(JNIEnv *env, jobject) {
@@ -133,6 +137,7 @@ void SetNatives(JNIEnv *env, jclass, jclass apps, jclass held_by_native) {
 const JNINativeMethod kMethods[] = {
     NATIVE("attachRace", "(Ljava/lang/ThreadGroup;I)I", AttachRace),
     NATIVE("isRunnable", "()Z", IsRunnable),
+    NATIVE("begun", "()I", Begun),
     NATIVE("leaveRunnable", "()V", LeaveRunnable),
     NATIVE("setNatives", "(Ljava/lang/Class;Ljava/lang/Class;)V", SetNatives),
 };

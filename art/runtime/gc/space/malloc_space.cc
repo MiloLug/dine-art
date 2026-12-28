@@ -169,7 +169,7 @@ void* MallocSpace::MoreCore(intptr_t increment) {
       // removing ignoring the memory protection change here and in Space::CreateAllocSpace. It's
       // likely just a useful debug feature.
       size_t size = -increment;
-      CheckedCall(madvise, GetName(), new_end, size, MADV_DONTNEED);
+      ZeroAndReleasePages(new_end, size);
       CheckedCall(mprotect, GetName(), new_end, size, PROT_NONE);
     }
     // Update end_.

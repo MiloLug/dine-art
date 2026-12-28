@@ -466,7 +466,7 @@ size_t FreeListSpace::Free(Thread* self, mirror::Object* obj) {
   --num_objects_allocated_;
   DCHECK_LE(allocation_size, num_bytes_allocated_);
   num_bytes_allocated_ -= allocation_size;
-  // Alloc hands the chunk out as it is, and madvise zeroes it only on Linux.
+  // Alloc hands the chunk out as it is, so its memory has to be zero.
   ZeroAndReleasePages(obj, allocation_size);
   if (kIsDebugBuild) {
     // Can't disallow reads since we use them to find next chunks during coalescing.

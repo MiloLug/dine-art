@@ -654,9 +654,12 @@ public class Main extends Embedder {
         });
         closes.start();
         await(10, () -> waited.hasQueuedThreads() && mine.hasQueuedThreads());
-        System.gc(); // one while the thread is in its native would wait for it, and all with it
-        a.thread(Main::stayRunnable);
-        await(10, Main::isRunnable);
+        do { // again when the VM paused all threads for its own reasons, this one too until its native's end
+            int before = begun();
+            a.thread(Main::stayRunnable);
+            while (begun() == before)
+                Thread.sleep(1);
+        } while (!isRunnable());
         a.stop();
         long last = System.nanoTime(), longest = 0;
         while (last - a.stoppedAt < 8_000_000_000L) {
@@ -677,6 +680,7 @@ public class Main extends Embedder {
     @dalvik.annotation.optimization.FastNative
     static native void stayRunnable(); // until leaveRunnable
     static native boolean isRunnable();
+    static native int begun(); // calls of stayRunnable so far
     static native void leaveRunnable();
     static native void attach(ThreadGroup group, Runnable body);
 }

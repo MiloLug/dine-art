@@ -68,9 +68,13 @@ public class Main extends Embedder {
 
         // one that reaches no suspend point holds up neither the call nor another run
         Run beside = run("LoopGoto").start().ready(1);
-        System.gc(); // one while the thread is in its native would wait for it, and all with it
-        Run runnable = run("StaysRunnable").start();
-        await(30, Main::isRunnable);
+        Run runnable;
+        do { // again when the VM paused all threads for its own reasons, this one too until its native's end
+            int before = begun();
+            runnable = run("StaysRunnable").start();
+            while (begun() == before)
+                Thread.sleep(1);
+        } while (!isRunnable());
         runnable.stop();
         long ms = (System.nanoTime() - runnable.stoppedAt) / 1_000_000;
         beside.stop().report(false);
@@ -292,7 +296,7 @@ public class Main extends Embedder {
 
         Run natives = run("NativeThrows").start().ready(1).stop();
         for (int n = 0; n < 20; n++)
-            System.gc();
+            Runtime.getRuntime().gc();
         int caught = natives.probe.count;
         await(20, () -> natives.probe.count > caught + 100);
         natives.probe.go = true;
@@ -462,6 +466,7 @@ public class Main extends Embedder {
 
     static native int attachRace(ThreadGroup group, int delayNs);
     static native boolean isRunnable();
+    static native int begun(); // calls of the native of StaysRunnable so far
     static native void leaveRunnable();
     static native void setNatives(Class<?> apps, Class<?> heldByNative);
 }

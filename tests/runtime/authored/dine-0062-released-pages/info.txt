@@ -1,0 +1,2 @@
+What a collection frees leaves the process's memory: 64 MB of large arrays, then of small ones. On Apple memory that is
+only zeroed, or given to madvise(MADV_DONTNEED), still counts against the process.

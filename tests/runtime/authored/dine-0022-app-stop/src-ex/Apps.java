@@ -924,7 +924,7 @@ public class Apps {
                 kept[n % 1000] = java.util.Arrays.asList(new Object[100]).iterator();
                 if (n % 10_000 == 0) {
                     ready(probe);
-                    System.gc();
+                    Runtime.getRuntime().gc();
                 }
             }
         }

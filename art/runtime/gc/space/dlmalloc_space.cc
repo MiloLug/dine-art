@@ -336,7 +336,7 @@ uint64_t DlMallocSpace::GetObjectsAllocated() {
 
 void DlMallocSpace::Clear() {
   size_t footprint_limit = GetFootprintLimit();
-  madvise(GetMemMap()->Begin(), GetMemMap()->Size(), MADV_DONTNEED);
+  ZeroAndReleasePages(GetMemMap()->Begin(), GetMemMap()->Size());
   live_bitmap_->Clear();
   mark_bitmap_->Clear();
   SetEnd(Begin() + starting_size_);

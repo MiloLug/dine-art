@@ -58,8 +58,7 @@ static void art_heap_usage_error(const char* function, void* p) {
       << " not expected";
 }
 
-#include <sys/mman.h>
-
+#include "base/mem_map.h"
 #include "base/utils.h"
 #include "runtime_globals.h"
 
@@ -73,11 +72,7 @@ extern "C" void DlmallocMadviseCallback(void* start, void* end, size_t used_byte
   end = reinterpret_cast<void*>(art::RoundDown(reinterpret_cast<uintptr_t>(end), art::kPageSize));
   if (end > start) {
     size_t length = reinterpret_cast<uint8_t*>(end) - reinterpret_cast<uint8_t*>(start);
-    int rc = madvise(start, length, MADV_DONTNEED);
-    if (UNLIKELY(rc != 0)) {
-      errno = rc;
-      PLOG(FATAL) << "madvise failed during heap trimming";
-    }
+    art::ZeroAndReleasePages(start, length);
     size_t* reclaimed = reinterpret_cast<size_t*>(arg);
     *reclaimed += length;
   }

@@ -809,18 +809,7 @@ void MemMap::ReleaseReservedMemory(size_t byte_count) {
 
 void MemMap::MadviseDontNeedAndZero() {
   if (base_begin_ != nullptr || base_size_ != 0) {
-    if (!kMadviseZeroes) {
-      memset(base_begin_, 0, base_size_);
-    }
-#ifdef _WIN32
-    // It is benign not to madvise away the pages here.
-    PLOG(WARNING) << "MemMap::MadviseDontNeedAndZero does not madvise on Windows.";
-#else
-    int result = madvise(base_begin_, base_size_, MADV_DONTNEED);
-    if (result == -1) {
-      PLOG(WARNING) << "madvise failed";
-    }
-#endif
+    ZeroAndReleasePages(base_begin_, base_size_);
   }
 }
 
@@ -1254,8 +1243,8 @@ void ZeroAndReleasePages(void* address, size_t length) {
   uint8_t* const mem_end = mem_begin + length;
   uint8_t* const page_begin = AlignUp(mem_begin, kPageSize);
   uint8_t* const page_end = AlignDown(mem_end, kPageSize);
-  if (!kMadviseZeroes || page_begin >= page_end) {
-    // No possible area to madvise.
+  if (page_begin >= page_end) {
+    // No whole page to release.
     std::fill(mem_begin, mem_end, 0);
   } else {
     // Spans one or more pages.
@@ -1265,6 +1254,12 @@ void ZeroAndReleasePages(void* address, size_t length) {
     std::fill(mem_begin, page_begin, 0);
 #ifdef _WIN32
     LOG(WARNING) << "ZeroAndReleasePages does not madvise on Windows.";
+    std::fill(page_begin, page_end, 0);
+#elif defined(__APPLE__)
+    // madvise zeroes only on Linux, and here the pages would still count as the process's memory.
+    void* fresh = mmap(page_begin, page_end - page_begin, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS, -1, 0);
+    CHECK(fresh == page_begin) << "mmap failed: " << strerror(errno);
 #else
     CHECK_NE(madvise(page_begin, page_end - page_begin, MADV_DONTNEED), -1) << "madvise failed";
 #endif

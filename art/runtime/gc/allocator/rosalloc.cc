@@ -69,10 +69,7 @@ RosAlloc::RosAlloc(void* base, size_t capacity, size_t max_capacity,
   CHECK_LE(capacity, max_capacity);
   CHECK_ALIGNED(page_release_size_threshold_, kPageSize);
   // Zero the memory explicitly (don't rely on that the mem map is zero-initialized).
-  if (!kMadviseZeroes) {
-    memset(base_, 0, max_capacity);
-  }
-  CHECK_EQ(madvise(base_, max_capacity, MADV_DONTNEED), 0);
+  ZeroAndReleasePages(base_, max_capacity);
   if (!initialized_) {
     Initialize();
   }
@@ -1370,10 +1367,7 @@ bool RosAlloc::Trim() {
     if (madvise_size > 0) {
       DCHECK_ALIGNED(madvise_begin, kPageSize);
       DCHECK_EQ(RoundUp(madvise_size, kPageSize), madvise_size);
-      if (!kMadviseZeroes) {
-        memset(madvise_begin, 0, madvise_size);
-      }
-      CHECK_EQ(madvise(madvise_begin, madvise_size, MADV_DONTNEED), 0);
+      ZeroAndReleasePages(madvise_begin, madvise_size);
     }
     if (madvise_begin - zero_begin) {
       memset(zero_begin, 0, madvise_begin - zero_begin);
@@ -2049,11 +2043,7 @@ size_t RosAlloc::ReleasePageRange(uint8_t* start, uint8_t* end) {
       return 0;
     }
   }
-  if (!kMadviseZeroes) {
-    // TODO: Do this when we resurrect the page instead.
-    memset(start, 0, end - start);
-  }
-  CHECK_EQ(madvise(start, end - start, MADV_DONTNEED), 0);
+  ZeroAndReleasePages(start, end - start);
   size_t pm_idx = ToPageMapIndex(start);
   size_t reclaimed_bytes = 0;
   // Calculate reclaimed bytes and upate page map.
