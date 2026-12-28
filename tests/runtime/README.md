@@ -111,7 +111,8 @@ on Linux; expectations: `expectations/ios-arm64.{json,tests.txt}`.
 - `dine-0016-host-roots` writes bundles of its own and reads the host's: Linux-only.
 - `dine-0020-host-zone` starts more `dalvikvm`s, each with a `TZ` of its own: Linux-only.
 - `dine-0012-lambda` loads its `-ex.jar` through `DEX_LOCATION`: Linux-only.
-- Dine's art screen runs the same jars by hand, reruns of one jar in its VM included; another jar needs a relaunch.
+- Dine's art screen runs the same jars by hand, in a VM of its own (`tools/dine ios launch --no-vm`), reruns of one jar in
+  its VM included; another jar needs a relaunch.
 
 ## Expectations
 

@@ -66,14 +66,19 @@ public class Apps {
         static final SharedJuc.LongMutex mutex = new SharedJuc.LongMutex();
         static final Semaphore none = new Semaphore(0);
         static final Condition never = waited.newCondition(), back = taken.newCondition();
+        static volatile boolean locked;
 
         @Override public void run(Probe probe) throws Exception {
-            switch (turn.getAndIncrement()) {
+            int which = turn.getAndIncrement();
+            while (which != 0 && !locked)
+                Thread.yield();
+            switch (which) {
                 case 0:
                     held.lock();
                     written.writeLock().lock();
                     read.readLock().lock();
                     mutex.lock();
+                    locked = true;
                     try {
                         forever(probe);
                     } finally {

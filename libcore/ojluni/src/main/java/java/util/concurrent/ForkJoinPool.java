@@ -2003,9 +2003,12 @@ public class ForkJoinPool extends AbstractExecutorService {
                     else {
                         q.base = b;
                         w.currentSteal = t;
-                        if (b != q.top)            // propagate signal
-                            signalWork();
-                        w.runTask(t);
+                        try {
+                            if (b != q.top)        // propagate signal
+                                signalWork();
+                        } finally {                // t is out of its queue: nobody else can run it
+                            w.runTask(t);
+                        }
                         if (++npolls > bound)
                             break;
                     }

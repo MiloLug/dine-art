@@ -14,6 +14,8 @@ IdlePool: ended before the deadline
 BusyPool: ended before the deadline
 noSpareWorker: java.lang.IllegalStateException: no spare
 noSpareWorker: none active
+noNewWorker: the task it took ran
+noNewWorker: the worker left with: no worker
 JoinInPool: ended before the deadline
 OwnerReleases: 201 of 201
 SignalWins: 0 wrong

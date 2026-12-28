@@ -11,7 +11,9 @@ import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.LockSupport;
@@ -161,6 +163,7 @@ public class Main extends Embedder {
         counts("BusyPool", a.probe.thing, false);
 
         noSpareWorker();
+        noNewWorker();
 
         a = run("JoinInPool").start().ready(2);
         Thread.sleep(100);
@@ -198,6 +201,34 @@ public class Main extends Embedder {
         int active = (short) ((Long) field(pool, "ctl") >> 48);
         System.out.println("noSpareWorker: " + (active == -1 ? "none active" : "COUNTS " + active + ", not -1"));
         pool.shutdown();
+    }
+
+    /** A worker that takes a task calls for another worker before it runs the task; when that can't be made, the task still ends. */
+    static void noNewWorker() throws Exception {
+        AtomicInteger made = new AtomicInteger();
+        AtomicReference<String> left = new AtomicReference<>();
+        Probe gate = new Probe();
+        ForkJoinPool pool = new ForkJoinPool(2, from -> {
+            if (made.getAndIncrement() == 0)
+                return ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(from);
+            if (gate.go)
+                throw new IllegalStateException("no worker");
+            return null;
+        }, (thread, e) -> left.set(e.getMessage()), false);
+        pool.execute(gate::untilGo);
+        gate.meet(2);
+        ForkJoinTask<?> first = pool.submit(() -> {});
+        pool.submit(() -> {}); // with one more behind it the worker calls for another
+        gate.go = true;
+        try {
+            first.get(5, TimeUnit.SECONDS);
+            System.out.println("noNewWorker: the task it took ran");
+        } catch (TimeoutException e) {
+            System.out.println("noNewWorker: LOST");
+        }
+        await(5, () -> left.get() != null);
+        System.out.println("noNewWorker: the worker left with: " + left);
+        pool.shutdownNow();
     }
 
     static int threadCount(String run) {
