@@ -1,0 +1,14 @@
+a class first loaded after a finalizer brought its loader back: late
+still mapped while its class is in use: true
+mapped after the last use: false
+a class of a DexFile that a finalizer brought back: Late
+mapped after the last use: false
+mapped after close: false
+The DexFile is closed
+The DexFile is closed
+The DexFile is closed
+The DexFile is closed
+mapped after close while its class is in use: true
+mapped after the last use: false
+mapped after its loader dropped it: true
+mapped after the last use: false

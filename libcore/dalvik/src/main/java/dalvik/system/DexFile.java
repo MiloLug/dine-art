@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import libcore.io.Libcore;
+import sun.misc.Cleaner;
 
 /**
  * Loads DEX files. This class is meant for internal use and should not be used
@@ -42,10 +43,11 @@ import libcore.io.Libcore;
 public final class DexFile {
   /**
    * If close is called, mCookie becomes null but the internal cookie is preserved if the close
-   * failed so that we can free resources in the finalizer.
+   * failed, until mCloser can free it.
    */
     private Object mCookie;
     private Object mInternalCookie;
+    private final Closer mCloser;
     private final String mFileName;
 
     /**
@@ -97,15 +99,19 @@ public final class DexFile {
      *            the temporary dex path list elements from DexPathList.makeElements
      */
     DexFile(String fileName, ClassLoader loader, DexPathList.Element[] elements) throws IOException {
+        mCloser = new Closer(this); // before there is something to close
         mCookie = openDexFile(fileName, null, 0, loader, elements);
         mInternalCookie = mCookie;
+        mCloser.cookie = mCookie;
         mFileName = fileName;
         //System.out.println("DEX FILE cookie is " + mCookie + " fileName=" + fileName);
     }
 
     DexFile(ByteBuffer buf) throws IOException {
+        mCloser = new Closer(this);
         mCookie = openInMemoryDexFile(buf);
         mInternalCookie = mCookie;
+        mCloser.cookie = mCookie;
         mFileName = null;
     }
 
@@ -139,8 +145,10 @@ public final class DexFile {
             }
         }
 
+        mCloser = new Closer(this);
         mCookie = openDexFile(sourceName, outputName, flags, loader, elements);
         mInternalCookie = mCookie;
+        mCloser.cookie = mCookie;
         mFileName = sourceName;
         //System.out.println("DEX FILE cookie is " + mCookie + " sourceName=" + sourceName + " outputName=" + outputName);
     }
@@ -223,7 +231,7 @@ public final class DexFile {
      * <p>
      * This may not be able to release all of the resources. If classes from this DEX file are
      * still resident, the DEX file can't be unmapped. In the case where we do not release all
-     * the resources, close is called again in the finalizer.
+     * the resources, the rest is released once no class from it is left.
      *
      * @throws IOException
      *             if an I/O error occurs during closing the file, which
@@ -231,10 +239,10 @@ public final class DexFile {
      */
     public void close() throws IOException {
         if (mInternalCookie != null) {
-            if (closeDexFile(mInternalCookie)) {
+            mCookie = null;
+            if (mCloser.close()) {
                 mInternalCookie = null;
             }
-            mCookie = null;
         }
     }
 
@@ -324,24 +332,31 @@ public final class DexFile {
     }
 
     /**
-     * Called when the class is finalized. Makes sure the DEX file is closed.
-     *
-     * @throws IOException
-     *             if an I/O error occurs during closing the file, which
-     *             normally should not happen
+     * Closes the files when nothing can reach the DexFile any more. A finalizer of its own would be
+     * too early: another object's may run after it and use the DexFile again.
      */
-    @Override protected void finalize() throws Throwable {
-        try {
-            if (mInternalCookie != null && !closeDexFile(mInternalCookie)) {
-                throw new AssertionError("Failed to close dex file in finalizer.");
+    private static final class Closer implements Runnable {
+        private Object cookie;
+
+        Closer(DexFile file) {
+            Cleaner.create(file, this);
+        }
+
+        synchronized boolean close() {
+            if (cookie != null && closeDexFile(cookie)) {
+                cookie = null;
             }
-            mInternalCookie = null;
-            mCookie = null;
-        } finally {
-            super.finalize();
+            return cookie == null;
+        }
+
+        @Override public void run() {
+            if (!close()) {
+                // A class of it is in use although its loader dropped the DexFile (an app that
+                // changes DexPathList's elements). The next collection asks again.
+                Cleaner.create(new Object(), this);
+            }
         }
     }
-
 
     /*
      * Open a DEX file.  The value returned is a magic VM cookie.  On

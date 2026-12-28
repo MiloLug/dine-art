@@ -125,13 +125,13 @@ inline RetType VisitClassLoaderDexFiles(ScopedObjectAccessAlreadyRunnable& soa,
       REQUIRES_SHARED(Locks::mutator_lock_) {
     ObjPtr<mirror::Object> dex_file = dex_file_field->GetObject(element);
     if (dex_file != nullptr) {
-      ObjPtr<mirror::LongArray> long_array = cookie_field->GetObject(dex_file)->AsLongArray();
-      if (long_array == nullptr) {
-        // This should never happen so log a warning.
+      ObjPtr<mirror::Object> cookie = cookie_field->GetObject(dex_file);
+      if (cookie == nullptr) {  // closed by the app
         LOG(WARNING) << "Null DexFile::mCookie";
         *ret = defaultReturn;
         return true;
       }
+      ObjPtr<mirror::LongArray> long_array = cookie->AsLongArray();
       int32_t long_array_size = long_array->GetLength();
       // First element is the oat file.
       for (int32_t j = kDexFileIndexStart; j < long_array_size; ++j) {

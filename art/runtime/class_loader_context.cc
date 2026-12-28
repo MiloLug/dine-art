@@ -878,12 +878,12 @@ static bool CollectDexFilesFromJavaDexFile(ObjPtr<mirror::Object> java_dex_file,
     return true;
   }
   // On the Java side, the dex files are stored in the cookie field.
-  ObjPtr<mirror::LongArray> long_array = cookie_field->GetObject(java_dex_file)->AsLongArray();
-  if (long_array == nullptr) {
-    // This should never happen so log a warning.
+  ObjPtr<mirror::Object> cookie = cookie_field->GetObject(java_dex_file);
+  if (cookie == nullptr) {  // closed by the app
     LOG(ERROR) << "Unexpected null cookie";
     return false;
   }
+  ObjPtr<mirror::LongArray> long_array = cookie->AsLongArray();
   int32_t long_array_size = long_array->GetLength();
   // Index 0 from the long array stores the oat file. The dex files start at index 1.
   for (int32_t j = 1; j < long_array_size; ++j) {

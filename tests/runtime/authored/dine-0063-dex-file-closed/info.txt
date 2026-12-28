@@ -1,0 +1,1 @@
+A loader's dex file is unmapped in the end, also when an object with a finalizer brings one of its classes back first.

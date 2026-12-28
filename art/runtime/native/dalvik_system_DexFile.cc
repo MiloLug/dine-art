@@ -62,6 +62,11 @@ static bool ConvertJavaArrayToDexFiles(
     /*out*/ std::vector<const DexFile*>& dex_files,
     /*out*/ const OatFile*& oat_file) {
   jarray array = reinterpret_cast<jarray>(arrayObject);
+  if (array == nullptr) {
+    ScopedObjectAccess soa(env);
+    soa.Self()->ThrowNewException("Ljava/lang/IllegalStateException;", "The DexFile is closed");
+    return false;
+  }
 
   jsize array_size = env->GetArrayLength(array);
   if (env->ExceptionCheck() == JNI_TRUE) {
@@ -345,7 +350,6 @@ static void DexFile_verifyInBackgroundNative(JNIEnv* env,
                                              jobject cookie,
                                              jobject class_loader,
                                              jstring class_loader_context) {
-  CHECK(cookie != nullptr);
   CHECK(class_loader != nullptr);
 
   // Extract list of dex files from the cookie.
