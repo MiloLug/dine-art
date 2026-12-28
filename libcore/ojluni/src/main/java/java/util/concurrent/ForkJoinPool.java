@@ -1676,9 +1676,7 @@ public class ForkJoinPool extends AbstractExecutorService {
             else                                      // don't need replacement
                 break;
         }
-        if (ex == null)                               // help clean on way out
-            ForkJoinTask.helpExpungeStaleExceptions();
-        else                                          // rethrow
+        if (ex != null)
             ForkJoinTask.rethrow(ex);
     }
 

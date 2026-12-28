@@ -11,8 +11,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * libcore's one object per run of an app: whose objects are whose, so that a run's own thread cleans
  * them ({@link CleanupWorker}); the run's own values of VM-wide defaults; and with -Xone-process its
- * own instances of shared services ({@link PerApp}). An object belongs to its class loader's domain
- * ({@link Owner}), else to the domain of its creating thread's run, else to none.
+ * own instances of shared services ({@link PerApp}). An object belongs to the domain of its class
+ * loader or the nearest parent with one ({@link Owner}), else to that of its creating thread's run, else to none.
  *
  * @hide
  */
@@ -238,14 +238,17 @@ public final class CleanupDomain {
         worker.cleanUpEnded();
     }
 
+    /** The run that type's class loader belongs to, or the nearest parent that is an Owner; null for none. */
+    static CleanupDomain ofClass(Class<?> type) {
+        for (ClassLoader loader = type.getClassLoader(); loader != null; loader = loader.getParent())
+            if (loader instanceof Owner)
+                return ((Owner) loader).cleanupDomain();
+        return null;
+    }
+
     private static CleanupDomain of(Object referent) {
-        ClassLoader loader = referent.getClass().getClassLoader();
-        if (loader instanceof Owner) {
-            CleanupDomain domain = ((Owner) loader).cleanupDomain();
-            if (domain != null)
-                return domain;
-        }
-        return Thread.currentCleanupDomain();
+        CleanupDomain domain = ofClass(referent.getClass());
+        return domain != null ? domain : Thread.currentCleanupDomain();
     }
 
     // null: ART's daemons clean referent

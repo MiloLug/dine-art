@@ -1,0 +1,1 @@
+What shared code keeps about a class goes with the class's app, also when a thread of no app asked or the class is of a loader that the app made; a ForkJoinTask gives its exception on any thread.

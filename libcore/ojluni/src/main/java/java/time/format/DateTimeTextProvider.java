@@ -307,6 +307,9 @@ class DateTimeTextProvider {
     }
 
     private Object findStore(TemporalField field, Locale locale) {
+        // createStore knows java.time's own fields only; an app's in the cache would hold the app
+        if (field.getClass().getClassLoader() != ChronoField.class.getClassLoader())
+            return "";
         Entry<TemporalField, Locale> key = createEntry(field, locale);
         Object store = CACHE.get(key);
         if (store == null) {

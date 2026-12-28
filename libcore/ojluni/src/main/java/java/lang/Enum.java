@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.io.InvalidObjectException;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamException;
+import java.lang.ref.PerApp;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import libcore.util.BasicLruCache;
@@ -258,8 +259,9 @@ public abstract class Enum<E extends Enum<E>>
                 "No enum constant " + enumType.getCanonicalName() + "." + name);
     }
 
-    private static final BasicLruCache<Class<? extends Enum>, Object[]> sharedConstantsCache
-            = new BasicLruCache<Class<? extends Enum>, Object[]>(64) {
+    private static final class SharedConstants extends BasicLruCache<Class<? extends Enum>, Object[]> {
+        SharedConstants() { super(64); }
+
         @Override protected Object[] create(Class<? extends Enum> enumType) {
             if (!enumType.isEnum()) {
                 return null;
@@ -276,7 +278,16 @@ public abstract class Enum<E extends Enum<E>>
                 throw new AssertionError("impossible", impossible);
             }
         }
+    }
+
+    // The constants hold their class, and so its loader.
+    private static final PerApp<SharedConstants> sharedConstants = new PerApp<SharedConstants>() {
+        @Override protected SharedConstants make() { return new SharedConstants(); }
+        @Override protected void close(SharedConstants constants) {}
     };
+    static {
+        sharedConstants.getForVm(); // now: a first use may have no stack left to initialize its classes
+    }
 
     /**
      * Returns a shared, mutable array containing the constants of this enum. It
@@ -286,7 +297,7 @@ public abstract class Enum<E extends Enum<E>>
      */
     @SuppressWarnings("unchecked") // the cache always returns the type matching enumType
     public static <T extends Enum<T>> T[] getSharedConstants(Class<T> enumType) {
-        return (T[]) sharedConstantsCache.get(enumType);
+        return (T[]) sharedConstants.get(enumType).get(enumType);
     }
 
     /**

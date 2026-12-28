@@ -22,6 +22,7 @@ import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.IncompleteAnnotationException;
+import java.lang.ref.PerApp;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -48,14 +49,22 @@ import java.util.WeakHashMap;
 @SuppressWarnings({"serial"})
 public final class AnnotationFactory implements InvocationHandler, Serializable {
 
-    private static final transient Map<Class<? extends Annotation>, AnnotationMember[]> cache =
-            new WeakHashMap<Class<? extends Annotation>, AnnotationMember[]>();
+    // Its values hold their class too, so nothing of an app would ever leave a cache of the VM.
+    private static final PerApp<Map<Class<? extends Annotation>, AnnotationMember[]>> CACHE =
+            new PerApp<Map<Class<? extends Annotation>, AnnotationMember[]>>() {
+        @Override protected Map<Class<? extends Annotation>, AnnotationMember[]> make() { return new WeakHashMap<>(); }
+        @Override protected void close(Map<Class<? extends Annotation>, AnnotationMember[]> cache) {}
+    };
+    static {
+        CACHE.getForVm(); // now: a first use may have no stack left to initialize WeakHashMap
+    }
 
     /**
      * Reflects specified annotation type and returns an array
      * of member element definitions with default values.
      */
     public static AnnotationMember[] getElementsDescription(Class<? extends Annotation> annotationType) {
+        Map<Class<? extends Annotation>, AnnotationMember[]> cache = CACHE.get(annotationType);
         synchronized (cache) {
             AnnotationMember[] desc = cache.get(annotationType);
             if (desc != null) {

@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.Serializable;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Inherited;
+import java.lang.ref.PerApp;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
@@ -1024,8 +1025,9 @@ public final class Class<T> implements java.io.Serializable,
      */
     public Type[] getGenericInterfaces() {
         Type[] result;
-        synchronized (Caches.genericInterfaces) {
-            result = Caches.genericInterfaces.get(this);
+        BasicLruCache<Class, Type[]> genericInterfaces = Caches.genericInterfaces.get(this);
+        synchronized (genericInterfaces) {
+            result = genericInterfaces.get(this);
             if (result == null) {
                 String annotationSignature = getSignatureAttribute();
                 if (annotationSignature == null) {
@@ -1035,7 +1037,7 @@ public final class Class<T> implements java.io.Serializable,
                     parser.parseForClass(this, annotationSignature);
                     result = Types.getTypeArray(parser.interfaceTypes, false);
                 }
-                Caches.genericInterfaces.put(this, result);
+                genericInterfaces.put(this, result);
             }
         }
         return (result.length == 0) ? result : result.clone();
@@ -2660,7 +2662,10 @@ public final class Class<T> implements java.io.Serializable,
          * interfaces (required to avoid time outs). Validated by running reflection heavy code
          * such as applications using Guice-like frameworks.
          */
-        private static final BasicLruCache<Class, Type[]> genericInterfaces
-            = new BasicLruCache<Class, Type[]>(8);
+        private static final PerApp<BasicLruCache<Class, Type[]>> genericInterfaces
+            = new PerApp<BasicLruCache<Class, Type[]>>() {
+            @Override protected BasicLruCache<Class, Type[]> make() { return new BasicLruCache<>(8); }
+            @Override protected void close(BasicLruCache<Class, Type[]> cache) {}
+        };
     }
 }

@@ -44,6 +44,19 @@ public abstract class PerApp<T> {
         return getForVm();
     }
 
+    /**
+     * The value of the run that owner's class loader, or a parent of it, belongs to, on any thread: for what is kept about a
+     * class. {@link #get} when the loader is of no run.
+     */
+    public final T get(Class<?> owner) {
+        if (CleanupDomain.ONE_PROCESS) {
+            CleanupDomain domain = CleanupDomain.ofClass(owner);
+            if (domain != null)
+                return domain.valueOf(this);
+        }
+        return get();
+    }
+
     /** The VM's own value, on any thread. */
     public final T getForVm() {
         T value = ofVm;

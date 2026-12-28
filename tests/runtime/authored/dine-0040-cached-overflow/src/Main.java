@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.concurrent.RecursiveAction;
 
 /** Caches of the boot jars after a use that ended with a full stack. */
 public class Main {
@@ -20,6 +21,11 @@ public class Main {
     @Retention(RetentionPolicy.RUNTIME) @interface Four { Name value() default @Name("four"); }
 
     @One @Two @Three @Four static class Annotated { }
+
+    enum Red { X }
+    enum Green { X }
+    enum Blue { X }
+    enum Grey { X }
 
     interface Use {
         Object of(Class<?> type) throws Exception;
@@ -63,9 +69,27 @@ public class Main {
         return ((Name) type.getDeclaredMethod("value").invoke(Annotated.class.getAnnotation(annotation))).value();
     }
 
+    static class Fails extends RecursiveAction {
+        @Override protected void compute() {
+            throw new IllegalStateException();
+        }
+    }
+
+    static String failure() {
+        Fails task = new Fails();
+        task.quietlyInvoke();
+        return task.getException().getClass().getSimpleName();
+    }
+
     public static void main(String[] args) throws Exception {
+        // a shared class whose first use has no stack left stays broken without -Xone-process
         ObjectStreamClass.lookup(Integer.class);
+        Main.class.getGenericInterfaces();
+        new Fails();
         check("descriptors", type -> ObjectStreamClass.lookup(type).forClass().getSimpleName(), A.class, B.class, C.class, D.class);
         check("annotations", Main::value, One.class, Two.class, Three.class, Four.class);
+        check("constants", type -> Enum.valueOf((Class) type, "X").getDeclaringClass().getSimpleName(), Red.class, Green.class, Blue.class, Grey.class);
+        check("interfaces", type -> ((Class) type.getGenericInterfaces()[0]).getSimpleName(), A.class, B.class, C.class, D.class);
+        check("failures", type -> failure(), A.class, B.class);
     }
 }

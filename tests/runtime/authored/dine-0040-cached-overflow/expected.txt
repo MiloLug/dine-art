@@ -1,2 +1,5 @@
 descriptors: A B C D
 annotations: one two three four
+constants: Red Green Blue Grey
+interfaces: Serializable Serializable Serializable Serializable
+failures: IllegalStateException IllegalStateException

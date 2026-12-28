@@ -1,0 +1,10 @@
+on a thread of no app: java.util.function.Supplier<java.lang.String>
+after the run the app's loader goes
+on a thread of no app: java.util.function.Supplier<java.lang.String>
+after the run a loader that the app made goes
+fails in a, joined in b: failed java.lang.IllegalStateException: by the task
+  again, the other way: failed java.lang.IllegalStateException: by the task
+fails in a, joined by no app: failed java.lang.IllegalStateException: by the task
+  again, the other way: failed java.lang.IllegalStateException: by the task
+uncaught: 0
+monitors that nobody will release: 0

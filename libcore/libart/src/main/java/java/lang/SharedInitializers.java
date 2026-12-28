@@ -67,6 +67,7 @@ public final class SharedInitializers {
         "android.icu.impl.data.HolidayBundle_it_IT",
         "android.icu.impl.data.HolidayBundle_ja_JP",
         "org.apache.http.conn.ssl.SSLSocketFactory$NoPreloadHolder",
+        "sun.nio.ch.PendingFuture", // keeps an exception, whose stack holds the app that is on it
     };
 
     private SharedInitializers() {}
