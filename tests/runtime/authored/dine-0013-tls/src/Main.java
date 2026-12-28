@@ -103,7 +103,7 @@ public class Main {
 
     static void defaultTrust() throws Exception {
         Security.insertProviderAt(new Lax(), 1);
-        try (Server server = new Server(context(keyManagers(Certs.SERVER, Certs.SERVER_KEY), trustManagers(Certs.ROOT)))) {
+        try (Server server = new Server(context(keyManagers(Certs.SERVER, Certs.SERVER_KEY), trustManagers(Certs.ROOT)), false)) {
             System.out.println("default trust with another app's lax provider: "
                     + get(LOCALHOST + server.port, context(null, (TrustManager[]) null)));
         } finally {
@@ -543,8 +543,7 @@ public class Main {
 
     static void clientCertificate() throws Exception {
         SSLContext context = context(keyManagers(Certs.SERVER, Certs.SERVER_KEY), trustManagers(Certs.ROOT));
-        try (Server server = new Server(context)) {
-            server.socket.setNeedClientAuth(true);
+        try (Server server = new Server(context, true)) {
             System.out.println("no client certificate: " + refused(get(LOCALHOST + server.port, trusting)));
             KeyManager[] self = keyManagers(Certs.SELF_SIGNED, Certs.SELF_SIGNED_KEY);
             System.out.println("untrusted client certificate: "
@@ -772,13 +771,15 @@ public class Main {
         volatile boolean keepAlive;
 
         Server(KeyManager[] keys, String... versions) throws Exception {
-            this(context(keys, (TrustManager[]) null), versions);
+            this(context(keys, (TrustManager[]) null), false, versions);
         }
 
-        Server(SSLContext context, String... versions) throws Exception {
+        Server(SSLContext context, boolean needsClientAuth, String... versions) throws Exception {
             socket = (SSLServerSocket) context.getServerSocketFactory()
                     .createServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
+            // an accept takes the settings as they are when it starts to wait
             if (versions.length > 0) socket.setEnabledProtocols(versions);
+            socket.setNeedClientAuth(needsClientAuth);
             port = socket.getLocalPort();
             start(() -> {
                 while (true) {
