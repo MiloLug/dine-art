@@ -263,6 +263,14 @@ public final class CleanupDomain {
         worker.cleanUpEnded();
     }
 
+    /**
+     * What cleans up after the run; from {@link #cleanUpEnded} on it doesn't keep the run. After a collection
+     * {@link CleanupWorker#awaitCleaned} waits for what the run had open to close.
+     */
+    public CleanupWorker worker() {
+        return worker;
+    }
+
     /** The run that type's class loader belongs to, or the nearest parent that is an Owner; null for none. */
     static CleanupDomain ofClass(Class<?> type) {
         for (ClassLoader loader = type.getClassLoader(); loader != null; loader = loader.getParent())

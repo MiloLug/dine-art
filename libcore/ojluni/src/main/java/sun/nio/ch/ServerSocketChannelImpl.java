@@ -31,6 +31,7 @@ import java.net.*;
 import java.nio.channels.*;
 import java.nio.channels.spi.*;
 import java.util.*;
+import dalvik.system.CloseGuard;
 import sun.net.NetHooks;
 
 
@@ -82,12 +83,15 @@ class ServerSocketChannelImpl
 
     // -- End of fields protected by stateLock
 
+    // Android-changed: Add CloseGuard support.
+    private final CloseGuard guard = CloseGuard.get();
 
     ServerSocketChannelImpl(SelectorProvider sp) throws IOException {
         super(sp);
         this.fd =  Net.serverSocket(true);
         this.fdVal = IOUtil.fdVal(fd);
         this.state = ST_INUSE;
+        guard.open("close");
     }
 
     ServerSocketChannelImpl(SelectorProvider sp,
@@ -99,6 +103,7 @@ class ServerSocketChannelImpl
         this.fd =  fd;
         this.fdVal = IOUtil.fdVal(fd);
         this.state = ST_INUSE;
+        guard.open("close");
         if (bound)
             localAddress = Net.localAddress(fd);
     }
@@ -286,8 +291,10 @@ class ServerSocketChannelImpl
 
     protected void implCloseSelectableChannel() throws IOException {
         synchronized (stateLock) {
-            if (state != ST_KILLED)
+            if (state != ST_KILLED) {
+                guard.close();
                 nd.preClose(fd);
+            }
             long th = thread;
             if (th != 0)
                 NativeThread.signal(th);
@@ -308,6 +315,13 @@ class ServerSocketChannelImpl
             nd.close(fd);
             state = ST_KILLED;
         }
+    }
+
+    // Android-changed: as SocketChannelImpl's; else a dropped channel keeps its port.
+    protected void finalize() throws IOException {
+        if (guard != null)
+            guard.warnIfOpen();
+        close();
     }
 
     /**

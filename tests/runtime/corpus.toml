@@ -33,7 +33,7 @@ tests = ["dine-0001-hello", "dine-0002-jni-args", "dine-0003-https", "dine-0004-
          "dine-0046-app-logging", "dine-0050-tls-per-app", "dine-0051-providers-per-app",
          "dine-0053-charsets-per-app", "dine-0055-initializer-overflow", "dine-0058-bundles-per-app",
          "dine-0060-lost-file-lock", "dine-0061-unstarted-thread", "dine-0062-released-pages",
-         "dine-0064-owned-by-class"]
+         "dine-0064-owned-by-class", "dine-0065-ended-run-cleaned"]
 
 [timeouts]
 # Per-test overrides, seconds.

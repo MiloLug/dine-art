@@ -1,0 +1,7 @@
+slow finalizers: true, 3 ran
+one that hangs: false, 3 ran
+it goes on: true, 4 ran
+a bound port: true
+it is free
+uncaught: 0
+monitors that nobody will release: 0

@@ -1,0 +1,1 @@
+What a run of an app had open is closed once a collection after its end is followed by CleanupWorker.awaitCleaned, a server channel's port too.

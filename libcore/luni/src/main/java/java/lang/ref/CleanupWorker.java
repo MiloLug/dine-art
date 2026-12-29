@@ -47,6 +47,51 @@ public final class CleanupWorker {
         }
     }
 
+    /**
+     * Passes both queues, the finalizers' first, behind what is there already: a loop that has it from the
+     * second one has cleaned all of that.
+     */
+    private static final class Marker extends PhantomReference<Object> {
+        private final Marker second; // null: this is it
+        private boolean reached;
+
+        Marker(Queue queue, Marker second) {
+            super(null, queue);
+            this.second = second;
+            pendingNext = this; // a list of one, for ReferenceQueue.add; without a referent the GC leaves it alone
+        }
+
+        void pass() {
+            if (second != null) {
+                second.enqueue();
+            } else {
+                reach();
+            }
+        }
+
+        private synchronized void reach() {
+            reached = true;
+            notifyAll();
+        }
+
+        synchronized boolean await(long millis) throws InterruptedException {
+            long end = System.nanoTime() + millis * 1_000_000;
+            for (long left; !reached && (left = end - System.nanoTime()) > 0;)
+                wait(left / 1_000_000, (int) (left % 1_000_000));
+            return reached;
+        }
+    }
+
+    /**
+     * Waits until everything of this worker that the last collection found has been cleaned; false when
+     * that takes longer.
+     */
+    public boolean awaitCleaned(long millis) throws InterruptedException {
+        Marker marker = new Marker(cleaners, null);
+        ReferenceQueue.add(new Marker(finalizers, marker)); // behind the references that wait to be enqueued
+        return marker.await(millis);
+    }
+
     /** Daemons.start, for the VM's: its thread stays. */
     public void start() {
         synchronized (lock) {
@@ -230,6 +275,10 @@ public final class CleanupWorker {
         // False when both queues are empty.
         private boolean clean() {
             Reference<?> reference = finalizers.poll();
+            if (reference instanceof Marker) {
+                ((Marker) reference).pass();
+                return true;
+            }
             if (reference != null) {
                 begin(reference.get());
                 try {
@@ -242,6 +291,10 @@ public final class CleanupWorker {
             reference = cleaners.poll();
             if (reference == null)
                 return false;
+            if (reference instanceof Marker) {
+                ((Marker) reference).pass();
+                return true;
+            }
             if (run == null) // on Android too nothing watches an app's Cleaners
                 begin(reference);
             try {
