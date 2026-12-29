@@ -226,7 +226,7 @@ public class Main extends TwoRuns {
         }
         call(null, () -> System.setProperty("javax.net.ssl.trustStore", store));
         Get<String> byName = () -> exchange(SSLContext.getInstance("Default").getSocketFactory(), "localhost", byRoot.port);
-        System.out.println("  of no app: b " + on(b, byContext) + ", no app " + on(null, byContext) + ", by its name " + on(null, byName));
+        System.out.println("  of no app: b " + on(b, byContext) + ", a run made after it " + on(new Run("after"), byContext) + ", no app " + on(null, byContext) + ", by its name " + on(null, byName));
         call(null, () -> System.clearProperty("javax.net.ssl.trustStore"));
     }
 

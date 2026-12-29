@@ -158,6 +158,7 @@ struct WellKnownClasses {
   static jfieldID java_lang_ThreadGroup_systemThreadGroup;
   static jfieldID java_lang_ref_CleanupDomain_dataDirectory;
   static jfieldID java_lang_ref_CleanupDomain_ended;
+  static jfieldID java_lang_ref_CleanupDomain_outside;
   static jfieldID java_lang_ref_CleanupDomain_packageName;
   static jfieldID java_lang_ref_CleanupDomain_primitives;
   static jfieldID java_lang_ref_CleanupDomain_statics;

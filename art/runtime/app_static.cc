@@ -62,10 +62,20 @@ ObjPtr<mirror::ObjectArray<mirror::Object>> StaticsOf(ObjPtr<mirror::Object> cle
           ->GetObject(cleanup_domain));
 }
 
-ALWAYS_INLINE ObjPtr<mirror::Object> DomainInUse() REQUIRES_SHARED(Locks::mutator_lock_) {
+// The run whose values the calling thread uses, or what holds those of threads of no app; null for the
+// VM's.
+ALWAYS_INLINE ObjPtr<mirror::Object> HolderInUse() REQUIRES_SHARED(Locks::mutator_lock_) {
   Thread* self = Thread::Current();
+  if (UNLIKELY(IsInSharedInitializer(self))) {
+    return nullptr;
+  }
   ObjPtr<mirror::Object> domain = self->GetRunDomain();
-  return domain == nullptr || UNLIKELY(IsInSharedInitializer(self)) ? nullptr : domain;
+  if (domain != nullptr) {
+    return domain;
+  }
+  // null while the VM starts
+  ArtField* outside = jni::DecodeArtField(WellKnownClasses::java_lang_ref_CleanupDomain_outside);
+  return outside == nullptr ? nullptr : GetForVm(outside);
 }
 
 MemberOffset Slot(uint32_t field_flags) {
@@ -95,7 +105,9 @@ void Store(ObjPtr<mirror::Object> cleanup_domain, uint32_t flags, ObjPtr<mirror:
 }  // namespace
 
 ObjPtr<mirror::Object> CurrentDomain() {
-  return DomainInUse();
+  Thread* self = Thread::Current();
+  ObjPtr<mirror::Object> domain = self->GetRunDomain();
+  return domain == nullptr || UNLIKELY(IsInSharedInitializer(self)) ? nullptr : domain;
 }
 
 void MarkFields(ObjPtr<mirror::Class> klass) {
@@ -133,8 +145,8 @@ uint32_t DeclaredFlags(uint32_t access_flags) {
 }
 
 ObjPtr<mirror::Object> GetObject(ArtField* field) {
-  if (ObjPtr<mirror::Object> domain = DomainInUse(); domain != nullptr) {
-    ObjPtr<mirror::ObjectArray<mirror::Object>> statics = StaticsOf(domain);
+  if (ObjPtr<mirror::Object> holder = HolderInUse(); holder != nullptr) {
+    ObjPtr<mirror::ObjectArray<mirror::Object>> statics = StaticsOf(holder);
     ObjPtr<mirror::Object> own =
         statics->GetFieldObjectVolatile<mirror::Object>(Slot(field->GetAccessFlags()));
     if (own != nullptr) {
@@ -146,10 +158,10 @@ ObjPtr<mirror::Object> GetObject(ArtField* field) {
 
 uint64_t GetPrimitive(ArtField* field) {
   const uint32_t flags = field->GetAccessFlags();
-  if (ObjPtr<mirror::Object> domain = DomainInUse();
-      domain != nullptr &&
-      StaticsOf(domain)->GetFieldObjectVolatile<mirror::Object>(Slot(flags)) != nullptr) {
-    return PrimitivesOf(domain)->GetField64Volatile(BitsOffset(flags));
+  if (ObjPtr<mirror::Object> holder = HolderInUse();
+      holder != nullptr &&
+      StaticsOf(holder)->GetFieldObjectVolatile<mirror::Object>(Slot(flags)) != nullptr) {
+    return PrimitivesOf(holder)->GetField64Volatile(BitsOffset(flags));
   }
   ObjPtr<mirror::Class> klass = field->GetDeclaringClass();
   const MemberOffset offset = field->GetOffset();
@@ -162,19 +174,18 @@ uint64_t GetPrimitive(ArtField* field) {
 }
 
 void SetObject(ArtField* field, ObjPtr<mirror::Object> value) {
-  if (ObjPtr<mirror::Object> domain = DomainInUse(); domain != nullptr) {
-    Store(domain, field->GetAccessFlags(), value);
+  if (ObjPtr<mirror::Object> holder = HolderInUse(); holder != nullptr) {
+    Store(holder, field->GetAccessFlags(), value);
   } else {
-    field->GetDeclaringClass()->SetFieldObjectVolatile</*kTransactionActive=*/ false>(
-        field->GetOffset(), value);
+    SetForVm(field, value);
   }
 }
 
 void SetPrimitive(ArtField* field, uint64_t bits) {
-  if (ObjPtr<mirror::Object> domain = DomainInUse(); domain != nullptr) {
+  if (ObjPtr<mirror::Object> holder = HolderInUse(); holder != nullptr) {
     const uint32_t flags = field->GetAccessFlags();
-    PrimitivesOf(domain)->SetField64Volatile</*kTransactionActive=*/ false>(BitsOffset(flags), bits);
-    Store(domain, flags, nullptr);
+    PrimitivesOf(holder)->SetField64Volatile</*kTransactionActive=*/ false>(BitsOffset(flags), bits);
+    Store(holder, flags, nullptr);
     return;
   }
   ObjPtr<mirror::Class> klass = field->GetDeclaringClass();
@@ -226,6 +237,11 @@ void SetFor(ObjPtr<mirror::Object> cleanup_domain, ArtField* field, ObjPtr<mirro
 
 ObjPtr<mirror::Object> GetForVm(ArtField* field) {
   return field->GetDeclaringClass()->GetFieldObjectVolatile<mirror::Object>(field->GetOffset());
+}
+
+void SetForVm(ArtField* field, ObjPtr<mirror::Object> value) {
+  field->GetDeclaringClass()->SetFieldObjectVolatile</*kTransactionActive=*/ false>(
+      field->GetOffset(), value);
 }
 
 }  // namespace app_static

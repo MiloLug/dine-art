@@ -30,12 +30,13 @@ void MarkFields(ObjPtr<mirror::Class> klass) REQUIRES_SHARED(Locks::mutator_lock
 // The access flags of a marked field as its class declares them.
 uint32_t DeclaredFlags(uint32_t access_flags);
 
-// The CleanupDomain of the run whose values the calling thread uses; null for the VM's: on a thread of
-// no app and in the initializer of a shared class.
+// The CleanupDomain of the run whose values the calling thread uses; null on a thread of no app and in
+// the initializer of a shared class.
 ObjPtr<mirror::Object> CurrentDomain() REQUIRES_SHARED(Locks::mutator_lock_);
 
-// The value of a marked field that the calling thread's run has, or the VM's: on a thread of no app,
-// in the initializer of a shared class, and when the run hasn't set one. A primitive value is the bits
+// The value of a marked field that the calling thread's run has, on a thread of no app the one that
+// those have from the first run on, or the VM's: in the initializer of a shared class, and when neither
+// has set one. A primitive value is the bits
 // of its type. None of these suspends the thread. They read and write the VM's value themselves so
 // that ArtField's accessors have nothing to keep across the call.
 ObjPtr<mirror::Object> GetObject(ArtField* field) REQUIRES_SHARED(Locks::mutator_lock_);
@@ -52,8 +53,9 @@ void Write(ArtField* field, const JValue& value) REQUIRES_SHARED(Locks::mutator_
 void SetFor(ObjPtr<mirror::Object> cleanup_domain, ArtField* field, ObjPtr<mirror::Object> value)
     REQUIRES_SHARED(Locks::mutator_lock_);
 
-// The VM's value on any thread.
+// The VM's value on any thread; also of an ordinary static field.
 ObjPtr<mirror::Object> GetForVm(ArtField* field) REQUIRES_SHARED(Locks::mutator_lock_);
+void SetForVm(ArtField* field, ObjPtr<mirror::Object> value) REQUIRES_SHARED(Locks::mutator_lock_);
 
 }  // namespace app_static
 }  // namespace art

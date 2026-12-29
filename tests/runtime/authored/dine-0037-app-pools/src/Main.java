@@ -228,10 +228,9 @@ public class Main extends Embedder {
 
     /** A run whose threads work and wait in every pool ends; two other users don't notice. */
     static void busyRunEnds() throws Exception {
-        System.setProperty(PARALLELISM, "8"); // a worker for each task, whatever the machine has
         Run a = run("Busy");
+        call(a, () -> System.setProperty(PARALLELISM, "8")); // a worker for each task, whatever the machine has
         call(a, ForkJoinPool::commonPool);
-        System.clearProperty(PARALLELISM);
         a.start();
         if (!await(20, () -> a.probe.go && a.probe.ready.get() >= a.probe.count))
             System.out.println("Busy: ONLY " + a.probe.ready + " tasks run");
@@ -360,11 +359,10 @@ public class Main extends Embedder {
     /** What the app left in the services has methods of its own: none is called once it has ended. */
     static void noAppCode() throws Exception {
         Server server = new Server();
-        System.setProperty(PARALLELISM, "0");
         Run a = run("Leaves");
         a.probe.thing = server.url;
+        call(a, () -> System.setProperty(PARALLELISM, "0"));
         call(a, ForkJoinPool::commonPool);
-        System.clearProperty(PARALLELISM);
         a.start().ready(1);
         ForkJoinPool[] pool = new ForkJoinPool[1];
         call(a, () -> pool[0] = ForkJoinPool.commonPool());

@@ -37,6 +37,9 @@ public final class CleanupDomain {
 
     @AppStatic static CleanupDomain current; // of the VM: null for good
 
+    // ART's, from the first run on: what threads of no app set from then, so that no run finds it. No run.
+    private static volatile CleanupDomain outside;
+
     private static final int STATICS_SIZE = 128; // app_static.cc's kMaxFields
     // ART's: the run's values of the fields marked with AppStatic, and the bits of primitive ones
     private final Object[] statics = ONE_PROCESS ? new Object[STATICS_SIZE] : null;
@@ -73,8 +76,10 @@ public final class CleanupDomain {
         this.group = group;
         worker = new CleanupWorker(this);
         synchronized (anyLock) {
-            if (ONE_PROCESS && !any)
+            if (ONE_PROCESS && !any) {
                 Security.keepForApps();
+                keepValuesForApps();
+            }
             any = true;
         }
         if (ONE_PROCESS)
@@ -82,10 +87,21 @@ public final class CleanupDomain {
         group.setCleanupDomain(this);
     }
 
+    private CleanupDomain() {
+        group = null;
+        worker = null;
+    }
+
+    // The table of the properties that code of no app may already have stays theirs.
+    private static void keepValuesForApps() {
+        publishOutside(new CleanupDomain(), System.class, "props");
+        setVmStatic(System.class, "props", ((Properties) vmStatic(System.class, "props")).clone());
+    }
+
     /**
-     * The run whose values the calling thread uses; null for the VM's: on a thread of no app, in the
-     * initializer of a shared class, and always without -Xone-process. {@link Thread#currentCleanupDomain}
-     * says whose the thread is.
+     * The run whose values the calling thread uses; null on a thread of no app, in the initializer of a
+     * shared class, and always without -Xone-process. {@link Thread#currentCleanupDomain} says whose the
+     * thread is.
      */
     public static CleanupDomain current() {
         return current;
@@ -103,7 +119,12 @@ public final class CleanupDomain {
      * app beside apps can be the native one of any of them, so what it sets must not count for others.
      */
     public static boolean usesPlatformTrust() {
-        return ONE_PROCESS && any && current == null;
+        return !setsForAll() && current == null;
+    }
+
+    /** Whether a default that the calling thread sets is everybody's: without -Xone-process, else before the first run. */
+    public static boolean setsForAll() {
+        return !ONE_PROCESS || !any;
     }
 
     // A run has none of these at first, whatever the VM's is, and makes or sets its own.
@@ -139,6 +160,10 @@ public final class CleanupDomain {
 
     /** The VM's value of such a field, on any thread. */
     private static native Object vmStatic(Class<?> holder, String field);
+    private static native void setVmStatic(Class<?> holder, String field, Object value);
+
+    /** Sets outside, which gets the VM's value of the field, while no other thread is between a look at it and the use. */
+    private static native void publishOutside(CleanupDomain made, Class<?> holder, String field);
 
     /** Whether this VM has loaded apps: a thread without a domain may then be any app's. */
     public static boolean any() {

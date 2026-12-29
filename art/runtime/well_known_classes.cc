@@ -149,6 +149,7 @@ jfieldID WellKnownClasses::java_lang_ThreadGroup_parent;
 jfieldID WellKnownClasses::java_lang_ThreadGroup_systemThreadGroup;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_dataDirectory;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_ended;
+jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_outside;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_packageName;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_primitives;
 jfieldID WellKnownClasses::java_lang_ref_CleanupDomain_statics;
@@ -420,6 +421,8 @@ void WellKnownClasses::Init(JNIEnv* env) {
       env, env->FindClass("java/lang/ref/CleanupDomain"));
   java_lang_ref_CleanupDomain_dataDirectory =
       CacheField(env, java_lang_ref_CleanupDomain.get(), false, "dataDirectory", "Ljava/lang/String;");
+  java_lang_ref_CleanupDomain_outside =
+      CacheField(env, java_lang_ref_CleanupDomain.get(), true, "outside", "Ljava/lang/ref/CleanupDomain;");
   java_lang_ref_CleanupDomain_packageName =
       CacheField(env, java_lang_ref_CleanupDomain.get(), false, "packageName", "Ljava/lang/String;");
   java_lang_ref_CleanupDomain_targetSdkVersion =
@@ -586,6 +589,7 @@ void WellKnownClasses::Clear() {
   java_lang_ThreadGroup_systemThreadGroup = nullptr;
   java_lang_ref_CleanupDomain_dataDirectory = nullptr;
   java_lang_ref_CleanupDomain_ended = nullptr;
+  java_lang_ref_CleanupDomain_outside = nullptr;
   java_lang_ref_CleanupDomain_packageName = nullptr;
   java_lang_ref_CleanupDomain_primitives = nullptr;
   java_lang_ref_CleanupDomain_statics = nullptr;

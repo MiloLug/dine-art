@@ -16,7 +16,7 @@ the wrong host: a answered, with apache's factory answered
 the wrong host: b refused for the host, with apache's factory refused for the host
 javax.net.ssl.trustStore of a, a first: a answered, b refused, no app refused
 javax.net.ssl.trustStore of a, b first: a answered, b refused, no app refused
-  of no app: b refused, no app refused, by its name refused
+  of no app: b refused, a run made after it refused, no app refused, by its name refused
 pooled: answered answered answered; connections for a's two requests 1, with b's 2; b without settings refused
 TLSv1.2 sessions: answered answered answered; full handshakes of a's two 1, with b's 2
 TLSv1.3 sessions: answered answered answered; full handshakes of a's two 1, with b's 2

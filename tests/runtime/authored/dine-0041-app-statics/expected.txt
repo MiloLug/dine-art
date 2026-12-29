@@ -1,31 +1,31 @@
 start values: true true true
  from the dex file: 1 1 1
-set by BYTECODE: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
- null: null, b 3, the VM 1
-set by REFLECTION: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
- null: null, b 3, the VM 1
-set by TYPED_REFLECTION: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
- null: null, b 3, the VM 1
-set by HANDLE: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
- null: null, b 3, the VM 1
-set by JNI: each run its own true, the VM's stay true, a run without its own follows them true and so does a's next true
- null: null, b 3, the VM 1
+set by BYTECODE: each run its own true, threads of no app theirs true, a run without its own keeps the VM's true and so does a's next true
+ null: null, b 3, no app 1
+set by REFLECTION: each run its own true, threads of no app theirs true, a run without its own keeps the VM's true and so does a's next true
+ null: null, b 3, no app 1
+set by TYPED_REFLECTION: each run its own true, threads of no app theirs true, a run without its own keeps the VM's true and so does a's next true
+ null: null, b 3, no app 1
+set by HANDLE: each run its own true, threads of no app theirs true, a run without its own keeps the VM's true and so does a's next true
+ null: null, b 3, no app 1
+set by JNI: each run its own true, threads of no app theirs true, a run without its own keeps the VM's true and so does a's next true
+ null: null, b 3, no app 1
 a field without the annotation: 2
 a Field from before the initializer: a true a's, bytecode true a's; the VM false the VM's
  its modifiers: static
 modifiers: static; static volatile; private static volatile
-Locale: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+Locale: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
  ICU's native default, one for all, stays the VM's: true
-Locale DISPLAY: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
-Locale FORMAT: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
-ULocale: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
-ULocale DISPLAY: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
-ULocale FORMAT: the VM it-IT, a de-DE, b ja-JP, without its own fr-FR it-IT, a's next it-IT
+Locale DISPLAY: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
+Locale FORMAT: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
+ULocale: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
+ULocale DISPLAY: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
+ULocale FORMAT: no app it-IT, a de-DE, b ja-JP, without its own the VM's the VM's, a's next the VM's
  true, a de_DE@foo=bar, b de_DE
-TimeZone: the VM Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Europe/Rome
-ICU's TimeZone: the VM Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Europe/Rome
-properties: the VM the VM, a a, b null, one that a made the VM
- setProperties: b b false, a null false, the VM null false
+TimeZone: no app Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own the VM's the VM's, a's next the VM's
+ICU's TimeZone: no app Europe/Rome, a Europe/Berlin, b Asia/Tokyo, without its own the VM's the VM's, a's next the VM's
+properties: no app no app, a a, b null, one that a made the VM
+ setProperties: b b false, a null false, no app null false
  temporary files where they belong: a true, b true, the VM's true
 streams: each run its own true
  a's stream: the same as it set: true
@@ -54,7 +54,7 @@ a shared class's initializer on a's thread
  finds the VM's: true true the VM
  after it: a zh_CN, the VM the same as before: true
  what it sets is the VM's: set, a's null
-shared code after the end of its run: a; the VM the VM
+shared code after the end of its run: a; no app no app
 an ended run is let go: all
 uncaught: 0
 monitors that nobody will release: 0

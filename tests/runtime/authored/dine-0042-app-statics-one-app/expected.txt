@@ -8,18 +8,18 @@ set by JNI: one value for all true
 a Field from before the initializer: a true a's, bytecode true a's; the VM true a's
  its modifiers: static
 modifiers: static; static volatile; private static volatile
-Locale: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+Locale: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
  ICU's native default, one for all, stays the VM's: false
-Locale DISPLAY: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
-Locale FORMAT: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
-ULocale: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
-ULocale DISPLAY: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
-ULocale FORMAT: the VM ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+Locale DISPLAY: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+Locale FORMAT: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale DISPLAY: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
+ULocale FORMAT: no app ja-JP, a ja-JP, b ja-JP, without its own fr-FR it-IT, a's next ja-JP
  true, a de_DE, b de_DE
-TimeZone: the VM Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
-ICU's TimeZone: the VM Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
-properties: the VM null, a null, b null, one that a made null
- setProperties: b b false, a b false, the VM b false
+TimeZone: no app Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
+ICU's TimeZone: no app Asia/Tokyo, a Asia/Tokyo, b Asia/Tokyo, without its own Europe/Paris Europe/Rome, a's next Asia/Tokyo
+properties: no app null, a null, b null, one that a made null
+ setProperties: b b false, a b false, no app b false
  temporary files where they belong: a true, b true, the VM's true
 java.net
  cookies (set, set, again set): a of a, b of a, none of a, the VM as before false

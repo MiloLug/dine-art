@@ -1029,8 +1029,8 @@ public final class Locale implements Cloneable, Serializable {
         // defaultLocale = newLocale;
         NoImagePreloadHolder.defaultLocale = newLocale;
         // Android-added: Keep ICU state in sync with java.util.
-        // An app's own leaves ICU's native default alone: there is one for all apps.
-        if (CleanupDomain.current() == null)
+        // ICU has one native default for all apps.
+        if (CleanupDomain.setsForAll())
             ICU.setDefaultLocale(newLocale.toLanguageTag());
     }
 

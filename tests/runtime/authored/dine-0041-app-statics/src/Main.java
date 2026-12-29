@@ -54,6 +54,10 @@ public class Main extends Embedder {
     static Runnable ofApp; // for Late
 
     public static void main(String[] args) throws Exception {
+        // The VM's, before begin makes the first run; no value of the cases below.
+        System.setProperty("of", "the VM");
+        Locale.setDefault(Locale.CANADA);
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
         begin("appstatics", app -> {});
         String only = System.getProperty("only");
         if (only != null) {
@@ -278,22 +282,22 @@ public class Main extends Embedder {
             Run a = new Run("a"), b = new Run("b"), none = new Run("none");
             set(a, way, 2);
             set(b, way, 3);
-            boolean own = finds("a", a, 2) & finds("b", b, 3), vm = finds("the VM", null, 1);
-            boolean follows = finds("none", none, 1);
+            boolean own = finds("a", a, 2) & finds("b", b, 3), outside = finds("no app", null, 1);
+            boolean keeps = finds("none", none, 1);
             for (int n = 4; n < 6; n++) {
                 set(null, way, n);
-                vm &= finds("the VM", null, n);
-                follows &= finds("none", none, n);
+                outside &= finds("no app", null, n);
+                keeps &= finds("none", none, 1);
             }
             own &= finds("a", a, 2) & finds("b", b, 3);
-            boolean anew = finds("a's next run", new Run("a"), 5);
+            boolean anew = finds("a's next run", new Run("a"), 1);
             set(null, way, 1);
-            System.out.println("set by " + way + ": each run its own " + own + ", the VM's stay " + vm
-                    + ", a run without its own follows them " + follows + " and so does a's next " + anew);
+            System.out.println("set by " + way + ": each run its own " + own + ", threads of no app theirs " + outside
+                    + ", a run without its own keeps the VM's " + keeps + " and so does a's next " + anew);
 
             Field o = field(Marked.class, "o");
             call(a, () -> way.set(o, null));
-            System.out.println(" null: " + on(a, () -> way.get(o)) + ", b " + on(b, () -> way.get(o)) + ", the VM "
+            System.out.println(" null: " + on(a, () -> way.get(o)) + ", b " + on(b, () -> way.get(o)) + ", no app "
                     + on(null, () -> way.get(o)));
         }
         Run a = new Run("a");
@@ -344,7 +348,7 @@ public class Main extends Embedder {
             void set(String value) throws Exception;
         }
 
-        /** values: the VM's two, a's, b's. */
+        /** values: two of no app, a's, b's. */
         Default(String name, Get<Object> get, Setter set, String... values) {
             this.name = name;
             this.get = get;
@@ -358,18 +362,22 @@ public class Main extends Embedder {
 
         void check() throws Exception {
             Run none = new Run("none"), a = new Run("a"), b = new Run("b");
-            String vm = of(null), follows = "";
+            String before = of(null), vm = of(none), without = "";
             for (int i : new int[] {0, 1}) {
                 call(null, () -> set.set(values[i]));
-                follows += " " + of(none);
+                without += " " + orTheVms(of(none), vm);
             }
             call(a, () -> set.set(values[2]));
             call(b, () -> set.set(values[3]));
-            System.out.println(name + ": the VM " + of(null) + ", a " + of(a) + ", b " + of(b) + ", without its own"
-                    + follows + ", a's next " + of(new Run("a")));
-            call(null, () -> set.set(vm));
-            if (!of(null).equals(vm))
-                System.out.println(name + ": THE VM HAS " + of(null) + ", NOT " + vm);
+            System.out.println(name + ": no app " + of(null) + ", a " + of(a) + ", b " + of(b) + ", without its own"
+                    + without + ", a's next " + orTheVms(of(new Run("a")), vm));
+            call(null, () -> set.set(before));
+            if (!of(null).equals(before))
+                System.out.println(name + ": NO APP HAS " + of(null) + ", NOT " + before);
+        }
+
+        static String orTheVms(String value, String vm) {
+            return value.equals(vm) ? "the VM's" : value;
         }
     }
 
@@ -380,7 +388,12 @@ public class Main extends Embedder {
         new Default("Locale", () -> Locale.getDefault().toLanguageTag(), locale, locales).check();
         String icu = ICU.getDefaultLocale();
         call(new Run("a"), () -> Locale.setDefault(Locale.forLanguageTag("de-DE")));
-        System.out.println(" ICU's native default, one for all, stays the VM's: " + ICU.getDefaultLocale().equals(icu));
+        boolean stays = ICU.getDefaultLocale().equals(icu);
+        Locale before = on(null, Locale::getDefault);
+        call(null, () -> Locale.setDefault(Locale.FRANCE));
+        stays &= ICU.getDefaultLocale().equals(icu);
+        call(null, () -> Locale.setDefault(before));
+        System.out.println(" ICU's native default, one for all, stays the VM's: " + stays);
         for (Locale.Category category : Locale.Category.values())
             new Default("Locale " + category, () -> Locale.getDefault(category).toLanguageTag(),
                     tag -> Locale.setDefault(category, Locale.forLanguageTag(tag)), locales).check();
@@ -398,14 +411,14 @@ public class Main extends Embedder {
 
     /** A run starts with a copy of the VM's table. */
     static void properties() throws Exception {
-        System.setProperty("of", "the VM");
+        System.setProperty("of", "no app");
         Run a = new Run("a"), b = new Run("b");
         Get<Object> of = () -> System.getProperty("of");
         call(a, () -> System.setProperty("of", "a"));
         call(b, () -> System.clearProperty("of"));
         Run[] made = new Run[1];
         call(a, () -> made[0] = new Run("made by a"));
-        System.out.println("properties: the VM " + on(null, of) + ", a " + on(a, of) + ", b " + on(b, of)
+        System.out.println("properties: no app " + on(null, of) + ", a " + on(a, of) + ", b " + on(b, of)
                 + ", one that a made " + on(made[0], of));
         Properties before = on(b, System::getProperties);
         call(b, () -> {
@@ -415,7 +428,7 @@ public class Main extends Embedder {
             System.setProperties(own);
         });
         Get<Object> own = () -> System.getProperty("own") + " " + "b".equals(System.getProperty("os.name"));
-        System.out.println(" setProperties: b " + on(b, own) + ", a " + on(a, own) + ", the VM " + on(null, own));
+        System.out.println(" setProperties: b " + on(b, own) + ", a " + on(a, own) + ", no app " + on(null, own));
         call(b, () -> System.setProperties(before));
     }
 
@@ -673,7 +686,7 @@ public class Main extends Embedder {
 
     /** The initializer of a shared class works for all apps; the app's code that it calls doesn't. */
     static void initializer() throws Exception {
-        System.setProperty("of", "the VM");
+        System.setProperty("of", "no app");
         Run a = new Run("a");
         call(a, () -> {
             Locale.setDefault(Locale.JAPAN);
@@ -687,7 +700,7 @@ public class Main extends Embedder {
         ofApp = null;
         System.out.println(" after it: a " + on(a, Locale::getDefault) + ", the VM the same as before: "
                 + on(null, () -> Locale.getDefault().toString()).equals(vm));
-        System.out.println(" what it sets is the VM's: " + on(null, () -> System.getProperty("late")) + ", a's "
+        System.out.println(" what it sets is the VM's: " + on(new Run("next"), () -> System.getProperty("late")) + ", a's "
                 + on(a, () -> System.getProperty("late")));
     }
 
@@ -701,14 +714,14 @@ public class Main extends Embedder {
     }
 
     static void unwinding() throws Exception {
-        System.setProperty("of", "the VM");
+        System.setProperty("of", "no app");
         Run a = new Run("a");
         call(a, () -> System.setProperty("of", "a"));
         java.lang.reflect.Constructor<?> made = a.loader.loadClass("Apps$Loops").getDeclaredConstructor();
         made.setAccessible(true);
         Probe.App app = (Probe.App) made.newInstance();
         a.thread(() -> unwinds(app, a.probe)).ready(1).stop().ends(30);
-        System.out.println("shared code after the end of its run: " + a.probe.said() + "; the VM "
+        System.out.println("shared code after the end of its run: " + a.probe.said() + "; no app "
                 + on(null, () -> System.getProperty("of")));
     }
 

@@ -12,7 +12,6 @@ package android.icu.util;
 
 import java.io.Serializable;
 import java.lang.ref.AppStatic;
-import java.lang.ref.CleanupDomain;
 import java.util.Date;
 import java.util.Locale;
 import java.util.MissingResourceException;
@@ -878,13 +877,11 @@ abstract public class TimeZone implements Serializable, Cloneable, Freezable<Tim
     // ICU TimeZone.setDefault() not supported on Android.
     /**
      * java.util.TimeZone.setDefault has set javaDefault, which {@link #getDefault()} looks up when it
-     * is called next. With -Xone-process the VM's is looked up here: a run of an app that did it
-     * would keep the zone as its own and not see the VM's next change.
+     * is called next.
      * @hide unsupported on Android
      */
     public static synchronized void javaDefaultChanged(java.util.TimeZone javaDefault) {
-        boolean ofVm = CleanupDomain.ONE_PROCESS && CleanupDomain.current() == null;
-        defaultZone = ofVm && javaDefault != null ? fromJavaDefault() : null;
+        defaultZone = null;
     }
     // Android patch (http://b/28949992) end.
 

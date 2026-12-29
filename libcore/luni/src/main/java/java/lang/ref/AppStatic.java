@@ -12,11 +12,13 @@ import java.lang.annotation.Target;
  * table that shared code fills is a {@link PerApp}.
  *
  * <p>A thread of a run writes the run's value, null too, and reads the VM's until the run has set its
- * own; a thread of no app has the VM's. So does the initializer of a shared class, whichever thread
- * runs it, but not an app's code that it calls.
+ * own. Threads of no app have values of their own in the same way, all of them the same ones, from the
+ * first run on; until then they write the VM's. The initializer of a shared class has the VM's, whichever
+ * thread runs it, but not an app's code that it calls.
  *
  * <p>What is derived from such a value and kept in a static has to be marked as well, and compared
- * with its source at each read: a run that has kept its own doesn't see the VM's change.
+ * with its source at each read, or dropped by whatever sets the source: the two can be set apart from
+ * each other.
  *
  * <p>ART aborts for a public field that isn't final, and for more than CleanupDomain.STATICS_SIZE
  * fields.
