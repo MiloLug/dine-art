@@ -91,6 +91,8 @@ size_t CountOwnerless() REQUIRES(Locks::mutator_lock_) {
 }  // namespace
 }  // namespace art
 
+extern "C" void art_fail_stop_helpers(int what) { art::app_stop::failing_helpers = what; }
+
 extern "C" size_t art_count_ownerless_monitors(JNIEnv*) {
   art::ScopedSuspendAll suspended(__FUNCTION__);
   return art::CountOwnerless();

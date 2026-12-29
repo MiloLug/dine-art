@@ -47,6 +47,8 @@ class ReferenceTable {
 
   size_t Size() const;
 
+  void AppendTo(std::vector<mirror::Object*>* objects) const REQUIRES_SHARED(Locks::mutator_lock_);
+
   void Dump(std::ostream& os)
       REQUIRES_SHARED(Locks::mutator_lock_)
       REQUIRES(!Locks::alloc_tracker_lock_);

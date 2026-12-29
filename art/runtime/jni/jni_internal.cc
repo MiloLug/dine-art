@@ -27,6 +27,7 @@
 #include <link.h>
 #endif
 
+#include "app_stop.h"
 #include "art_field-inl.h"
 #include "art_method-inl.h"
 #include "base/allocator.h"
@@ -2886,6 +2887,9 @@ class JNI {
     o->MonitorExit(soa.Self());
     if (remove_mon) {
       soa.Env()->monitors_.Remove(o);
+      if (UNLIKELY(soa.Self()->ReadFlag(kStopping)) && !soa.Self()->HoldsLock(o)) {
+        app_stop::MonitorReleased(soa.Self(), o);
+      }
     }
     if (soa.Self()->IsExceptionPending()) {
       return JNI_ERR;

@@ -109,6 +109,9 @@ bool PopsFrame(Thread* self, const ShadowFrame& frame) REQUIRES_SHARED(Locks::mu
 // Releases every monitor the frame holds and keeps the pending exception.
 void ReleaseMonitors(Thread* self, ShadowFrame* frame) REQUIRES_SHARED(Locks::mutator_lock_);
 
+// art_fail_stop_helpers' value.
+extern std::atomic<int> failing_helpers;
+
 // Puts ThreadDeath in place of a pending exception that says a wait was interrupted, once the calling
 // thread has had its time to end by those.
 void MayEndInterruption(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
@@ -119,7 +122,8 @@ void MonitorReleased(Thread* self, ObjPtr<mirror::Object> obj, bool frame_ends =
     REQUIRES_SHARED(Locks::mutator_lock_);
 
 // The same for the monitors that the end of a method released because its code didn't.
-void FrameMonitorsReleased(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_);
+void FrameMonitorsReleased(Thread* self, bool frame_ends = false)
+    REQUIRES_SHARED(Locks::mutator_lock_);
 
 // A contended monitor-enter of the interpreter: whether the calling thread gives it up, and the
 // begin and the end of its wait. app_frame: in a method of an app's class.

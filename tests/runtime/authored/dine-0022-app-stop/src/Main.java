@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Main extends Embedder {
     static volatile boolean racing;
     public static void main(String[] args) throws Exception {
-        begin("appstop", app -> setNatives(app.loadClass("Apps"), app.loadClass("Apps$HeldByNative")));
+        begin("appstop", app -> setNatives(app.loadClass("Apps"), app.loadClass("Apps$HeldByNative"),
+                                               app.loadClass("Apps$LeftBySynchronized")));
         String only = System.getProperty("only");
         if (only != null) {
             Main.class.getDeclaredMethod(only).invoke(null);
@@ -98,6 +99,7 @@ public class Main extends Embedder {
             Thread.sleep(50);
             a.stop().report(false);
         }
+        noHelper();
         waitForBarrier();
         lateBarrier();
         twoChannels();
@@ -131,6 +133,23 @@ public class Main extends Embedder {
             barrier.await();
         } catch (BrokenBarrierException e) {
             // the other app's part has ended
+        }
+    }
+
+    /** The first helper gets no thread, or can't attach: the thread that needs one gets it later. */
+    static void noHelper() throws Exception {
+        for (int what : new int[] {1, 2}) {
+            Run a = run("ReadChannel").start().ready(1);
+            Thread.sleep(50);
+            failHelpers(what);
+            try {
+                a.stop();
+                Thread.sleep(300);
+            } finally {
+                failHelpers(0);
+            }
+            System.out.print("no " + (what == 1 ? "thread" : "attach") + " for the helper at first: ");
+            a.report(false);
         }
     }
 
@@ -266,6 +285,15 @@ public class Main extends Embedder {
         inNative.probe.go = true;
         inNative.report(false);
         free("HeldByNative", Shared.anApps);
+
+        for (String name : new String[] {"HeldByJni", "LeftByJni", "LeftBySynchronized"}) {
+            Run byJni = run(name).start().ready(1).stop();
+            Thread.sleep(200);
+            System.out.println(name + ": " + byJni.threads() + " in the native");
+            byJni.probe.go = true;
+            byJni.report(false);
+            free(name, Shared.JNI);
+        }
 
         Run unbalanced = run("UnbalancedEnds").start().ready(1).stop();
         Thread.sleep(200);
@@ -465,8 +493,9 @@ public class Main extends Embedder {
     }
 
     static native int attachRace(ThreadGroup group, int delayNs);
+    static native void failHelpers(int what);
     static native boolean isRunnable();
     static native int begun(); // calls of the native of StaysRunnable so far
     static native void leaveRunnable();
-    static native void setNatives(Class<?> apps, Class<?> heldByNative);
+    static native void setNatives(Class<?> apps, Class<?> heldByNative, Class<?> leftBySynchronized);
 }

@@ -9,9 +9,9 @@ public class Main extends Embedder {
             "nullNonvirtualReceiver", "releaseNullArray", "releaseNullString", "releaseOfNothing", "refusedCritical",
             "callInCritical", "nestsInCritical", "nestsKeptCritical", "keepsCritical", "keepsMonitor",
             "keepsMonitorOfDeleted", "exitsDeleted", "entersAndCalls", "popsDeletedFirst", "popsAfter", "popsNothing",
-            "nestsPop", "nestsPush", "badDescriptor", "returnsWrongType", "returnsDeleted"};
+            "nestsPop", "nestsPush", "badDescriptor", "returnsWrongType", "returnsDeleted", "exitsItsOwn"};
     static final String[] ROWS_WITHOUT = {"nullReceiver", "nullNonvirtualReceiver", "returnsDeleted",
-            "popsDeletedFirst", "popsAfter", "popsNothing", "nestsPop", "nestsPush", "badDescriptor"};
+            "popsDeletedFirst", "popsAfter", "popsNothing", "nestsPop", "nestsPush", "badDescriptor", "exitsItsOwn"};
 
     public static void main(String[] args) throws Exception {
         begin("jnierrors", app -> {});
@@ -84,8 +84,9 @@ public class Main extends Embedder {
         Run a = run("Row");
         a.probe.thing = row;
         a.start().ready(1);
-        boolean ended = a.ends(10);
-        System.out.println(" " + row + ": " + (ended ? "" : "STILL THERE, ") + (a.said().isEmpty() ? "" : a.said() + ", ") + hooks(a));
+        long begin = System.nanoTime();
+        boolean ended = a.ends(10), late = System.nanoTime() - begin > 4_500_000_000L;
+        System.out.println(" " + row + ": " + (ended ? "" : "STILL THERE, ") + (ended && late ? "AT THE DEADLINE, " : "") + (a.said().isEmpty() ? "" : a.said() + ", ") + hooks(a));
         free(row, Calls.LOCK);
     }
 

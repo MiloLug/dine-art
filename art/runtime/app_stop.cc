@@ -264,8 +264,8 @@ void CollectFrameMonitors(Thread* thread, ShadowFrame* frame,
   }
 }
 
-// The objects whose monitors the app frames of a thread hold. It is suspended or the caller.
-// without_top: but its innermost frame.
+// The objects whose monitors the app frames of a thread hold, and those that native code entered through
+// JNI, which no frame tells. It is suspended or the caller. without_top: but its innermost frame.
 std::vector<mirror::Object*> CollectAppMonitors(Thread* thread, bool without_top = false)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   std::vector<mirror::Object*> monitors;
@@ -286,6 +286,7 @@ std::vector<mirror::Object*> CollectAppMonitors(Thread* thread, bool without_top
       thread,
       context.get(),
       StackVisitor::StackWalkKind::kIncludeInlinedFrames);
+  thread->GetJniEnv()->CollectEnteredMonitors(&monitors);
   return monitors;
 }
 
@@ -590,9 +591,9 @@ void MonitorReleased(Thread* self, ObjPtr<mirror::Object> obj, bool frame_ends) 
   }
 }
 
-void FrameMonitorsReleased(Thread* self) {
+void FrameMonitorsReleased(Thread* self, bool frame_ends) {
   if (UNLIKELY(self->ReadFlag(kStopping)) && !self->GetStopState()->free) {
-    LookAgain(self, /*without_top=*/ false);
+    LookAgain(self, frame_ends);
   }
 }
 
@@ -835,10 +836,20 @@ struct Run {
   bool left_over_logged = false;
 };
 
+// Runs Thread.interrupt for a thread in a channel or selector operation: its Thread.blocker runs
+// Java code, the app's too, and may hang.
+struct Helper {
+  void* tag;
+  jobject target;   // the Thread, a global reference
+  jobject blocker;  // the target's StopState::handled_blocker, only to compare
+};
+
 struct Runs {
-  Mutex lock{"runs that end"};
+  Mutex lock{"runs that end", kTopLockLevel};  // the level that a thread without a Thread may take
   ConditionVariable changed{"runs that end changed", lock};
   std::vector<std::unique_ptr<Run>> runs GUARDED_BY(lock);
+  // Helpers that got no thread or couldn't attach: the next kick makes others.
+  std::vector<std::unique_ptr<Helper>> failed_helpers GUARDED_BY(lock);
 };
 
 Runs* GetRuns() {
@@ -861,18 +872,21 @@ bool StartThread(void* (*body)(void*), void* arg) {
   return error == 0;
 }
 
-// Runs Thread.interrupt for a thread in a channel or selector operation: its Thread.blocker runs
-// Java code, the app's too, and may hang.
-struct Helper {
-  void* tag;
-  jobject target;  // global references
-};
+// self: null on a thread that isn't attached.
+void HelperFailed(Thread* self, std::unique_ptr<Helper> helper) {
+  Runs* all = GetRuns();
+  MutexLock mu(self, all->lock);
+  all->failed_helpers.push_back(std::move(helper));
+  all->changed.Broadcast(self);
+}
 
 void* RunHelper(void* arg) {
   std::unique_ptr<Helper> helper(static_cast<Helper*>(arg));
   Runtime* runtime = Runtime::Current();
-  if (!runtime->AttachCurrentThread("App stop helper", /*as_daemon=*/ true,
+  if (failing_helpers == 2 ||
+      !runtime->AttachCurrentThread("App stop helper", /*as_daemon=*/ true,
                                     runtime->GetSystemThreadGroup(), /*create_peer=*/ true)) {
+    HelperFailed(/*self=*/ nullptr, std::move(helper));
     return nullptr;
   }
   Thread* self = Thread::Current();
@@ -888,7 +902,14 @@ void* RunHelper(void* arg) {
   JNIEnv* env = self->GetJniEnv();
   env->CallNonvirtualVoidMethod(helper->target, WellKnownClasses::java_lang_Thread,
                                 WellKnownClasses::java_lang_Thread_interrupt);
-  env->ExceptionClear();
+  if (env->ExceptionCheck()) {
+    ScopedObjectAccess soa(self);
+    // the helper is stopped at an app's own code in the channel, as any thread of the run is
+    if (self->GetException() != Runtime::Current()->GetPreAllocatedThreadDeath()) {
+      LOG(ERROR) << "stop: a thread's interrupt threw " << self->GetException()->Dump();
+    }
+    self->ClearException();
+  }
   env->DeleteGlobalRef(helper->target);
   runtime->DetachCurrentThread();
   return nullptr;
@@ -1054,20 +1075,35 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
     PastDeadline(self, run);
   }
   size_t threads_left = CountBirths(self, *run); // before the list, which they go to
-  std::vector<std::unique_ptr<Helper>> helpers;
+  std::vector<std::unique_ptr<Helper>> helpers, failed;
+  {
+    Runs* all = GetRuns();
+    MutexLock mu(self, all->lock);
+    failed.swap(all->failed_helpers);  // any run's: this may be the last kick
+  }
   {
     ScopedObjectAccess soa(self);
     JavaVMExt* vm = Runtime::Current()->GetJavaVM();
     std::vector<jobject> to_delete;
+    for (const std::unique_ptr<Helper>& helper : failed) {
+      to_delete.push_back(helper->target);
+    }
     {
       MutexLock mu(self, *Locks::thread_list_lock_);
       const std::list<Thread*> alive = Runtime::Current()->GetThreadList()->GetList();
       for (Thread* thread : alive) {
+        StopState* state = thread->GetStopState();
+        if (state->handled_blocker != nullptr &&
+            std::any_of(failed.begin(), failed.end(), [&](const std::unique_ptr<Helper>& helper) {
+              return helper->blocker == state->handled_blocker;
+            })) {
+          to_delete.push_back(state->handled_blocker);
+          state->handled_blocker = nullptr;
+        }
         if (thread->GetEmbedderTag() != run->tag) {
           continue;
         }
         threads_left++;
-        StopState* state = thread->GetStopState();
         // The mark comes before the look, and the look is over when the thread runs again.
         if (!thread->ReadFlag(kStopping) || state->ended) {
           continue;
@@ -1101,7 +1137,8 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
             to_delete.push_back(state->handled_blocker);
           }
           state->handled_blocker = vm->AddOwnGlobalRef(self, blocker);
-          helpers.emplace_back(new Helper{run->tag, vm->AddOwnGlobalRef(self, peer)});
+          helpers.emplace_back(
+              new Helper{run->tag, vm->AddOwnGlobalRef(self, peer), state->handled_blocker});
         }
       }
     }
@@ -1110,11 +1147,10 @@ bool Kick(Thread* self, Run* run) REQUIRES(!Locks::mutator_lock_) {
     }
   }
   for (std::unique_ptr<Helper>& helper : helpers) {
-    jobject target = helper->target;
-    if (StartThread(&RunHelper, helper.get())) {
+    if (failing_helpers != 1 && StartThread(&RunHelper, helper.get())) {
       helper.release();
     } else {
-      self->GetJniEnv()->DeleteGlobalRef(target);
+      HelperFailed(self, std::move(helper));
     }
   }
   return threads_left != 0;
@@ -1179,6 +1215,11 @@ void LogLeftOver(Thread* self, const Run& run, uint32_t id) REQUIRES_SHARED(Lock
         thread,
         context.get(),
         StackVisitor::StackWalkKind::kIncludeInlinedFrames);
+    std::vector<mirror::Object*> entered;
+    thread->GetJniEnv()->CollectEnteredMonitors(&entered);
+    for (mirror::Object* object : entered) {
+      locked.push_back({search.Add(object), "JNI's MonitorEnter", /*by_app=*/ true});
+    }
     if (!locked.empty()) {
       search.Run();
     }
@@ -1240,7 +1281,18 @@ void* RunKicks(void*) {
   all->lock.Lock(self);
   for (;;) {
     if (all->runs.empty()) {
-      all->changed.Wait(self);
+      if (all->failed_helpers.empty()) {
+        all->changed.Wait(self);
+        continue;
+      }
+      // Their targets have ended, and would stay in memory with their run.
+      std::vector<std::unique_ptr<Helper>> failed;
+      failed.swap(all->failed_helpers);
+      all->lock.Unlock(self);
+      for (const std::unique_ptr<Helper>& helper : failed) {
+        self->GetJniEnv()->DeleteGlobalRef(helper->target);
+      }
+      all->lock.Lock(self);
       continue;
     }
     const uint64_t now = NanoTime();
@@ -1284,6 +1336,8 @@ void* RunKicks(void*) {
 }
 
 }  // namespace
+
+std::atomic<int> failing_helpers(0);
 
 bool StartKicks() { return StartThread(&RunKicks, nullptr); }
 

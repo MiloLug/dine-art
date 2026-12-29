@@ -140,6 +140,12 @@ class JNIEnvExt : public JNIEnv {
     monitors_.VisitRoots(visitor, root_info);
   }
 
+  // Adds the objects whose monitors the thread entered through JNI and holds. It is suspended or the caller.
+  void CollectEnteredMonitors(std::vector<mirror::Object*>* monitors) const
+      REQUIRES_SHARED(Locks::mutator_lock_) {
+    monitors_.AppendTo(monitors);
+  }
+
   void VisitLockedObjectRoots(RootVisitor* visitor, const RootInfo& root_info)
       REQUIRES_SHARED(Locks::mutator_lock_);
 

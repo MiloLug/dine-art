@@ -54,7 +54,8 @@ bool art_set_app_info(JNIEnv *env, jobject group, int target_sdk, const char *pa
  * lead to very many objects, an app's own object may count as shared, which holds a thread in a
  * block on it. After a shared method returns, a method of the app goes on until its next call,
  * backward branch or caught exception. An app's @FastNative or @CriticalNative method that a shared
- * method calls still runs.
+ * method calls still runs. A thread that the app's native code attached without a group belongs to no
+ * run: it goes on and isn't counted (:=bug-tracker::ART-96=:).
  * Any attached thread may call it, any number of times. False without -Xone-process and for a group
  * without a tag or a CleanupDomain. */
 bool art_stop_app(JNIEnv *env, jobject group);

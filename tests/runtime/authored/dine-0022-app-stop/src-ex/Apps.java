@@ -539,6 +539,39 @@ public class Apps {
     }
 
     static native void enterNative(Object lock);
+    static native void holdNative(Object lock, Probe probe, boolean exits); // calls the next one
+
+    static void turnUntilGo(Probe probe) {
+        ready(probe);
+        while (!probe.go)
+            probe.count++;
+        probe.say("the callback ends");
+    }
+
+    static class HeldByJni implements Probe.App {
+        @Override public void run(Probe probe) {
+            holdNative(Shared.JNI, probe, true);
+            probe.say("went on after the native");
+        }
+    }
+
+    static class LeftBySynchronized implements Probe.App {
+        @Override public void run(Probe probe) {
+            Shared.anApps = this;
+            leaveNative(Apps.class, Shared.JNI, probe);
+            probe.say("went on after the native");
+        }
+
+        synchronized native void leaveNative(Class<?> apps, Object lock, Probe probe);
+    }
+
+    static class LeftByJni implements Probe.App {
+        @Override public void run(Probe probe) {
+            holdNative(Shared.JNI, probe, false);
+            probe.say("went on after the native");
+        }
+    }
+
     static synchronized native void syncNative();
 
     static class SyncNative implements Probe.App {

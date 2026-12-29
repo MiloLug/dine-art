@@ -287,6 +287,7 @@ void KeepsMonitorOfDeleted(JNIEnv *env, jclass, jobject lock) {
   env->DeleteGlobalRef(ref);
 }
 void ExitsAnothers(JNIEnv *env, jclass, jobject lock) { env->MonitorExit(lock); }
+void ExitsItsOwn(JNIEnv *env, jclass calls, jobject) { env->MonitorExit(calls); }
 void EntersAndCalls(JNIEnv *env, jclass calls, jobject lock) {
   env->MonitorEnter(lock);
   env->CallStaticVoidMethod(calls,
@@ -394,6 +395,7 @@ const JNINativeMethod kMethods[] = {
     NATIVE("keepsMonitor", "(Ljava/lang/Object;)V", KeepsMonitor),
     NATIVE("keepsMonitorOfDeleted", "(Ljava/lang/Object;)V", KeepsMonitorOfDeleted),
     NATIVE("exitsAnothers", "(Ljava/lang/Object;)V", ExitsAnothers),
+    NATIVE("exitsItsOwn", "(Ljava/lang/Object;)V", ExitsItsOwn),
     NATIVE("entersAndCalls", "(Ljava/lang/Object;)V", EntersAndCalls),
     NATIVE("returnsWrongType", "(Ljava/lang/Object;)Ljava/lang/String;", ReturnsWrongType),
     NATIVE("returnsDeleted", "(Ljava/lang/Object;)Ljava/lang/String;", ReturnsDeleted),

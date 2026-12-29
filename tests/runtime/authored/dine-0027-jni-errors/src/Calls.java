@@ -129,6 +129,7 @@ public class Calls {
     public static native void keepsMonitor(Object lock);
     public static native void keepsMonitorOfDeleted(Object lock);
     public static native void exitsAnothers(Object lock);
+    public static synchronized native void exitsItsOwn(Object lock);
     public static native void entersAndCalls(Object lock);
     public static native String returnsWrongType(Object lock);
     public static native String returnsDeleted(Object lock);

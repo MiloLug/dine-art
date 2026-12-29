@@ -134,12 +134,17 @@ ALWAYS_INLINE static inline void GoToRunnableFast(Thread* self) {
   }
 }
 
-static void PopLocalReferences(uint32_t saved_local_ref_cookie, Thread* self)
-    REQUIRES_SHARED(Locks::mutator_lock_) {
+// It may suspend: a returned object is decoded after it.
+static void CheckHeld(Thread* self) REQUIRES_SHARED(Locks::mutator_lock_) {
   JNIEnvExt* env = self->GetJniEnv();
   if (UNLIKELY(env->IsCheckJniEnabled())) {
     env->CheckNoHeldMonitors();
   }
+}
+
+static void PopLocalReferences(uint32_t saved_local_ref_cookie, Thread* self)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  JNIEnvExt* env = self->GetJniEnv();
   env->SetLocalSegmentState(env->GetLocalRefCookie());
   env->SetLocalRefCookie(bit_cast<IRTSegmentState>(saved_local_ref_cookie));
   self->PopHandleScope();
@@ -150,11 +155,13 @@ static void PopLocalReferences(uint32_t saved_local_ref_cookie, Thread* self)
 
 extern void JniMethodEnd(uint32_t saved_local_ref_cookie, Thread* self) {
   GoToRunnable(self);
+  CheckHeld(self);
   PopLocalReferences(saved_local_ref_cookie, self);
 }
 
 extern void JniMethodFastEnd(uint32_t saved_local_ref_cookie, Thread* self) {
   GoToRunnableFast(self);
+  CheckHeld(self);
   PopLocalReferences(saved_local_ref_cookie, self);
 }
 
@@ -163,6 +170,7 @@ extern void JniMethodEndSynchronized(uint32_t saved_local_ref_cookie,
                                      Thread* self) {
   GoToRunnable(self);
   UnlockJniSynchronizedMethod(locked, self);  // Must decode before pop.
+  CheckHeld(self);
   PopLocalReferences(saved_local_ref_cookie, self);
 }
 
@@ -171,6 +179,7 @@ static mirror::Object* JniMethodEndWithReferenceHandleResult(jobject result,
                                                              uint32_t saved_local_ref_cookie,
                                                              Thread* self)
     NO_THREAD_SAFETY_ANALYSIS {
+  CheckHeld(self);
   // Must decode before pop. The 'result' may not be valid in case of an exception, though.
   ObjPtr<mirror::Object> o;
   if (!self->IsExceptionPending()) {
@@ -246,6 +255,7 @@ extern uint64_t GenericJniMethodEnd(Thread* self,
       UnlockJniSynchronizedMethod(locked, self);  // Must decode before pop.
     }
     if (LIKELY(!critical_native)) {
+      CheckHeld(self);
       PopLocalReferences(saved_local_ref_cookie, self);
     }
     switch (return_shorty_char) {

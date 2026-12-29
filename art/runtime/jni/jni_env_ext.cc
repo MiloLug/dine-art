@@ -22,6 +22,7 @@
 #include "android-base/stringprintf.h"
 
 #include "app_failure.h"
+#include "app_stop.h"
 #include "base/mutex.h"
 #include "base/to_str.h"
 #include "check_jni.h"
@@ -296,6 +297,7 @@ void JNIEnvExt::CheckNoHeldMonitors() {
                     "Still holding a locked object on JNI end: %s",
                     monitor_descr.c_str());
       ExitMonitors(current_frame);
+      app_stop::FrameMonitorsReleased(self_, /*frame_ends=*/ true);
     } else if (kIsDebugBuild) {
       // Make sure there are really no other entries and our checking worked as expected.
       for (const auto& check_pair : locked_objects_) {

@@ -19,6 +19,9 @@
 
 #include "entrypoint_utils.h"
 
+#include <sstream>
+
+#include "app_failure.h"
 #include "art_field-inl.h"
 #include "art_method-inl.h"
 #include "base/enums.h"
@@ -742,28 +745,27 @@ inline ObjPtr<mirror::Class> ResolveVerifyAndClinit(dex::TypeIndex type_idx,
 }
 
 inline void UnlockJniSynchronizedMethod(jobject locked, Thread* self) {
-  // Save any pending exception over monitor exit call.
-  ObjPtr<mirror::Throwable> saved_exception = nullptr;
-  if (UNLIKELY(self->IsExceptionPending())) {
-    saved_exception = self->GetException();
-    self->ClearException();
-  }
+  StackHandleScope<2> hs(self);
+  Handle<mirror::Throwable> saved = hs.NewHandle(self->GetException());
+  self->ClearException();
   // Decode locked object and unlock, before popping local references.
   self->DecodeJObject(locked)->MonitorExit(self);
-  if (UNLIKELY(self->ReadFlag(kStopping)) && !self->IsExceptionPending()) {
-    StackHandleScope<1> hs(self);
-    HandleWrapperObjPtr<mirror::Throwable> h_exception(hs.NewHandleWrapper(&saved_exception));
+  Handle<mirror::Throwable> refused = hs.NewHandle(self->GetException());
+  self->ClearException();
+  if (UNLIKELY(self->ReadFlag(kStopping))) {
     app_stop::MonitorReleased(self, self->DecodeJObject(locked), /*frame_ends=*/ true);
   }
-  if (UNLIKELY(self->IsExceptionPending())) {
-    LOG(FATAL) << "Synchronized JNI code returning with an exception:\n"
-        << saved_exception->Dump()
-        << "\nEncountered second exception during implicit MonitorExit:\n"
-        << self->GetException()->Dump();
+  if (UNLIKELY(refused != nullptr)) {
+    std::ostringstream message;
+    message << "A synchronized native method no longer holds its monitor: " << refused->Dump();
+    if (!app_failure::Survives(self)) {
+      LOG(FATAL) << message.str()
+                 << (saved != nullptr ? "\nThe method's own exception:\n" + saved->Dump() : "");
+    }
+    app_failure::Fail(self, ART_FAILURE_JNI, message.str(), "");
   }
-  // Restore pending exception.
-  if (saved_exception != nullptr) {
-    self->SetException(saved_exception);
+  if (saved != nullptr) {
+    self->SetException(saved.Get());
   }
 }
 

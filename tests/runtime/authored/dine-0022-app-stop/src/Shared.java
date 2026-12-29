@@ -9,7 +9,7 @@ public class Shared {
     public static final Object ENDS = new Object(), LOOPS = new Object(), WAITS = new Object(), SLEEPS = new Object(),
             SECOND = new Object(), ENDLESS = new Object(), NO_HANDLER = new Object(), OWN_END = new Object(),
             SWAP = new Object(), CONTENDED = new Object(), ENTER = new Object(), CHANNEL = new Object(),
-            BARRIER_BLOCK = new Object(), READ = new Object(), RECURSIVE = new Object(), UNBALANCED = new Object();
+            BARRIER_BLOCK = new Object(), READ = new Object(), RECURSIVE = new Object(), UNBALANCED = new Object(), JNI = new Object();
     // the map, its table, the entry, the value
     public static final Map<String, Object> MAP = new HashMap<>();
     public static final CyclicBarrier BARRIER = new CyclicBarrier(3), LATE_BARRIER = new CyclicBarrier(3);

@@ -67,6 +67,12 @@ void ReferenceTable::Remove(ObjPtr<mirror::Object> obj) {
   }
 }
 
+void ReferenceTable::AppendTo(std::vector<mirror::Object*>* objects) const {
+  for (const GcRoot<mirror::Object>& entry : entries_) {
+    objects->push_back(entry.Read());
+  }
+}
+
 // If "obj" is an array, return the number of elements in the array.
 // Otherwise, return zero.
 static size_t GetElementCount(ObjPtr<mirror::Object> obj) REQUIRES_SHARED(Locks::mutator_lock_) {

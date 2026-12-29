@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "app_stop_check.h"
 #include "art_embedder.h"
 #include "embedder.h"
 
@@ -19,6 +20,16 @@ namespace {
 void EnterNative(JNIEnv *env, jclass, jobject lock) {
   env->MonitorEnter(lock);
   env->MonitorExit(lock);
+}
+// The app's code runs in the callback, under a monitor that no frame of its own has.
+void HoldNative(JNIEnv *env, jclass apps, jobject lock, jobject probe, jboolean exits) {
+  env->MonitorEnter(lock);
+  env->CallStaticVoidMethod(apps, env->GetStaticMethodID(apps, "turnUntilGo", "(LProbe;)V"), probe);
+  if (exits) env->MonitorExit(lock);  // else CheckJNI does
+}
+// In a synchronized method of an object that others can reach.
+void LeaveNative(JNIEnv *env, jobject, jclass apps, jobject lock, jobject probe) {
+  HoldNative(env, apps, lock, probe, /*exits=*/JNI_FALSE);
 }
 void SyncNative(JNIEnv *, jclass) {}
 
@@ -121,9 +132,11 @@ void UntilGo(JNIEnv *env, jobject, jobject probe) {
   while (!env->GetBooleanField(probe, go)) usleep(1000);
 }
 
-void SetNatives(JNIEnv *env, jclass, jclass apps, jclass held_by_native) {
+void SetNatives(JNIEnv *env, jclass, jclass apps, jclass held_by_native,
+                jclass left_by_synchronized) {
   const JNINativeMethod methods[] = {
       NATIVE("enterNative", "(Ljava/lang/Object;)V", EnterNative),
+      NATIVE("holdNative", "(Ljava/lang/Object;LProbe;Z)V", HoldNative),
       NATIVE("syncNative", "()V", SyncNative),
       NATIVE("attachAndCall", "(Ljava/lang/ThreadGroup;LProbe;)V", AttachAndCall),
       NATIVE("stayRunnable", "()V", StayRunnable),
@@ -132,14 +145,20 @@ void SetNatives(JNIEnv *env, jclass, jclass apps, jclass held_by_native) {
   const JNINativeMethod held[] = {NATIVE("untilGo", "(LProbe;)V", UntilGo),
                                   NATIVE("throwOne", "()V", ThrowOne)};
   env->RegisterNatives(held_by_native, held, 2);
+  const JNINativeMethod leave =
+      NATIVE("leaveNative", "(Ljava/lang/Class;Ljava/lang/Object;LProbe;)V", LeaveNative);
+  env->RegisterNatives(left_by_synchronized, &leave, 1);
 }
 
+void FailHelpers(JNIEnv *, jclass, jint what) { art_fail_stop_helpers(what); }
+
 const JNINativeMethod kMethods[] = {
+    NATIVE("failHelpers", "(I)V", FailHelpers),
     NATIVE("attachRace", "(Ljava/lang/ThreadGroup;I)I", AttachRace),
     NATIVE("isRunnable", "()Z", IsRunnable),
     NATIVE("begun", "()I", Begun),
     NATIVE("leaveRunnable", "()V", LeaveRunnable),
-    NATIVE("setNatives", "(Ljava/lang/Class;Ljava/lang/Class;)V", SetNatives),
+    NATIVE("setNatives", "(Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/Class;)V", SetNatives),
 };
 
 }  // namespace

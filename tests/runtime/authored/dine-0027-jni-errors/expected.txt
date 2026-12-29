@@ -51,6 +51,8 @@ CheckJNI on
   of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: attempt to return an instance of java.lang.Object from java.lang.String Calls.returnsWrongType(java.lang.Object)
  returnsDeleted: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
   of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ exitsItsOwn: jni: A synchronized native method no longer holds its monitor: java.lang.IllegalMonitorStateException: unlock of unowned monitor on object of type 'java.lang.Class<Calls>' on thread 'Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."]'
+  of no app: jni of no app: A synchronized native method no longer holds its monitor: java.lang.IllegalMonitorStateException: unlock of unowned monitor on object of type 'java.lang.Class<Calls>' on thread 'Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"]'
  bad references: 164
  deleted global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
  deleted weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..
@@ -81,6 +83,8 @@ CheckJNI off
   of no app: no hook call
  badDescriptor: jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
   of no app: jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..; jni of no app: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
+ exitsItsOwn: jni: A synchronized native method no longer holds its monitor: java.lang.IllegalMonitorStateException: unlock of unowned monitor on object of type 'java.lang.Class<Calls>' on thread 'Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."]'
+  of no app: jni of no app: A synchronized native method no longer holds its monitor: java.lang.IllegalMonitorStateException: unlock of unowned monitor on object of type 'java.lang.Class<Calls>' on thread 'Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"main"]'
  bad references: 164
  deleted global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted global reference 0x..
  deleted weak global: 0 left, jni: JNI DETECTED ERROR IN APPLICATION: use of deleted weak global reference 0x..
@@ -100,7 +104,7 @@ a run that keepsMonitor ended is let go: true
 a run that keepsCritical ended is let go: true
 a run that returnsWrongType ended is let go: true
 two finalizers after the end, of no app on CleanupDaemon, of no app on CleanupDaemon
-a service: serves both: true, hook calls: 34
+a service: serves both: true, hook calls: 35
 a native service: works: true, jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"] using JNI after critical get; jni of no app: JNI DETECTED ERROR IN APPLICATION: Critical lock held when returning to Java on thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"]; jni of no app: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"native service"] using JNI after critical get
 a loop in a critical region: jni: JNI DETECTED ERROR IN APPLICATION: thread Thread[..,tid=..,Runnable,Thread*=0x..,peer=0x..,"Thread-.."] using JNI after critical get
  another app: collections: 20 of 20, the loop's garbage is collected: true, threads in it: 1

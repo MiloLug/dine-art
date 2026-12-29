@@ -29,6 +29,8 @@ PoolWorkers: ended before the deadline
 SleepWithOverride: ended before the deadline
 ReadChannel: ended before the deadline [threw java.nio.channels.ClosedByInterruptException]
 Select: ended before the deadline
+no thread for the helper at first: ReadChannel: ended before the deadline [threw java.nio.channels.ClosedByInterruptException]
+no attach for the helper at first: ReadChannel: ended before the deadline [threw java.nio.channels.ClosedByInterruptException]
 WaitForBarrier: ended before the deadline [threw java.lang.InterruptedException]
 LateBarrier: ended before the deadline [threw java.lang.InterruptedException]
 LoopGoto: ended before the deadline
@@ -52,6 +54,12 @@ HeldSecondMonitor: ended before the deadline [has the second, released the secon
 Recursive: ended before the deadline [held in the caller, held after the inner blocks]
 HeldByNative: 1 in the block
 HeldByNative: ended before the deadline
+HeldByJni: 1 in the native
+HeldByJni: ended before the deadline [the callback ends]
+LeftByJni: 1 in the native
+LeftByJni: ended before the deadline [the callback ends]
+LeftBySynchronized: 1 in the native
+LeftBySynchronized: ended before the deadline [the callback ends]
 UnbalancedEnds: 1 in the block
 UnbalancedEnds: ended before the deadline [threw java.lang.IllegalMonitorStateException: did not unlock monitor on object of type 'java.lang.Object']
 UnbalancedEndless: ended before the deadline
