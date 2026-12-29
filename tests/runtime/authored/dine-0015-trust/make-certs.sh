@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Writes certificates of the test, good for a hundred years, as a Java class. Usage: make-certs.sh FILE [PACKAGE]
-# Here, in dine-0016-host-roots and in dine-atl's tests/framework/platform.
+# Here, in dine-0016-host-roots and in dine-atl's tests/app-code/platform.
 set -euo pipefail
 out=$(realpath -- "$1") package=${2:-}
 D=$(mktemp -d)
